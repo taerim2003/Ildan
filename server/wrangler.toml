@@ -1,0 +1,11 @@
+name = "ildan-analyze"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+[vars]
+# 모델을 바꿀 때는 이 값만 바꾼다.
+# gemini-3.8-flash는 무료 티어에서 과부하(503)가 잦아 개발 중에는 flash-lite를 쓴다. (2026-11-12 확인)
+GEMINI_MODEL = "gemini-3.1-flash-lite"
+
+# GEMINI_API_KEY는 여기에 쓰지 않는다.
+# 로컬: server/.dev.vars / 배포: npx wrangler secret put GEMINI_API_KEY

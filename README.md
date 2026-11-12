@@ -12,14 +12,14 @@
 |---|---|
 | 앱 | Expo + TypeScript. Expo SDK는 Expo Go가 지원하는 버전으로 고정합니다. |
 | 사용 모듈 | `expo-camera`(촬영·미리보기, 구현됨), `expo-image-picker`·`expo-image-manipulator`·`expo-sqlite`(추가 예정) |
-| 사진 분석 | 외부 VLM API. 앱은 중계 서버를 거쳐서만 호출합니다. |
-| 백엔드 | API 키를 숨기는 중계 함수 하나뿐입니다. DB 서버는 없습니다. |
+| 사진 분석 | 외부 VLM API. 개발 중에는 Gemini 무료 티어를 씁니다(출시 전 다른 모델과 비교 예정). 앱은 중계 서버를 거쳐서만 호출합니다. |
+| 백엔드 | API 키를 숨기는 중계 함수 하나뿐입니다(Cloudflare Workers, `server/`). DB 서버는 없습니다. |
 
 Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 않는 네이티브 모듈은 추가하지 않습니다.
 
 ## 카메라 사용
 
-시작 화면에서 **시작하기**를 누르면 카메라 권한을 요청하고 촬영 화면을 엽니다. 사진을 찍으면 미리보기와 다시 촬영 버튼이 표시됩니다. 실제 카메라 권한과 촬영은 Expo Go를 실행한 기기에서 확인합니다. 사진 인식과 맞춤형 청소 단계 생성은 아직 촬영 화면에 연결되지 않았습니다.
+시작 화면에서 **시작하기**를 누르면 카메라 권한을 요청하고 촬영 화면을 엽니다. 사진을 찍으면 미리보기에서 **이 사진으로 진행** 또는 **다시 촬영**을 선택할 수 있습니다. 사진으로 진행하면 단계 안내 화면으로 넘어갑니다. 현재는 예시 단계가 표시되며, 촬영 사진을 AI 분석에 연결하는 작업은 아직 남아 있습니다. 카메라 권한과 촬영은 Expo Go를 실행한 기기에서 확인합니다.
 
 ## 실행 방법
 
@@ -36,9 +36,34 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
    - PC와 휴대폰이 같은 Wi-Fi가 아니면 `npx expo start --tunnel`로 켭니다.
    - 카메라로 QR을 찍을 수 없는 폰은 Expo Go에서 같은 Expo 계정으로 로그인하거나, 터미널에 뜬 주소를 직접 입력해 접속합니다.
 
+## 중계 서버 실행 (`server/`)
+
+서버는 앱과 별도 패키지입니다. `server/` 폴더에서 실행합니다.
+
+1. 의존성을 설치합니다.
+   ```bash
+   cd server
+   npm install
+   ```
+2. `server/.dev.vars.example`을 복사해 `server/.dev.vars`를 만들고 `GEMINI_API_KEY`를 채웁니다. 키는 [Google AI Studio](https://aistudio.google.com)에서 무료로 받습니다.
+3. 로컬에서 켭니다. `http://localhost:8787/analyze`로 요청을 받습니다.
+   ```bash
+   npm run dev
+   ```
+4. 배포할 때는 Cloudflare에 로그인하고, 키를 등록한 뒤 배포합니다.
+   ```bash
+   npx wrangler login
+   npx wrangler secret put GEMINI_API_KEY
+   npm run deploy
+   ```
+- 모델은 `server/wrangler.toml`의 `GEMINI_MODEL`에서 바꿉니다.
+- Gemini 무료 티어는 입력 데이터가 Google 서비스 개선에 쓰일 수 있습니다. 테스트에는 팀원이 직접 찍은 사진만 씁니다.
+
 ## 환경 변수와 보안
 
 - `.env`는 커밋하지 않습니다. 필요한 변수 이름은 `.env.example`에 있습니다.
+  - `EXPO_PUBLIC_ANALYZE_URL`: 사진 분석 중계 서버 주소 (끝에 `/analyze`는 붙이지 않음)
+  - `EXPO_PUBLIC_USE_MOCK_AI`: `1`이면 서버를 부르지 않고 가짜 분석 결과를 씁니다. 화면 작업할 때 씁니다.
 - **API 키에 `EXPO_PUBLIC_`을 붙이면 안 됩니다.** 이 접두어가 붙은 값은 앱에 그대로 포함되어 누구나 꺼낼 수 있습니다. API 키는 중계 서버에만 두고, 앱에는 중계 서버 주소만 둡니다.
 - 중계 서버는 사진을 저장하거나 로그에 남기지 않습니다.
 
@@ -59,4 +84,4 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 ## 에셋 출처
 
 - `assets/ssukssak-logo.png`: 사용자가 제공한 로고 이미지에서 글자를 제거한 편집본.
-- 그 외 `assets/`의 아이콘·스플래시 이미지: Expo 기본 템플릿 이미지(임시). 앱 전용 이미지로 바꿀 예정입니다.
+- `assets/`의 아이콘·스플래시 이미지: Expo 기본 템플릿 이미지(임시). 앱 전용 이미지로 바꿀 예정입니다.
