@@ -6,8 +6,8 @@
 
 | 폴더 | 책임 |
 |---|---|
-| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃) |
-| `assets/` | 앱 아이콘·스플래시 이미지 |
+| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃, `camera.tsx`는 촬영 화면) |
+| `assets/` | 앱 아이콘·스플래시 이미지·로고 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock |
 | `lib/plan/` | 계획 생성(`buildPlan`), 규칙·문구 설정 파일, mock |
@@ -20,6 +20,7 @@
 
 ```
 app/ (화면)
+ ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
  ├─ lib/ai/analyzePhoto(사진) ──→ server/ (중계 함수) ──→ VLM API
  │        └─ AnalysisResult
  ├─ lib/plan/buildPlan(AnalysisResult) ──→ CleanPlan
@@ -29,6 +30,7 @@ app/ (화면)
 - 화면은 `lib/`의 함수만 부릅니다. VLM API, 중계 서버, SQLite를 화면에서 직접 부르지 않습니다.
 - 사진은 중계 서버로 보내기 전에 `expo-image-manipulator`로 줄입니다.
 - 화면에 보이는 문구는 모두 `lib/plan/`의 규칙·문구 설정 파일에서 가져옵니다.
+- `app/camera.tsx`는 카메라 권한을 요청하고 촬영한 사진을 미리 보여줍니다. 사진 분석과 맞춤 계획 생성은 아직 촬영 화면에 연결되지 않았습니다.
 
 ## 데이터 계약
 
@@ -77,5 +79,6 @@ app/ (화면)
 
 ## 오류 처리
 
+- 카메라 권한이 없으면 권한 안내를 보여주며, 촬영에 실패하면 다시 시도할 수 있게 합니다.
 - 사진 분석이 실패하면 "구역 직접 선택" 화면으로 넘어갑니다. 분석이 안 돼도 청소 흐름은 끝까지 이어집니다.
 - 오프라인이면 안내 문구를 보여줍니다. 문구는 설정 파일에 둡니다.
