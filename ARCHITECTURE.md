@@ -13,15 +13,15 @@
 | `lib/plan/` | 계획 생성(`buildPlan`), 규칙·문구 설정 파일, mock |
 | `lib/db/` | 로컬 저장(SQLite) |
 | `types/` | 데이터 계약 타입 |
-| `server/` | API 키를 숨기는 중계 함수 |
+| `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
 | `samples/` | 테스트용 방 사진과 정답 JSON |
 
 ## 호출 관계
 
 ```
 app/ (화면)
- ├─ lib/ai/analyzePhoto(사진) ──→ server/ (중계 함수) ──→ VLM API
- │        └─ AnalysisResult
+ ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ server/src/vlm.ts ──→ VLM API (지금: Gemini)
+ │        └─ AnalysisResult          (lib/ai/validate.ts로 검사)   (lib/ai/prompt.ts 사용)
  ├─ lib/plan/buildPlan(AnalysisResult) ──→ CleanPlan
  └─ lib/db/ ──→ CleanSession 저장·조회
 ```
@@ -36,11 +36,13 @@ app/ (화면)
 
 ### `AnalysisResult` — VLM이 돌려주는 분석 결과 (`types/analysis.ts`)
 
-| 필드 | 뜻 | 값 (영어 키) |
+| 필드 | 뜻 | 값 |
 |---|---|---|
 | `area` | 사진 속 세부 구역 | 방 종류별 선택지 중 하나 (아래 표) |
-| `categories` | 사진에 보이는 물건 종류 | `trash`(쓰레기) / `clothes`(옷) / `dishes`(식기) / `misc`(기타 물건) 중 보이는 것. 중복 없음, 빈 배열 허용 |
+| `objects` | 치워야 할 물체 목록 | `{ name, nameKo }`의 배열. `name`은 영어, `nameKo`는 화면에 보여줄 한국어 짧은 명사 (예: `{ "name": "poker chips", "nameKo": "포커 칩" }`). 종류당 하나, 개수는 받지 않음. 최대 20개, 이름 최대 40자, 빈 배열 허용 |
 | `amount` | 물건의 양 | `low`(적음) / `medium`(보통) / `high`(많음) |
+
+물체는 고정 선택지로 분류하지 않고 VLM이 이름을 자유롭게 붙입니다. 같은 "기타 물건"이라도 청소 방법이 다르기 때문입니다(예: 포커 칩은 버리지 않고 모아서 쌓음). 물체별 청소 방법은 아직 정하지 않았습니다.
 
 방 종류(`roomType`)는 사용자가 촬영 전에 고릅니다. 구역 선택지는 **임시 초안**이며 바뀔 수 있습니다.
 
@@ -53,8 +55,8 @@ app/ (화면)
 
 - 선택지는 `types/analysis.ts`의 `as const` 배열 하나에서 타입·검사·VLM 출력 스키마를 모두 만듭니다. 앱과 중계 서버가 같은 파일을 씁니다.
 - 앱 ↔ 중계 서버: `AnalyzeRequest { roomType, imageBase64 }` → `AnalyzeResponse` (`{ ok: true, result }` 또는 `{ ok: false, error: "invalid_input" | "analysis_failed" }`).
-- VLM은 영어 키값만 돌려줍니다. 한국어 문구로 바꾸는 일은 앱이 설정 파일의 변환표로 합니다.
-- 출력은 파싱한 뒤 정해진 키·선택지인지 검사하고, 벗어난 값은 버립니다.
+- `area`, `amount`는 영어 키로 받고, 한국어 문구는 앱이 설정 파일의 변환표로 바꿉니다. 물체 이름만 예외로 VLM에게 한국어(`nameKo`)를 함께 받습니다.
+- 출력은 파싱한 뒤 정해진 키·선택지인지 검사하고(`lib/ai/validate.ts`), 벗어난 값은 버립니다. 물체는 이름이 비었거나 40자를 넘으면 버리고, 영어 이름이 겹치면 하나만 남깁니다.
 
 ### `CleanPlan` / `Step` — 청소 계획
 
@@ -78,4 +80,6 @@ app/ (화면)
 ## 오류 처리
 
 - 사진 분석이 실패하면 "구역 직접 선택" 화면으로 넘어갑니다. 분석이 안 돼도 청소 흐름은 끝까지 이어집니다.
+- 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(방 종류가 선택지 밖, 사진 없음, base64 2MB 초과). VLM 호출 실패·15초 초과·출력이 선택지를 벗어나면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
+- 중계 서버는 사진과 VLM 응답 본문을 저장하거나 로그에 남기지 않습니다. 로그에는 오류 종류와 상태 코드만 남깁니다.
 - 오프라인이면 안내 문구를 보여줍니다. 문구는 설정 파일에 둡니다.
