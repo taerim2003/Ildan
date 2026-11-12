@@ -133,16 +133,24 @@ export default function CameraScreen() {
 							: "한 구역이 화면에 다 보이도록 촬영해 주세요."}
 					</Text>
 					{photoUri ? (
-						<Pressable
-							style={styles.retakeButton}
-							onPress={() => {
-								setPhotoUri(null);
-								setCameraReady(false);
-								setCaptureFailed(false);
-							}}
-						>
-							<Text style={styles.retakeButtonText}>다시 촬영</Text>
-						</Pressable>
+						<View style={styles.previewActions}>
+							<Pressable
+								style={styles.continueButton}
+								onPress={() => router.replace("/guide")}
+							>
+								<Text style={styles.continueButtonText}>이 사진으로 진행</Text>
+							</Pressable>
+							<Pressable
+								style={styles.retakeButton}
+								onPress={() => {
+									setPhotoUri(null);
+									setCameraReady(false);
+									setCaptureFailed(false);
+								}}
+							>
+								<Text style={styles.retakeButtonText}>다시 촬영</Text>
+							</Pressable>
+						</View>
 					) : (
 						<Pressable
 							style={[
@@ -261,10 +269,22 @@ const styles = StyleSheet.create({
 	retakeButton: {
 		minWidth: 190,
 		alignItems: "center",
-		backgroundColor: "#2E9E5B",
+		backgroundColor: "rgba(0,0,0,0.42)",
+		borderWidth: 1,
+		borderColor: "rgba(255,255,255,0.8)",
 		borderRadius: 14,
 		paddingVertical: 16,
 		paddingHorizontal: 28,
 	},
 	retakeButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+	previewActions: { alignItems: "center", gap: 12 },
+	continueButton: {
+		minWidth: 220,
+		alignItems: "center",
+		backgroundColor: "#2E9E5B",
+		borderRadius: 14,
+		paddingVertical: 16,
+		paddingHorizontal: 28,
+	},
+	continueButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
 });

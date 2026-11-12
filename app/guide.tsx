@@ -66,7 +66,7 @@ export default function Guide() {
 				{paused
 					? "천천히 해도 괜찮아요.\n서두르지 않아도 돼요."
 					: done
-						? "일단 움직였어요. 잘했어요!"
+						? "일단 완료했어요, 수고했어요."
 						: STEPS[current]}
 			</Text>
 			<Pressable
