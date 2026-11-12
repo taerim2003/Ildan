@@ -2,5 +2,5 @@
 CLAUDE.local.md
 AGENTS.override.md
 
-# 모델 파일
-*.gguf
+# 환경 변수 (비밀값)
+.env
