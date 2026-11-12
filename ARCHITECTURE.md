@@ -6,7 +6,8 @@
 
 | 폴더 | 책임 |
 |---|---|
-| `app/` | 화면 |
+| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃) |
+| `assets/` | 앱 아이콘·스플래시 이미지 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock |
 | `lib/plan/` | 계획 생성(`buildPlan`), 규칙·문구 설정 파일, mock |
