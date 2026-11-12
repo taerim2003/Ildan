@@ -1,0 +1,6 @@
+# 개인 에이전트 설정 (AGENTS.md 참고)
+CLAUDE.local.md
+AGENTS.override.md
+
+# 모델 파일
+*.gguf
