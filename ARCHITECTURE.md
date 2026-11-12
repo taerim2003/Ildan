@@ -34,15 +34,25 @@ app/ (화면)
 
 분업의 기준입니다. 타입은 `types/`에 있고, 바꾸려면 먼저 팀에 묻습니다.
 
-### `AnalysisResult` — VLM이 돌려주는 분석 결과
+### `AnalysisResult` — VLM이 돌려주는 분석 결과 (`types/analysis.ts`)
 
-| 필드 | 뜻 | 값 |
+| 필드 | 뜻 | 값 (영어 키) |
 |---|---|---|
-| `area` | 사진 속 세부 구역 | 방 종류별 고정 선택지 중 하나 (예: 침실 → 침대 위 / 침대 옆 바닥 / 책상 위 / 옷장 앞) |
-| `categories` | 사진에 보이는 물건 종류 | 쓰레기, 옷, 식기, 기타 물건 중 보이는 것 |
-| `amount` | 물건의 양 | 적음 / 보통 / 많음 |
+| `area` | 사진 속 세부 구역 | 방 종류별 선택지 중 하나 (아래 표) |
+| `categories` | 사진에 보이는 물건 종류 | `trash`(쓰레기) / `clothes`(옷) / `dishes`(식기) / `misc`(기타 물건) 중 보이는 것. 중복 없음, 빈 배열 허용 |
+| `amount` | 물건의 양 | `low`(적음) / `medium`(보통) / `high`(많음) |
 
-- 방 종류는 침실 / 거실 / 주방 / 작업 공간 중에서 사용자가 촬영 전에 고릅니다.
+방 종류(`roomType`)는 사용자가 촬영 전에 고릅니다. 구역 선택지는 **임시 초안**이며 바뀔 수 있습니다.
+
+| `roomType` | `area` 선택지 |
+|---|---|
+| `bedroom`(침실) | `bed`(침대 위) / `floor_by_bed`(침대 옆 바닥) / `desk`(책상 위) / `wardrobe_front`(옷장 앞) |
+| `living_room`(거실) | `sofa`(소파 위) / `coffee_table`(거실 테이블 위) / `floor`(바닥) / `tv_area`(TV 주변) |
+| `kitchen`(주방) | `sink`(싱크대) / `countertop`(조리대) / `dining_table`(식탁 위) / `floor`(바닥) |
+| `workspace`(작업 공간) | `desk_surface`(책상 위) / `under_desk`(책상 아래) / `shelf`(선반) / `chair`(의자 위) |
+
+- 선택지는 `types/analysis.ts`의 `as const` 배열 하나에서 타입·검사·VLM 출력 스키마를 모두 만듭니다. 앱과 중계 서버가 같은 파일을 씁니다.
+- 앱 ↔ 중계 서버: `AnalyzeRequest { roomType, imageBase64 }` → `AnalyzeResponse` (`{ ok: true, result }` 또는 `{ ok: false, error: "invalid_input" | "analysis_failed" }`).
 - VLM은 영어 키값만 돌려줍니다. 한국어 문구로 바꾸는 일은 앱이 설정 파일의 변환표로 합니다.
 - 출력은 파싱한 뒤 정해진 키·선택지인지 검사하고, 벗어난 값은 버립니다.
 
