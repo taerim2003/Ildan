@@ -46,3 +46,7 @@ AGENTS.override.md
 
 # 환경 변수 (비밀값)
 .env
+
+# 중계 서버 (Cloudflare Workers) 로컬 비밀값·캐시
+.dev.vars
+.wrangler/
