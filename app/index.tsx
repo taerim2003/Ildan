@@ -148,7 +148,10 @@ export default function Home() {
 				{nicknameError ? (
 					<Text style={styles.nicknameError}>{nicknameError}</Text>
 				) : null}
-				<Pressable style={styles.button} onPress={handleSaveNickname}>
+				<Pressable
+					style={[styles.button, styles.nicknameButton]}
+					onPress={handleSaveNickname}
+				>
 					<Text style={styles.buttonText}>{HOME_COPY.saveAndContinue}</Text>
 				</Pressable>
 			</View>
@@ -237,6 +240,7 @@ const styles = StyleSheet.create({
 		fontSize: 16,
 		color: "#1E2A22",
 	},
+	nicknameButton: { marginTop: 24 },
 	nicknameError: {
 		color: "#B54738",
 		fontSize: 13,
