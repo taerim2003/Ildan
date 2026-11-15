@@ -83,5 +83,7 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 
 ## 에셋 출처
 
-- `assets/ssukssak-logo.png`: 사용자가 제공한 로고 이미지에서 글자를 제거한 편집본.
+- `assets/ssukssak-symbol.png`: 사용자가 제공한 로고 이미지에서 기호를 분리한 편집본.
+- `assets/ssukssak-wordmark.png`: 사용자가 제공한 로고 이미지에서 ‘쓱싹’ 글자를 분리해 인트로에 사용합니다.
+- `assets/ssukssak-logo.png`: 사용자가 제공한 원본 로고에서 글자를 제거한 편집본.
 - `assets/`의 아이콘·스플래시 이미지: Expo 기본 템플릿 이미지(임시). 앱 전용 이미지로 바꿀 예정입니다.
