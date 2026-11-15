@@ -3,21 +3,46 @@ import { useEffect, useRef, useState } from "react";
 import {
 	Animated,
 	Easing,
-	Image,
 	Platform,
 	Pressable,
 	StyleSheet,
 	Text,
+	TextInput,
 	View,
 } from "react-native";
+import { getNickname, saveNickname } from "../lib/db/nickname";
+import { HOME_COPY } from "../lib/plan/homeCopy";
 
 // 임시 화면: 개발 환경 확인용
 export default function Home() {
-	const [showIntro, setShowIntro] = useState(true);
+	const [introStage, setIntroStage] = useState<
+		"wordmark" | "symbol" | "nickname" | "home"
+	>("wordmark");
+	const [nickname, setNickname] = useState("");
+	const [nicknameDraft, setNicknameDraft] = useState("");
+	const [nicknameError, setNicknameError] = useState("");
 	const introOpacity = useRef(new Animated.Value(0)).current;
 	const introScale = useRef(new Animated.Value(0.96)).current;
 
 	useEffect(() => {
+		getNickname()
+			.then((savedNickname) => {
+				const value = savedNickname ?? "";
+				setNickname(value);
+				setNicknameDraft(value);
+			})
+			.catch((error: unknown) => {
+				console.error(error);
+				setNicknameError(HOME_COPY.loadFailed);
+			});
+	}, []);
+
+	useEffect(() => {
+		if (introStage !== "wordmark" && introStage !== "symbol") return;
+
+		introOpacity.setValue(0);
+		introScale.setValue(0.96);
+		const currentStage = introStage;
 		const animation = Animated.sequence([
 			Animated.parallel([
 				Animated.timing(introOpacity, {
@@ -43,19 +68,53 @@ export default function Home() {
 		]);
 
 		animation.start(({ finished }) => {
-			if (finished) setShowIntro(false);
+			if (finished) {
+				setIntroStage(currentStage === "wordmark" ? "symbol" : "nickname");
+			}
 		});
 		return () => animation.stop();
-	}, [introOpacity, introScale]);
+	}, [introOpacity, introScale, introStage]);
 
-	if (showIntro) {
+	const handleSaveNickname = async () => {
+		const nextNickname = nicknameDraft.trim();
+		if (!nextNickname) {
+			setNicknameError(HOME_COPY.inputNickname);
+			return;
+		}
+
+		try {
+			await saveNickname(nextNickname);
+			setNickname(nextNickname);
+			setNicknameError("");
+			setIntroStage("home");
+		} catch (error) {
+			console.error(error);
+			setNicknameError(HOME_COPY.saveFailed);
+		}
+	};
+
+	if (introStage === "wordmark" || introStage === "symbol") {
 		return (
-			<View style={styles.introContainer}>
+			<View
+				style={
+					introStage === "wordmark"
+						? styles.introContainer
+						: styles.symbolIntroContainer
+				}
+			>
 				<Animated.Image
-					source={require("../assets/ssukssak-wordmark.png")}
-					accessibilityLabel="쓱싹"
+					source={
+						introStage === "wordmark"
+							? require("../assets/ssukssak-wordmark.png")
+							: require("../assets/ssukssak-symbol.png")
+					}
+					accessibilityLabel={
+						introStage === "wordmark" ? "쓱싹" : "쓱싹 청소 캐릭터 로고"
+					}
 					style={[
-						styles.introWordmark,
+						introStage === "wordmark"
+							? styles.introWordmark
+							: styles.introSymbol,
 						{ opacity: introOpacity, transform: [{ scale: introScale }] },
 					]}
 					resizeMode="contain"
@@ -64,16 +123,42 @@ export default function Home() {
 		);
 	}
 
+	if (introStage === "nickname") {
+		return (
+			<View style={styles.nicknameSetupContainer}>
+				<Text style={styles.nicknameSetupTitle}>{HOME_COPY.nicknameTitle}</Text>
+				<Text style={styles.nicknameSetupDescription}>
+					{HOME_COPY.nicknameDescription}
+				</Text>
+				<TextInput
+					value={nicknameDraft}
+					onChangeText={(value) => {
+						setNicknameDraft(value);
+						setNicknameError("");
+					}}
+					style={styles.nicknameInput}
+					placeholder={HOME_COPY.nicknamePlaceholder}
+					placeholderTextColor="#829087"
+					maxLength={20}
+					autoFocus
+					returnKeyType="done"
+					onSubmitEditing={handleSaveNickname}
+					accessibilityLabel={HOME_COPY.nicknamePlaceholder}
+				/>
+				{nicknameError ? (
+					<Text style={styles.nicknameError}>{nicknameError}</Text>
+				) : null}
+				<Pressable style={styles.button} onPress={handleSaveNickname}>
+					<Text style={styles.buttonText}>{HOME_COPY.saveAndContinue}</Text>
+				</Pressable>
+			</View>
+		);
+	}
+
 	return (
 		<View style={styles.container}>
-			<Image
-				source={require("../assets/ssukssak-symbol.png")}
-				style={styles.logo}
-				resizeMode="contain"
-				accessibilityLabel="쓱싹 로고"
-			/>
 			<Text style={styles.greeting}>
-				OO님 반가워요! 오늘은 한 곳만 쓱싹해볼까요?
+				{HOME_COPY.greetingWithName(nickname)}
 			</Text>
 			<Link href="/camera" asChild>
 				<Pressable style={styles.button}>
@@ -91,7 +176,34 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		backgroundColor: "#F4FAF6",
 	},
+	symbolIntroContainer: {
+		flex: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#F4FAF6",
+	},
 	introWordmark: { width: 250, height: 130 },
+	nicknameSetupContainer: {
+		flex: 1,
+		justifyContent: "center",
+		alignItems: "center",
+		padding: 24,
+		backgroundColor: "#F4FAF6",
+	},
+	nicknameSetupTitle: {
+		color: "#1F7A45",
+		fontSize: 24,
+		fontWeight: "700",
+		textAlign: "center",
+	},
+	nicknameSetupDescription: {
+		color: "#4A5A50",
+		fontSize: 15,
+		textAlign: "center",
+		marginTop: 10,
+		marginBottom: 24,
+	},
+	introSymbol: { width: "90%", maxWidth: 500, height: 330 },
 	container: {
 		flex: 1,
 		alignItems: "center",
@@ -99,7 +211,6 @@ const styles = StyleSheet.create({
 		backgroundColor: "#F4FAF6",
 		padding: 24,
 	},
-	logo: { width: "100%", maxWidth: 350, height: 270, marginBottom: 18 },
 	greeting: {
 		maxWidth: 330,
 		fontSize: 18,
@@ -108,7 +219,7 @@ const styles = StyleSheet.create({
 		color: "#1F7A45",
 		textAlign: "center",
 		marginTop: 8,
-		marginBottom: 28,
+		marginBottom: 12,
 	},
 	button: {
 		backgroundColor: "#2E9E5B",
@@ -117,4 +228,18 @@ const styles = StyleSheet.create({
 		borderRadius: 14,
 	},
 	buttonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
+	nicknameInput: {
+		borderWidth: 1,
+		borderColor: "#C8D8CC",
+		borderRadius: 12,
+		paddingHorizontal: 14,
+		paddingVertical: 13,
+		fontSize: 16,
+		color: "#1E2A22",
+	},
+	nicknameError: {
+		color: "#B54738",
+		fontSize: 13,
+		marginTop: 8,
+	},
 });

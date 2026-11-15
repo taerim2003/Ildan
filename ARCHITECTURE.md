@@ -6,12 +6,12 @@
 
 | 폴더 | 책임 |
 |---|---|
-| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃, `camera.tsx`는 촬영 화면) |
+| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃, `index.tsx`는 인트로·시작 화면, `camera.tsx`는 촬영 화면) |
 | `assets/` | 앱 아이콘·스플래시 이미지·로고 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock |
 | `lib/plan/` | 계획 생성(`buildPlan`), 규칙·문구 설정 파일, mock |
-| `lib/db/` | 로컬 저장(SQLite) |
+| `lib/db/` | 로컬 저장(`nickname.ts`: AsyncStorage 닉네임 저장, 이후 SQLite) |
 | `types/` | 데이터 계약 타입 |
 | `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
 | `samples/` | 테스트용 방 사진과 정답 JSON |
@@ -20,6 +20,9 @@
 
 ```
 app/ (화면)
+ ├─ index.tsx ──→ lib/db/nickname.ts (닉네임 읽기·저장)
+ │        └─ lib/plan/homeCopy.ts (시작 화면 문구)
+ │        └─ 시작 시 워드마크 3초 → 로고 3초 → 닉네임 설정 → 인사말·시작 버튼
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
  │        └─ 이 사진으로 진행 → guide.tsx (현재 단계는 예시 데이터)
  ├─ guide.tsx ──→ 단계 진행 막대, 일시 정지·다시 시작
@@ -32,6 +35,7 @@ app/ (화면)
 - 화면은 `lib/`의 함수만 부릅니다. VLM API, 중계 서버, SQLite를 화면에서 직접 부르지 않습니다.
 - 사진은 중계 서버로 보내기 전에 `expo-image-manipulator`로 줄입니다.
 - 화면에 보이는 문구는 모두 `lib/plan/`의 규칙·문구 설정 파일에서 가져옵니다.
+- 시작 화면의 닉네임은 `lib/db/nickname.ts`에서 AsyncStorage로 읽고 저장합니다. 사용자가 설정한 값은 앱을 다시 열어도 유지됩니다.
 - `app/camera.tsx`는 카메라 권한을 요청하고 촬영·미리보기를 제공합니다. 현재 사진은 `lib/ai/analyzePhoto`로 전달되지 않으며, `guide.tsx`는 예시 단계로 동작합니다.
 
 ## 데이터 계약
