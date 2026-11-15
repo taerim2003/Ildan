@@ -1,5 +1,5 @@
-import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	Animated,
 	Easing,
@@ -10,21 +10,61 @@ import {
 } from "react-native";
 import { getNickname } from "../lib/db/nickname";
 import { HOME_COPY } from "../lib/plan/homeCopy";
+import { GUIDE_COPY } from "../lib/plan/photoFlowCopy";
+import {
+	type Area,
+	type CleaningStep,
+	MAX_CLEANING_STEPS,
+} from "../types/analysis";
 
-// 임시 화면: 개발 환경 확인용 가짜 단계
-const STEPS = [
-	"눈에 보이는 쓰레기를 봉투에 담기",
-	"컵과 그릇을 싱크대로 옮기기",
-	"옷을 빨래통에 넣기",
-];
+function firstParam(value: string | string[] | undefined): string {
+	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
+function parseSteps(value: string): CleaningStep[] {
+	try {
+		const parsed: unknown = JSON.parse(value);
+		if (!Array.isArray(parsed)) return [];
+
+		return parsed
+			.filter(
+				(step): step is CleaningStep =>
+					typeof step === "object" &&
+					step !== null &&
+					typeof step.title === "string" &&
+					typeof step.instruction === "string" &&
+					typeof step.rule === "string" &&
+					Array.isArray(step.objects) &&
+					step.objects.every((object: unknown) => typeof object === "string"),
+			)
+			.slice(0, MAX_CLEANING_STEPS);
+	} catch {
+		return [];
+	}
+}
 
 export default function Guide() {
+	const params = useLocalSearchParams<{
+		area?: string | string[];
+		steps?: string | string[];
+	}>();
+	const areaKey = firstParam(params.area);
+	const areaLabel = areaKey
+		? (GUIDE_COPY.areas[areaKey as Area] ?? GUIDE_COPY.areas.other)
+		: "";
+	const steps = useMemo(
+		() => parseSteps(firstParam(params.steps)),
+		[params.steps],
+	);
 	const [current, setCurrent] = useState(0);
 	const [paused, setPaused] = useState(false);
 	const [nickname, setNickname] = useState("");
-	const done = current >= STEPS.length;
+	const hasPlan = steps.length > 0;
+	const done = hasPlan && current >= steps.length;
 	const progress = useRef(new Animated.Value(0)).current;
-	const progressFraction = Math.min(current + 1, STEPS.length) / STEPS.length;
+	const progressFraction = hasPlan
+		? Math.min(current + 1, steps.length) / steps.length
+		: 0;
 
 	useEffect(() => {
 		getNickname()
@@ -47,15 +87,19 @@ export default function Guide() {
 		<View style={styles.container}>
 			<View style={styles.progressArea}>
 				<Text style={styles.progress}>
-					{done ? "완료!" : `${current + 1} / ${STEPS.length} 단계`}
+					{done
+						? "완료!"
+						: hasPlan
+							? `${current + 1} / ${steps.length} 단계`
+							: ""}
 				</Text>
 				<View
 					style={styles.progressTrack}
 					accessibilityRole="progressbar"
 					accessibilityValue={{
 						min: 0,
-						max: STEPS.length,
-						now: Math.min(current + 1, STEPS.length),
+						max: steps.length,
+						now: hasPlan ? Math.min(current + 1, steps.length) : 0,
 					}}
 				>
 					<Animated.View
@@ -71,25 +115,50 @@ export default function Guide() {
 					/>
 				</View>
 			</View>
-			<Text
-				style={
-					paused
-						? styles.pauseMessage
-						: done
-							? styles.completionMessage
-							: styles.step
-				}
-			>
-				{paused
-					? "천천히 해도 괜찮아요.\n서두르지 않아도 돼요."
-					: done
-						? HOME_COPY.completionWithName(nickname)
-						: STEPS[current]}
-			</Text>
+			{paused ? (
+				<Text style={styles.pauseMessage}>
+					천천히 해도 괜찮아요.
+					{"\n"}
+					서두르지 않아도 돼요.
+				</Text>
+			) : done ? (
+				<Text style={styles.completionMessage}>
+					{HOME_COPY.completionWithName(nickname)}
+				</Text>
+			) : hasPlan ? (
+				<View style={styles.stepContent}>
+					{areaLabel ? (
+						<View style={styles.areaGroup}>
+							<Text style={styles.areaLabel}>{GUIDE_COPY.areaLabel}</Text>
+							<Text style={styles.area}>{areaLabel}</Text>
+						</View>
+					) : null}
+					<Text style={styles.stepTitle}>{steps[current].title}</Text>
+					{steps[current].objects.length > 0 ? (
+						<View style={styles.objectsGroup}>
+							<Text style={styles.objectsLabel}>{GUIDE_COPY.objectsLabel}</Text>
+							<Text style={styles.stepObjects}>
+								{steps[current].objects.join(" · ")}
+							</Text>
+						</View>
+					) : null}
+					<Text style={styles.stepInstruction}>
+						{steps[current].instruction}
+					</Text>
+					<View style={styles.ruleCard}>
+						<Text style={styles.ruleLabel}>{GUIDE_COPY.actionRuleLabel}</Text>
+						<Text style={styles.ruleText}>{steps[current].rule}</Text>
+					</View>
+				</View>
+			) : (
+				<Text style={styles.missingPlan}>{GUIDE_COPY.missingPlan}</Text>
+			)}
 			<Pressable
 				style={styles.button}
 				onPress={() => {
-					if (paused) {
+					if (!hasPlan) {
+						router.back();
+					} else if (paused) {
 						setPaused(false);
 					} else if (done) {
 						router.back();
@@ -99,10 +168,10 @@ export default function Guide() {
 				}}
 			>
 				<Text style={styles.buttonText}>
-					{paused ? "다시 시작" : done ? "처음으로" : "완료했어요"}
+					{paused ? "다시 시작" : done || !hasPlan ? "처음으로" : "완료했어요"}
 				</Text>
 			</Pressable>
-			{!paused && !done && (
+			{hasPlan && !paused && !done && (
 				<Pressable
 					style={[styles.button, styles.pauseButton]}
 					onPress={() => setPaused(true)}
@@ -141,13 +210,78 @@ const styles = StyleSheet.create({
 		borderRadius: 999,
 		backgroundColor: "#2E9E5B",
 	},
-	step: {
-		fontSize: 24,
+	stepContent: {
+		width: "100%",
+		alignItems: "center",
+		marginTop: 28,
+		marginBottom: 40,
+	},
+	areaGroup: { alignItems: "center", marginBottom: 14 },
+	areaLabel: {
+		fontSize: 12,
+		fontWeight: "600",
+		color: "#66766B",
+		marginBottom: 3,
+	},
+	area: {
+		fontSize: 14,
+		fontWeight: "600",
+		color: "#2E9E5B",
+		textAlign: "center",
+	},
+	stepTitle: {
+		fontSize: 23,
 		fontWeight: "700",
 		color: "#1E2A22",
 		textAlign: "center",
-		marginTop: 28,
-		marginBottom: 40,
+	},
+	stepObjects: {
+		fontSize: 15,
+		lineHeight: 22,
+		fontWeight: "600",
+		color: "#1F7A45",
+		textAlign: "center",
+		marginTop: 3,
+	},
+	objectsGroup: { alignItems: "center", marginTop: 12 },
+	objectsLabel: {
+		fontSize: 12,
+		fontWeight: "600",
+		color: "#66766B",
+	},
+	stepInstruction: {
+		fontSize: 17,
+		lineHeight: 25,
+		color: "#35453B",
+		textAlign: "center",
+		marginTop: 14,
+	},
+	ruleCard: {
+		width: "100%",
+		borderRadius: 14,
+		padding: 16,
+		marginTop: 18,
+		backgroundColor: "#EAF5ED",
+	},
+	ruleLabel: {
+		fontSize: 13,
+		fontWeight: "700",
+		color: "#1F7A45",
+		marginBottom: 6,
+	},
+	ruleText: {
+		fontSize: 15,
+		lineHeight: 22,
+		color: "#35453B",
+	},
+	missingPlan: {
+		maxWidth: 320,
+		fontSize: 18,
+		lineHeight: 28,
+		fontWeight: "700",
+		color: "#1F7A45",
+		textAlign: "center",
+		marginVertical: 28,
 	},
 	completionMessage: {
 		maxWidth: 330,

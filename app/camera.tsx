@@ -8,10 +8,13 @@ import {
 	Pressable,
 	StyleSheet,
 	Text,
-	View,
 	useWindowDimensions,
+	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AnalyzeError, analyzePhoto } from "../lib/ai/analyzePhoto";
+import { buildPlan } from "../lib/plan/buildPlan";
+import { PHOTO_FLOW_COPY } from "../lib/plan/photoFlowCopy";
 
 export default function CameraScreen() {
 	const { width: screenWidth } = useWindowDimensions();
@@ -20,6 +23,8 @@ export default function CameraScreen() {
 	const [photoUri, setPhotoUri] = useState<string | null>(null);
 	const [cameraReady, setCameraReady] = useState(false);
 	const [isTakingPicture, setIsTakingPicture] = useState(false);
+	const [isAnalyzing, setIsAnalyzing] = useState(false);
+	const [analysisError, setAnalysisError] = useState<string | null>(null);
 	const [captureFailed, setCaptureFailed] = useState(false);
 
 	const handlePermissionAction = () => {
@@ -35,6 +40,7 @@ export default function CameraScreen() {
 
 		setIsTakingPicture(true);
 		setCaptureFailed(false);
+		setAnalysisError(null);
 		try {
 			const picture = await cameraRef.current.takePictureAsync({
 				quality: 0.85,
@@ -44,6 +50,32 @@ export default function CameraScreen() {
 			setCaptureFailed(true);
 		} finally {
 			setIsTakingPicture(false);
+		}
+	};
+
+	const handleAnalyzePhoto = async () => {
+		if (!photoUri || isAnalyzing) return;
+
+		setIsAnalyzing(true);
+		setAnalysisError(null);
+		try {
+			const analysis = await analyzePhoto(photoUri);
+			const plan = buildPlan(analysis);
+			router.replace({
+				pathname: "/guide",
+				params: {
+					area: plan.area,
+					steps: JSON.stringify(plan.steps),
+				},
+			});
+		} catch (error) {
+			setAnalysisError(
+				error instanceof AnalyzeError
+					? PHOTO_FLOW_COPY.analysisErrors[error.reason]
+					: PHOTO_FLOW_COPY.unknownError,
+			);
+		} finally {
+			setIsAnalyzing(false);
 		}
 	};
 
@@ -129,6 +161,9 @@ export default function CameraScreen() {
 							사진을 찍지 못했어요. 다시 시도해 주세요.
 						</Text>
 					)}
+					{analysisError && (
+						<Text style={styles.errorText}>{analysisError}</Text>
+					)}
 					<Text
 						style={[
 							styles.hint,
@@ -142,23 +177,38 @@ export default function CameraScreen() {
 						minimumFontScale={0.7}
 					>
 						{photoUri
-							? "사진이 흐리거나 구역이 잘리지 않았는지 확인해 주세요."
+							? isAnalyzing
+								? PHOTO_FLOW_COPY.analyzingHint
+								: "사진이 흐리거나 구역이 잘리지 않았는지 확인해 주세요."
 							: "한 구역이 화면에 다 보이도록 촬영해 주세요."}
 					</Text>
 					{photoUri ? (
 						<View style={styles.previewActions}>
 							<Pressable
-								style={styles.continueButton}
-								onPress={() => router.replace("/guide")}
+								style={[
+									styles.continueButton,
+									isAnalyzing && styles.actionDisabled,
+								]}
+								onPress={() => void handleAnalyzePhoto()}
+								disabled={isAnalyzing}
 							>
-								<Text style={styles.continueButtonText}>이 사진으로 진행</Text>
+								<Text style={styles.continueButtonText}>
+									{isAnalyzing
+										? PHOTO_FLOW_COPY.analyzingButton
+										: PHOTO_FLOW_COPY.continueButton}
+								</Text>
 							</Pressable>
 							<Pressable
-								style={styles.retakeButton}
+								style={[
+									styles.retakeButton,
+									isAnalyzing && styles.actionDisabled,
+								]}
+								disabled={isAnalyzing}
 								onPress={() => {
 									setPhotoUri(null);
 									setCameraReady(false);
 									setCaptureFailed(false);
+									setAnalysisError(null);
 								}}
 							>
 								<Text style={styles.retakeButtonText}>다시 촬영</Text>
@@ -277,6 +327,7 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 	},
 	shutterDisabled: { opacity: 0.45 },
+	actionDisabled: { opacity: 0.6 },
 	shutterInner: {
 		width: 62,
 		height: 62,
