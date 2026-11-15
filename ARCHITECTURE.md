@@ -6,8 +6,8 @@
 
 | 폴더 | 책임 |
 |---|---|
-| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃) |
-| `assets/` | 앱 아이콘·스플래시 이미지 |
+| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃, `camera.tsx`는 촬영 화면) |
+| `assets/` | 앱 아이콘·스플래시 이미지·로고 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock |
 | `lib/plan/` | 계획 생성(`buildPlan`), 규칙·문구 설정 파일, mock |
@@ -20,6 +20,9 @@
 
 ```
 app/ (화면)
+ ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
+ │        └─ 이 사진으로 진행 → guide.tsx (현재 단계는 예시 데이터)
+ ├─ guide.tsx ──→ 단계 진행 막대, 일시 정지·다시 시작
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ server/src/vlm.ts ──→ VLM API (지금: Gemini)
  │        └─ AnalysisResult          (lib/ai/validate.ts로 검사)   (lib/ai/prompt.ts 사용)
  ├─ lib/plan/buildPlan(AnalysisResult) ──→ CleanPlan
@@ -29,6 +32,7 @@ app/ (화면)
 - 화면은 `lib/`의 함수만 부릅니다. VLM API, 중계 서버, SQLite를 화면에서 직접 부르지 않습니다.
 - 사진은 중계 서버로 보내기 전에 `expo-image-manipulator`로 줄입니다.
 - 화면에 보이는 문구는 모두 `lib/plan/`의 규칙·문구 설정 파일에서 가져옵니다.
+- `app/camera.tsx`는 카메라 권한을 요청하고 촬영·미리보기를 제공합니다. 현재 사진은 `lib/ai/analyzePhoto`로 전달되지 않으며, `guide.tsx`는 예시 단계로 동작합니다.
 
 ## 데이터 계약
 
@@ -79,6 +83,7 @@ app/ (화면)
 
 ## 오류 처리
 
+- 카메라 권한이 없으면 권한 안내를 보여주며, 촬영에 실패하면 다시 시도할 수 있게 합니다.
 - 사진 분석이 실패하면 "구역 직접 선택" 화면으로 넘어갑니다. 분석이 안 돼도 청소 흐름은 끝까지 이어집니다.
 - `analyzePhoto`는 실패하면 `AnalyzeError`를 던집니다. `reason`: `config`(서버 주소 미설정) / `image`(사진 읽기·축소 실패) / `network`(서버에 닿지 못함, 오프라인 포함) / `timeout`(20초 초과) / `server`(서버 실패 응답) / `invalid_result`(응답이 데이터 계약과 맞지 않음). 재시도는 하지 않고, 원본은 `console.error`로 남깁니다.
 - 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(방 종류가 선택지 밖, 사진 없음, base64 2MB 초과). VLM 호출 실패·15초 초과·출력이 선택지를 벗어나면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
