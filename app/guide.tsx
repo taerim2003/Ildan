@@ -8,6 +8,8 @@ import {
 	Text,
 	View,
 } from "react-native";
+import { getNickname } from "../lib/db/nickname";
+import { HOME_COPY } from "../lib/plan/homeCopy";
 
 // 임시 화면: 개발 환경 확인용 가짜 단계
 const STEPS = [
@@ -19,9 +21,16 @@ const STEPS = [
 export default function Guide() {
 	const [current, setCurrent] = useState(0);
 	const [paused, setPaused] = useState(false);
+	const [nickname, setNickname] = useState("");
 	const done = current >= STEPS.length;
 	const progress = useRef(new Animated.Value(0)).current;
 	const progressFraction = Math.min(current + 1, STEPS.length) / STEPS.length;
+
+	useEffect(() => {
+		getNickname()
+			.then((savedNickname) => setNickname(savedNickname ?? ""))
+			.catch((error: unknown) => console.error(error));
+	}, []);
 
 	useEffect(() => {
 		const animation = Animated.timing(progress, {
@@ -62,11 +71,19 @@ export default function Guide() {
 					/>
 				</View>
 			</View>
-			<Text style={paused ? styles.pauseMessage : styles.step}>
+			<Text
+				style={
+					paused
+						? styles.pauseMessage
+						: done
+							? styles.completionMessage
+							: styles.step
+				}
+			>
 				{paused
 					? "천천히 해도 괜찮아요.\n서두르지 않아도 돼요."
 					: done
-						? "일단 완료했어요, 수고했어요."
+						? HOME_COPY.completionWithName(nickname)
 						: STEPS[current]}
 			</Text>
 			<Pressable
@@ -132,11 +149,21 @@ const styles = StyleSheet.create({
 		marginTop: 28,
 		marginBottom: 40,
 	},
-	pauseMessage: {
-		fontSize: 22,
-		lineHeight: 34,
+	completionMessage: {
+		maxWidth: 330,
+		fontSize: 18,
+		lineHeight: 28,
 		fontWeight: "700",
-		color: "#1E2A22",
+		color: "#1F7A45",
+		textAlign: "center",
+		marginTop: 8,
+		marginBottom: 12,
+	},
+	pauseMessage: {
+		fontSize: 18,
+		lineHeight: 28,
+		fontWeight: "700",
+		color: "#1F7A45",
 		textAlign: "center",
 		marginTop: 28,
 		marginBottom: 40,

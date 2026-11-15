@@ -9,10 +9,12 @@ import {
 	StyleSheet,
 	Text,
 	View,
+	useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function CameraScreen() {
+	const { width: screenWidth } = useWindowDimensions();
 	const cameraRef = useRef<CameraView | null>(null);
 	const [permission, requestPermission] = useCameraPermissions();
 	const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -127,7 +129,18 @@ export default function CameraScreen() {
 							사진을 찍지 못했어요. 다시 시도해 주세요.
 						</Text>
 					)}
-					<Text style={styles.hint}>
+					<Text
+						style={[
+							styles.hint,
+							photoUri && styles.previewHint,
+							photoUri && {
+								fontSize: Math.min(14, Math.max(8, (screenWidth - 40) / 30)),
+							},
+						]}
+						numberOfLines={photoUri ? 1 : undefined}
+						adjustsFontSizeToFit={Boolean(photoUri)}
+						minimumFontScale={0.7}
+					>
 						{photoUri
 							? "사진이 흐리거나 구역이 잘리지 않았는지 확인해 주세요."
 							: "한 구역이 화면에 다 보이도록 촬영해 주세요."}
@@ -243,6 +256,10 @@ const styles = StyleSheet.create({
 		overflow: "hidden",
 		backgroundColor: "rgba(0,0,0,0.42)",
 		marginBottom: 24,
+	},
+	previewHint: {
+		width: "100%",
+		paddingHorizontal: 0,
 	},
 	errorText: {
 		color: "#FFE0D8",
