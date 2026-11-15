@@ -106,7 +106,7 @@ export default function Home() {
 					source={
 						introStage === "wordmark"
 							? require("../assets/ssukssak-wordmark.png")
-							: require("../assets/ssukssak-symbol.png")
+							: require("../assets/ssukssak-logo.png")
 					}
 					accessibilityLabel={
 						introStage === "wordmark" ? "쓱싹" : "쓱싹 청소 캐릭터 로고"
