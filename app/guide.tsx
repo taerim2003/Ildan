@@ -15,11 +15,7 @@ import {
 import { getNickname } from "../lib/db/nickname";
 import { HOME_COPY } from "../lib/plan/homeCopy";
 import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
-import {
-	type Area,
-	type CleaningStep,
-	MAX_CLEANING_STEPS,
-} from "../types/analysis";
+import { type CleaningStep, MAX_CLEANING_STEPS } from "../types/analysis";
 
 function firstParam(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
@@ -58,9 +54,6 @@ export default function Guide() {
 	const areaKey = firstParam(params.area);
 	const before = firstParam(params.before);
 	const startedAt = Number(firstParam(params.startedAt));
-	const areaLabel = areaKey
-		? (GUIDE_COPY.areas[areaKey as Area] ?? GUIDE_COPY.areas.other)
-		: "";
 	const steps = useMemo(
 		() => parseSteps(firstParam(params.steps)),
 		[params.steps],
@@ -166,12 +159,6 @@ export default function Guide() {
 					</View>
 				) : hasPlan ? (
 					<View style={styles.stepCard}>
-						{areaLabel ? (
-							<View style={styles.areaGroup}>
-								<Text style={styles.areaLabel}>{GUIDE_COPY.areaLabel}</Text>
-								<Text style={styles.area}>{areaLabel}</Text>
-							</View>
-						) : null}
 						<Text style={styles.stepTitle}>{steps[current]?.title}</Text>
 						{steps[current]?.objects.length ? (
 							<Text style={styles.stepObjects}>
@@ -326,9 +313,6 @@ const styles = StyleSheet.create({
 		padding: 20,
 		marginBottom: 18,
 	},
-	areaGroup: { marginBottom: 12 },
-	areaLabel: { fontSize: 12, color: "#697D70", marginBottom: 3 },
-	area: { fontSize: 14, fontWeight: "600", color: "#117354" },
 	stepTitle: {
 		fontSize: 22,
 		lineHeight: 30,
@@ -342,10 +326,13 @@ const styles = StyleSheet.create({
 		marginTop: 8,
 	},
 	stepInstruction: {
-		fontSize: 14,
-		lineHeight: 22,
-		color: "#687B6F",
-		marginTop: 14,
+		fontSize: 16,
+		lineHeight: 26,
+		color: "#44574B",
+		marginTop: 18,
+		padding: 14,
+		borderRadius: 16,
+		backgroundColor: "#F6FAF7",
 	},
 	ruleCard: { width: "100%", marginTop: 12 },
 	ruleLabel: {

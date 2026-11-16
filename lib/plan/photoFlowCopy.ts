@@ -107,22 +107,6 @@ export const FLOW_COPY = {
 } as const;
 
 export const GUIDE_COPY = {
-	areaLabel: "사진 속 구역",
-	areas: {
-		bed: "침대 위",
-		floor: "바닥",
-		desk: "책상 위",
-		wardrobe: "옷장 주변",
-		sofa: "소파 위",
-		table: "테이블 위",
-		sink: "싱크대 주변",
-		counter: "조리대 위",
-		shelf: "선반 주변",
-		chair: "의자 위",
-		entryway: "현관 주변",
-		bathroom: "욕실 주변",
-		other: "정리할 구역",
-	},
 	objectsLabel: "사진에서 찾은 물건",
 	actionRuleLabel: "오늘의 행동 약속",
 	missingPlan: "청소 단계를 불러오지 못했어요. 사진을 다시 찍어주세요.",
