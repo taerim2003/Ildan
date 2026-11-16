@@ -9,9 +9,10 @@
 | `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃, `index.tsx`는 인트로·시작 화면, `camera.tsx`는 촬영 화면) |
 | `assets/` | 앱 아이콘·스플래시 이미지·로고 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트 |
-| `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock |
-| `lib/plan/` | 계획 생성(`buildPlan`), 규칙·문구 설정 파일, mock |
-| `lib/db/` | 로컬 저장(`nickname.ts`: AsyncStorage 닉네임 저장, 이후 SQLite) |
+| `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
+| `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 품목별 안내 문구·순서·시간표·난이도), 시작 화면 문구(`homeCopy.ts`) |
+| `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간. 화면·저장과 무관한 순수 함수 |
+| `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`) |
 | `types/` | 데이터 계약 타입 |
 | `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
 | `samples/` | 테스트용 방 사진과 정답 JSON |
@@ -28,11 +29,13 @@ app/ (화면)
  ├─ guide.tsx ──→ 단계 진행 막대, 일시 정지·다시 시작
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ server/src/vlm.ts ──→ VLM API (지금: Gemini)
  │        └─ AnalysisResult          (lib/ai/validate.ts로 검사)   (lib/ai/prompt.ts 사용)
- ├─ lib/plan/buildPlan(PlanInput) ──→ PlanSnapshot   (아직 없음)
- └─ lib/db/ ──→ CleanSession 저장·조회
+ │        └─ lib/ai/requestGuard.runGuarded(...)로 감싸면 늦은 응답을 버림
+ ├─ lib/plan/buildPlan(PlanInput) ──→ PlanSnapshot   (lib/plan/rules.ts 사용)
+ ├─ lib/session/progress.ts ──→ CleanSession을 받아 새 CleanSession을 돌려줌
+ └─ lib/db/records.ts ──→ 기록 저장·조회 (updateSession에 progress 함수를 넘겨 갱신)
 ```
 
-- 화면은 `lib/`의 함수만 부릅니다. VLM API, 중계 서버, SQLite를 화면에서 직접 부르지 않습니다.
+- 화면은 `lib/`의 함수만 부릅니다. VLM API, 중계 서버, AsyncStorage·파일 시스템을 화면에서 직접 부르지 않습니다.
 - 사진은 중계 서버로 보내기 전에 `expo-image-manipulator`로 줄입니다.
 - 화면에 보이는 문구는 모두 `lib/plan/`의 규칙·문구 설정 파일에서 가져옵니다.
 - 시작 화면의 닉네임은 `lib/db/nickname.ts`에서 AsyncStorage로 읽고 저장합니다. 사용자가 설정한 값은 앱을 다시 열어도 유지됩니다.
@@ -73,7 +76,9 @@ app/ (화면)
 - `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`. A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다.
 - `CoreStep`: `step_id`(고정), `category_code`, `target_ids`, `instruction`. 1미션 = 행동과 목적지가 같은 대상 묶음.
 - `OptionalTask`: 일반 쓰레기 배출 / 분리수거 / 음식물 배출 / 설거지 / 폐의약품 처리. 결과 화면에서 조건부 안내만 하며 완료율·시간에 넣지 않습니다.
-- 미션 순서·문구 템플릿·시간과 난이도 규칙은 코드가 아니라 `lib/plan/`의 규칙·문구 설정 파일에 둡니다. 시간·난이도 수치는 B의 UT로 확정합니다(아직 없음).
+- 미션 순서·문구 템플릿·시간과 난이도 규칙은 코드가 아니라 `lib/plan/rules.ts`에 둡니다.
+- **시간·난이도 수치는 가정값 `draft-0`입니다** (`rules_version`에 기록). B의 UT 결과로 바꿉니다. 미션 시간 = 연결된 대상 묶음별 [최소, 최대]초의 합, 난이도는 예상 시간 범위의 가운데 값으로 10분 이하 `easy` / 30분 이하 `normal` / 초과 `hard`(정리 미션 비율 70% 이상이면 `normal`→`hard`).
+- 미션 생성: 같은 세부 품목의 대상은 한 미션으로 묶고(같은 대상은 한 미션에만), 액체가 실제로 보이는(`liquid: visible`) 대상에만 내용물 확인(`A-5`) 미션을 그 대상의 첫 미션 앞에 둡니다. `C-2`(세탁물)는 사용자 확인 화면이 없어 만들지 않습니다. 같은 입력이면 같은 계획(`plan_id` = `plan-<analysis_request_id>`)입니다.
 
 ### `CleanSession` / `NoTargetRecord` — 기기에 저장하는 기록 (`types/session.ts`)
 
@@ -88,7 +93,11 @@ app/ (화면)
 | 함수 | 위치 | 입력 → 출력 |
 |---|---|---|
 | `analyzePhoto` | `lib/ai/` | 사진 URI → `AnalysisResult` |
-| `buildPlan` | `lib/plan/` (아직 없음) | `PlanInput` → `PlanSnapshot` |
+| `buildPlan` | `lib/plan/buildPlan.ts` | `PlanInput` → `{ ok: true, plan }` 또는 `{ ok: false, error }` |
+| `runGuarded` | `lib/ai/requestGuard.ts` | 분석 작업 → 현재 요청이면 결과, 이후 다른 요청·취소가 있었으면 `stale` |
+| `startSession` / `applyStepAction` / `pauseSession` / `resumeSession` / `resumeDeferred` / `finishSession` | `lib/session/progress.ts` | `CleanSession` → 새 `CleanSession` |
+| `countSteps` / `completionRate` / `displayCompletionRate` / `activeSeconds` | `lib/session/progress.ts` | 집계·완료율·활동 초 |
+| `confirmRecord` / `updateSession` / `getRecord` / `keepPhoto` | `lib/db/records.ts` | 구역 확정 저장(사진 보관 + 기록) / 세션 갱신 / 조회 / 청소 후 사진 보관 |
 
 `analyzePhoto`는 `EXPO_PUBLIC_USE_MOCK_AI=1`이면 가짜 결과(명세서 성공 예시)를 돌려줍니다. 화면 담당은 API 없이도 바로 화면 작업을 할 수 있습니다.
 
@@ -101,3 +110,6 @@ app/ (화면)
 - 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(사진 없음, base64 2MB 초과). VLM 호출 실패·15초 초과·출력이 데이터 계약과 맞지 않으면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
 - 중계 서버는 사진과 VLM 응답 본문을 저장하거나 로그에 남기지 않습니다. 로그에는 오류 종류와 상태 코드만 남깁니다.
 - 오프라인이면 안내 문구를 보여줍니다. 문구는 설정 파일에 둡니다.
+- `buildPlan` 오류: `no_applicable_targets`(적용할 대상 없음 → 미시작 안내, 재생성 반복 금지) / `invalid_input`(대상 ID 중복·알 수 없는 코드) / `rules_error`(규칙 설정 누락). 임의 시간·미션을 만들지 않습니다.
+- 진행 함수는 조건이 맞지 않는 입력(연속 클릭, 이미 처리한 미션, 이미 시작·종료한 세션)이면 세션을 그대로 돌려줍니다.
+- `records.ts`: 구역 확정은 사진 보관과 기록 저장이 모두 성공해야 완료입니다. 기록 저장이 실패하면 복사한 사진을 지우고 `RecordSaveError`를 던집니다. 같은 `record_id`는 덮어써서 중복 기록을 만들지 않습니다.
