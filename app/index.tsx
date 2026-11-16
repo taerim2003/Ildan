@@ -29,6 +29,15 @@ const SYMBOL_REVEAL_FRAMES = [
 	require("../assets/ssukssak-intro-reveal-12.png"),
 ] as const;
 
+const getSymbolRevealFrame = (progress: number) => {
+	if (progress <= 0) return 0;
+	if (progress < 5 / 12) {
+		return Math.ceil((progress / (5 / 12)) * 5);
+	}
+	if (progress < 0.56) return 5;
+	return Math.min(12, 5 + Math.ceil(((progress - 0.56) / 0.44) * 7));
+};
+
 // 임시 화면: 개발 환경 확인용
 export default function Home() {
 	const [introStage, setIntroStage] = useState<
@@ -104,12 +113,7 @@ export default function Home() {
 		setGlyphFrame(0);
 		lowerWordmarkOpacity.setValue(0);
 		const revealListener = revealProgress.addListener(({ value }) => {
-			setGlyphFrame(
-				Math.min(
-					SYMBOL_REVEAL_FRAMES.length,
-					Math.ceil(value * SYMBOL_REVEAL_FRAMES.length),
-				),
-			);
+			setGlyphFrame(getSymbolRevealFrame(value));
 		});
 		const animation = Animated.sequence([
 			Animated.parallel([
@@ -127,18 +131,36 @@ export default function Home() {
 				}),
 			]),
 			Animated.parallel([
-				Animated.timing(revealProgress, {
-					toValue: 1,
-					duration: 3000,
-					easing: Easing.linear,
-					useNativeDriver: false,
-				}),
-				Animated.timing(broomSweep, {
-					toValue: 1,
-					duration: 3000,
-					easing: Easing.linear,
-					useNativeDriver,
-				}),
+				Animated.sequence([
+					Animated.timing(revealProgress, {
+						toValue: 5 / 12,
+						duration: 1250,
+						easing: Easing.linear,
+						useNativeDriver: false,
+					}),
+					Animated.delay(500),
+					Animated.timing(revealProgress, {
+						toValue: 1,
+						duration: 1250,
+						easing: Easing.linear,
+						useNativeDriver: false,
+					}),
+				]),
+				Animated.sequence([
+					Animated.timing(broomSweep, {
+						toValue: 5 / 12,
+						duration: 1250,
+						easing: Easing.linear,
+						useNativeDriver,
+					}),
+					Animated.delay(500),
+					Animated.timing(broomSweep, {
+						toValue: 1,
+						duration: 1250,
+						easing: Easing.linear,
+						useNativeDriver,
+					}),
+				]),
 			]),
 			Animated.timing(lowerWordmarkOpacity, {
 				toValue: 1,
