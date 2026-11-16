@@ -22,7 +22,7 @@
 app/ (화면)
  ├─ index.tsx ──→ lib/db/nickname.ts (닉네임 읽기·저장)
  │        └─ lib/plan/homeCopy.ts (시작 화면 문구)
- │        └─ 시작 시 워드마크 3초 → 로고 3초 → 닉네임 설정 → 인사말·시작 버튼
+ │        └─ 시작 시 워드마크 3초 → 심볼·캐릭터 레이어 애니메이션 → 쓱싹 워드마크 재등장 → 닉네임 설정
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
  │        └─ 분석 요청 → lib/ai/analyzePhoto(사진) → confirm.tsx → difficulty.tsx
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ server/src/vlm.ts ──→ Gemini

@@ -17,13 +17,17 @@ import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
 // 임시 화면: 개발 환경 확인용
 export default function Home() {
 	const [introStage, setIntroStage] = useState<
-		"wordmark" | "symbol" | "nickname" | "home"
+		"wordmark" | "logo" | "nickname" | "home"
 	>("wordmark");
 	const [nickname, setNickname] = useState("");
 	const [nicknameDraft, setNicknameDraft] = useState("");
 	const [nicknameError, setNicknameError] = useState("");
 	const introOpacity = useRef(new Animated.Value(0)).current;
 	const introScale = useRef(new Animated.Value(0.96)).current;
+	const logoOpacity = useRef(new Animated.Value(0)).current;
+	const logoEntrance = useRef(new Animated.Value(0)).current;
+	const broomSweep = useRef(new Animated.Value(0)).current;
+	const lowerWordmarkOpacity = useRef(new Animated.Value(0)).current;
 
 	useEffect(() => {
 		getNickname()
@@ -39,42 +43,110 @@ export default function Home() {
 	}, []);
 
 	useEffect(() => {
-		if (introStage !== "wordmark" && introStage !== "symbol") return;
+		const useNativeDriver = Platform.OS !== "web";
 
-		introOpacity.setValue(0);
-		introScale.setValue(0.96);
-		const currentStage = introStage;
+		if (introStage === "wordmark") {
+			introOpacity.setValue(0);
+			introScale.setValue(0.96);
+			const animation = Animated.sequence([
+				Animated.parallel([
+					Animated.timing(introOpacity, {
+						toValue: 1,
+						duration: 500,
+						easing: Easing.out(Easing.quad),
+						useNativeDriver,
+					}),
+					Animated.timing(introScale, {
+						toValue: 1,
+						duration: 500,
+						easing: Easing.out(Easing.quad),
+						useNativeDriver,
+					}),
+				]),
+				Animated.delay(2200),
+				Animated.timing(introOpacity, {
+					toValue: 0,
+					duration: 300,
+					easing: Easing.out(Easing.quad),
+					useNativeDriver,
+				}),
+			]);
+
+			animation.start(({ finished }) => {
+				if (finished) setIntroStage("logo");
+			});
+			return () => animation.stop();
+		}
+
+		if (introStage !== "logo") return;
+
+		logoOpacity.setValue(0);
+		logoEntrance.setValue(0);
+		broomSweep.setValue(0);
+		lowerWordmarkOpacity.setValue(0);
 		const animation = Animated.sequence([
 			Animated.parallel([
-				Animated.timing(introOpacity, {
+				Animated.timing(logoOpacity, {
 					toValue: 1,
-					duration: 500,
+					duration: 450,
 					easing: Easing.out(Easing.quad),
-					useNativeDriver: Platform.OS !== "web",
+					useNativeDriver,
 				}),
-				Animated.timing(introScale, {
+				Animated.timing(logoEntrance, {
 					toValue: 1,
-					duration: 500,
-					easing: Easing.out(Easing.quad),
-					useNativeDriver: Platform.OS !== "web",
+					duration: 1600,
+					easing: Easing.out(Easing.back(1.2)),
+					useNativeDriver,
 				}),
 			]),
-			Animated.delay(2200),
-			Animated.timing(introOpacity, {
-				toValue: 0,
-				duration: 300,
+			Animated.sequence([
+				Animated.timing(broomSweep, {
+					toValue: 1,
+					duration: 220,
+					easing: Easing.inOut(Easing.quad),
+					useNativeDriver,
+				}),
+				Animated.timing(broomSweep, {
+					toValue: -1,
+					duration: 360,
+					easing: Easing.inOut(Easing.quad),
+					useNativeDriver,
+				}),
+				Animated.timing(broomSweep, {
+					toValue: 0.6,
+					duration: 240,
+					easing: Easing.inOut(Easing.quad),
+					useNativeDriver,
+				}),
+				Animated.spring(broomSweep, {
+					toValue: 0,
+					tension: 120,
+					friction: 8,
+					useNativeDriver,
+				}),
+			]),
+			Animated.timing(lowerWordmarkOpacity, {
+				toValue: 1,
+				duration: 500,
 				easing: Easing.out(Easing.quad),
-				useNativeDriver: Platform.OS !== "web",
+				useNativeDriver,
 			}),
+			Animated.delay(1400),
 		]);
 
 		animation.start(({ finished }) => {
-			if (finished) {
-				setIntroStage(currentStage === "wordmark" ? "symbol" : "nickname");
-			}
+			if (finished) setIntroStage("nickname");
 		});
 		return () => animation.stop();
-	}, [introOpacity, introScale, introStage]);
+	}, [
+		broomSweep,
+		introOpacity,
+		introScale,
+		introStage,
+		logoEntrance,
+		logoOpacity,
+		lowerWordmarkOpacity,
+	]);
 
 	const handleSaveNickname = async () => {
 		const nextNickname = nicknameDraft.trim();
@@ -94,30 +166,87 @@ export default function Home() {
 		}
 	};
 
-	if (introStage === "wordmark" || introStage === "symbol") {
+	if (introStage === "wordmark") {
 		return (
-			<View
-				style={
-					introStage === "wordmark"
-						? styles.introContainer
-						: styles.symbolIntroContainer
-				}
-			>
+			<View style={styles.introContainer}>
 				<Animated.Image
-					source={
-						introStage === "wordmark"
-							? require("../assets/ssukssak-wordmark.png")
-							: require("../assets/ssukssak-logo.png")
-					}
-					accessibilityLabel={
-						introStage === "wordmark" ? "쓱싹" : "쓱싹 청소 캐릭터 로고"
-					}
+					source={require("../assets/ssukssak-wordmark.png")}
+					accessibilityLabel="쓱싹"
 					style={[
-						introStage === "wordmark"
-							? styles.introWordmark
-							: styles.introSymbol,
+						styles.introWordmark,
 						{ opacity: introOpacity, transform: [{ scale: introScale }] },
 					]}
+					resizeMode="contain"
+				/>
+			</View>
+		);
+	}
+
+	if (introStage === "logo") {
+		const mascotTranslateX = Animated.add(
+			logoEntrance.interpolate({
+				inputRange: [0, 1],
+				outputRange: [-68, 0],
+			}),
+			broomSweep.interpolate({
+				inputRange: [-1, 1],
+				outputRange: [-4, 4],
+			}),
+		);
+		const mascotRotation = broomSweep.interpolate({
+			inputRange: [-1, 0, 1],
+			outputRange: ["2deg", "0deg", "-2deg"],
+		});
+
+		return (
+			<View style={styles.logoIntroContainer}>
+				<View style={styles.logoMark}>
+					<Animated.Image
+						source={require("../assets/ssukssak-intro-symbol.png")}
+						accessibilityLabel="형광 연두색 쓱싹 심볼"
+						style={[styles.logoLayer, { opacity: logoOpacity }]}
+						resizeMode="contain"
+					/>
+					<Animated.Image
+						source={require("../assets/ssukssak-intro-mascot.png")}
+						accessibilityLabel="빗자루를 쓸고 심볼 위에 안착하는 캐릭터"
+						style={[
+							styles.logoLayer,
+							{
+								opacity: logoOpacity,
+								transform: [
+									{
+										translateX: mascotTranslateX,
+									},
+									{
+										translateY: logoEntrance.interpolate({
+											inputRange: [0, 1],
+											outputRange: [-30, 0],
+										}),
+									},
+									{
+										rotate: logoEntrance.interpolate({
+											inputRange: [0, 1],
+											outputRange: ["-7deg", "0deg"],
+										}),
+									},
+									{ rotate: mascotRotation },
+									{
+										scale: logoEntrance.interpolate({
+											inputRange: [0, 1],
+											outputRange: [0.9, 1],
+										}),
+									},
+								],
+							},
+						]}
+						resizeMode="contain"
+					/>
+				</View>
+				<Animated.Image
+					source={require("../assets/ssukssak-intro-wordmark.png")}
+					accessibilityLabel="쓱싹"
+					style={[styles.lowerWordmark, { opacity: lowerWordmarkOpacity }]}
 					resizeMode="contain"
 				/>
 			</View>
@@ -185,13 +314,29 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		backgroundColor: "#F4FAF6",
 	},
-	symbolIntroContainer: {
+	logoIntroContainer: {
 		flex: 1,
 		alignItems: "center",
 		justifyContent: "center",
 		backgroundColor: "#F4FAF6",
+		paddingHorizontal: 16,
 	},
 	introWordmark: { width: 250, height: 130 },
+	logoMark: {
+		width: "100%",
+		maxWidth: 390,
+		aspectRatio: 828 / 630,
+	},
+	logoLayer: {
+		position: "absolute",
+		top: 0,
+		right: 0,
+		bottom: 0,
+		left: 0,
+		width: "100%",
+		height: "100%",
+	},
+	lowerWordmark: { width: 250, height: 125, marginTop: 8 },
 	nicknameSetupContainer: {
 		flex: 1,
 		justifyContent: "center",
@@ -212,7 +357,6 @@ const styles = StyleSheet.create({
 		marginTop: 10,
 		marginBottom: 24,
 	},
-	introSymbol: { width: "90%", maxWidth: 500, height: 330 },
 	container: {
 		flex: 1,
 		alignItems: "center",
