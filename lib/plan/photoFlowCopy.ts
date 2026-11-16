@@ -9,7 +9,7 @@ export const PHOTO_FLOW_COPY = {
 	captureHint: "한 구역이 화면에 다 보이도록 촬영해 주세요.",
 	captureTitle: "작은 구역 하나면 충분해요.",
 	captureSubtitle: "지금 정리하고 싶은 곳을 비춰주세요.",
-	continueButton: "사진으로 청소 단계 만들기",
+	continueButton: "청소 시작하기",
 	analyzingButton: "사진을 살펴보고 있어요...",
 	analyzingHint: "사진에서 정리할 물건을 찾고 있어요. 잠시만 기다려 주세요.",
 	previewHint: "사진이 흐리거나 구역이 잘리지 않았는지 확인해 주세요.",
