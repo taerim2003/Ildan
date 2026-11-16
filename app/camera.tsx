@@ -64,6 +64,7 @@ export default function CameraScreen() {
 			const built = buildPlan({
 				session_id: run.requestId,
 				confirmed_area_name: analysis.area,
+				severity: analysis.severity,
 				targets: analysis.targets,
 				analysis_request_id: run.requestId,
 			});

@@ -1,4 +1,4 @@
-// 사진 분석 데이터 계약 (MVP A 명세 v0.3, 3절). 앱(lib/ai)과 중계 서버(server)가 함께 import한다.
+// 사진 분석 데이터 계약 (MVP A 명세 v0.3, 3절 + 물체별 문구·심각도 확장 2026-11-16). 앱(lib/ai)과 중계 서버(server)가 함께 import한다.
 // React Native 의존성을 넣지 않는다. 선택지를 바꾸려면 팀에 먼저 묻는다.
 // 필드 이름은 명세서의 JSON 키와 같게 snake_case로 쓴다.
 
@@ -48,6 +48,66 @@ export type CategoryCode = (typeof CATEGORY_CODES)[number];
 export const QUANTITIES = ["low", "medium", "high"] as const;
 export type Quantity = (typeof QUANTITIES)[number];
 
+/** 세부 품목 코드의 한국어 이름 (프롬프트, 물체 이름 대체에 쓴다) */
+export const CATEGORY_NAMES: Record<CategoryCode, string> = {
+  "A-1": "일반 쓰레기",
+  "A-2": "재활용품",
+  "A-3": "음식물 쓰레기",
+  "A-4": "빈 용기와 포장재",
+  "B-1": "식기와 조리도구",
+  "B-2": "음식이 남은 용기",
+  "B-3": "식재료와 식품",
+  "B-4": "주방 소형 물건",
+  "C-1": "옷",
+  "C-3": "수건과 패브릭",
+  "C-4": "침구",
+  "C-5": "신발",
+  "C-6": "가방과 패션 소품",
+  "D-1": "책과 잡지",
+  "D-2": "문서와 종이",
+  "D-3": "문구류",
+  "D-4": "장난감",
+  "D-5": "취미와 운동용품",
+  "E-1": "전자기기",
+  "E-2": "전선과 충전기",
+  "F-1": "화장품",
+  "F-2": "세면과 위생용품",
+  "F-3": "약과 의료용품",
+  "G-1": "청소용품",
+  "G-2": "세제와 관리용품",
+  "G-3": "공구와 수리용품",
+  "H-1": "반려동물용품",
+  "H-2": "식물과 원예용품",
+  "H-3": "장식품과 소품",
+  "H-4": "생활 잡화",
+};
+
+/** 방 전체 정리 상태. heavy면 분리 없이 "일단 담기" 식으로 미션을 줄인다. */
+export const SEVERITIES = ["light", "heavy"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+/**
+ * 대상을 치우는 행동. 미션은 같은 행동(+목적지)끼리 묶는다.
+ * discard: 일반 쓰레기봉투 / discard_food: 음식물 / recycle: 분리배출 / to_sink: 개수대로 /
+ * to_laundry: 빨래통으로 / put_away: 제자리·수납 / gather: 한곳에 모아 쌓기 / straighten: 그 자리에서 정돈
+ */
+export const ACTIONS = [
+  "discard",
+  "discard_food",
+  "recycle",
+  "to_sink",
+  "to_laundry",
+  "put_away",
+  "gather",
+  "straighten",
+] as const;
+export type Action = (typeof ACTIONS)[number];
+
+/** 물체 이름·목적지·문장의 최대 길이 (앞뒤 공백 제거 후) */
+export const NAME_MAX_LENGTH = 20;
+export const DESTINATION_MAX_LENGTH = 20;
+export const INSTRUCTION_MAX_LENGTH = 40;
+
 /** visible: 실제로 보임 / not_visible: 충분히 보여 없음을 확인 / unknown: 확인 불가·비적용 */
 export const CONTENT_STATES = ["visible", "not_visible", "unknown"] as const;
 export type ContentState = (typeof CONTENT_STATES)[number];
@@ -66,6 +126,13 @@ export type Target = {
   quantity: Quantity;
   contents: { liquid: ContentState; food: ContentState };
   bbox: Bbox | null;
+  /** 화면에 보여줄 짧은 한국어 이름 (예: "바나나 껍질"). VLM 값이 틀리면 품목 이름으로 대체 */
+  name: string;
+  action: Action;
+  /** 옮길 곳의 짧은 한국어 이름 (예: "책장"). 없으면 null */
+  destination: string | null;
+  /** 이 물체를 치우는 방법, 해요체 한 문장. VLM 값이 틀리면 null이고 앱이 행동별 기본 문구를 쓴다 */
+  instruction: string | null;
 };
 
 /** 구역명 area의 길이 제한 (앞뒤 공백 제거 후) */
@@ -75,11 +142,12 @@ export const AREA_MAX_LENGTH = 30;
 /**
  * VLM 분석 결과.
  * area는 짧은 한국어 구역명 (예: "책상 위"). ok는 targets 1개 이상, 나머지는 빈 배열.
+ * severity는 방 전체 정리 상태. unreadable이면 null.
  */
 export type AnalysisResult =
-  | { status: "ok"; area: string; targets: Target[] }
-  | { status: "no_target"; area: string; targets: [] }
-  | { status: "unreadable"; area: null; targets: [] };
+  | { status: "ok"; area: string; severity: Severity; targets: Target[] }
+  | { status: "no_target"; area: string; severity: Severity; targets: [] }
+  | { status: "unreadable"; area: null; severity: null; targets: [] };
 
 /** 앱 → 중계 서버 요청 본문 (POST /analyze). 구역명·방 종류·이전 사진은 보내지 않는다. */
 export type AnalyzeRequest = {

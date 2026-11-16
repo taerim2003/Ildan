@@ -4,10 +4,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { buildPrompt } from "../../lib/ai/prompt";
 import {
+  ACTIONS,
   ANALYSIS_STATUSES,
   CATEGORY_CODES,
   CONTENT_STATES,
   QUANTITIES,
+  SEVERITIES,
 } from "../../types/analysis";
 
 const TIMEOUT_MS = 15_000;
@@ -18,9 +20,9 @@ export type VlmConfig = { apiKey: string; model: string };
 const contentState = { type: "string", enum: [...CONTENT_STATES] };
 
 /**
- * 출력 JSON 스키마 (A 명세 v0.3, 3절). 선택지는 types/analysis.ts에서 가져와 enum으로 고정한다.
+ * 출력 JSON 스키마 (A 명세 v0.3, 3절 + severity·물체별 치우는 방법). 선택지는 types/analysis.ts에서 가져와 enum으로 고정한다.
  * Claude 구조화 출력 형식: 객체마다 additionalProperties: false, null 허용은 anyOf로 쓴다.
- * bbox 길이(4)·범위는 lib/ai/validate.ts가 검사한다.
+ * bbox 길이(4)·범위와 이름·문장 길이는 lib/ai/validate.ts가 검사한다.
  */
 const RESULT_SCHEMA = {
   type: "object",
@@ -28,6 +30,9 @@ const RESULT_SCHEMA = {
   properties: {
     status: { type: "string", enum: [...ANALYSIS_STATUSES] },
     area: { anyOf: [{ type: "string" }, { type: "null" }] },
+    severity: {
+      anyOf: [{ type: "string", enum: [...SEVERITIES] }, { type: "null" }],
+    },
     targets: {
       type: "array",
       items: {
@@ -46,12 +51,26 @@ const RESULT_SCHEMA = {
           bbox: {
             anyOf: [{ type: "array", items: { type: "number" } }, { type: "null" }],
           },
+          name: { type: "string" },
+          action: { type: "string", enum: [...ACTIONS] },
+          destination: { anyOf: [{ type: "string" }, { type: "null" }] },
+          instruction: { type: "string" },
         },
-        required: ["target_id", "category_code", "quantity", "contents", "bbox"],
+        required: [
+          "target_id",
+          "category_code",
+          "quantity",
+          "contents",
+          "bbox",
+          "name",
+          "action",
+          "destination",
+          "instruction",
+        ],
       },
     },
   },
-  required: ["status", "area", "targets"],
+  required: ["status", "area", "severity", "targets"],
 };
 
 /** 사진을 분석해 모델이 돌려준 JSON을 그대로 반환한다. 검사는 호출한 쪽에서 한다. */
