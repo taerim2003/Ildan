@@ -14,6 +14,21 @@ import { getNickname, saveNickname } from "../lib/db/nickname";
 import { HOME_COPY } from "../lib/plan/homeCopy";
 import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
 
+const SYMBOL_REVEAL_FRAMES = [
+	require("../assets/ssukssak-intro-reveal-01.png"),
+	require("../assets/ssukssak-intro-reveal-02.png"),
+	require("../assets/ssukssak-intro-reveal-03.png"),
+	require("../assets/ssukssak-intro-reveal-04.png"),
+	require("../assets/ssukssak-intro-reveal-05.png"),
+	require("../assets/ssukssak-intro-reveal-06.png"),
+	require("../assets/ssukssak-intro-reveal-07.png"),
+	require("../assets/ssukssak-intro-reveal-08.png"),
+	require("../assets/ssukssak-intro-reveal-09.png"),
+	require("../assets/ssukssak-intro-reveal-10.png"),
+	require("../assets/ssukssak-intro-reveal-11.png"),
+	require("../assets/ssukssak-intro-reveal-12.png"),
+] as const;
+
 // 임시 화면: 개발 환경 확인용
 export default function Home() {
 	const [introStage, setIntroStage] = useState<
@@ -22,11 +37,13 @@ export default function Home() {
 	const [nickname, setNickname] = useState("");
 	const [nicknameDraft, setNicknameDraft] = useState("");
 	const [nicknameError, setNicknameError] = useState("");
+	const [glyphFrame, setGlyphFrame] = useState(0);
 	const introOpacity = useRef(new Animated.Value(0)).current;
 	const introScale = useRef(new Animated.Value(0.96)).current;
 	const logoOpacity = useRef(new Animated.Value(0)).current;
 	const logoEntrance = useRef(new Animated.Value(0)).current;
 	const broomSweep = useRef(new Animated.Value(0)).current;
+	const revealProgress = useRef(new Animated.Value(0)).current;
 	const lowerWordmarkOpacity = useRef(new Animated.Value(0)).current;
 
 	useEffect(() => {
@@ -83,7 +100,43 @@ export default function Home() {
 		logoOpacity.setValue(0);
 		logoEntrance.setValue(0);
 		broomSweep.setValue(0);
+		revealProgress.setValue(0);
+		setGlyphFrame(0);
 		lowerWordmarkOpacity.setValue(0);
+		const revealListener = revealProgress.addListener(({ value }) => {
+			setGlyphFrame(
+				Math.min(
+					SYMBOL_REVEAL_FRAMES.length,
+					Math.floor(value * SYMBOL_REVEAL_FRAMES.length),
+				),
+			);
+		});
+		const broomAnimation = Animated.sequence([
+			Animated.timing(broomSweep, {
+				toValue: 1,
+				duration: 440,
+				easing: Easing.inOut(Easing.quad),
+				useNativeDriver,
+			}),
+			Animated.timing(broomSweep, {
+				toValue: -0.5,
+				duration: 650,
+				easing: Easing.inOut(Easing.quad),
+				useNativeDriver,
+			}),
+			Animated.timing(broomSweep, {
+				toValue: 1,
+				duration: 650,
+				easing: Easing.inOut(Easing.quad),
+				useNativeDriver,
+			}),
+			Animated.spring(broomSweep, {
+				toValue: 0,
+				tension: 120,
+				friction: 8,
+				useNativeDriver,
+			}),
+		]);
 		const animation = Animated.sequence([
 			Animated.parallel([
 				Animated.timing(logoOpacity, {
@@ -98,32 +151,15 @@ export default function Home() {
 					easing: Easing.out(Easing.back(1.2)),
 					useNativeDriver,
 				}),
-			]),
-			Animated.sequence([
-				Animated.timing(broomSweep, {
-					toValue: 1,
-					duration: 220,
-					easing: Easing.inOut(Easing.quad),
-					useNativeDriver,
-				}),
-				Animated.timing(broomSweep, {
-					toValue: -1,
-					duration: 360,
-					easing: Easing.inOut(Easing.quad),
-					useNativeDriver,
-				}),
-				Animated.timing(broomSweep, {
-					toValue: 0.6,
-					duration: 240,
-					easing: Easing.inOut(Easing.quad),
-					useNativeDriver,
-				}),
-				Animated.spring(broomSweep, {
-					toValue: 0,
-					tension: 120,
-					friction: 8,
-					useNativeDriver,
-				}),
+				Animated.parallel([
+					Animated.timing(revealProgress, {
+						toValue: 1,
+						duration: 1900,
+						easing: Easing.inOut(Easing.quad),
+						useNativeDriver: false,
+					}),
+					broomAnimation,
+				]),
 			]),
 			Animated.timing(lowerWordmarkOpacity, {
 				toValue: 1,
@@ -135,9 +171,15 @@ export default function Home() {
 		]);
 
 		animation.start(({ finished }) => {
-			if (finished) setIntroStage("nickname");
+			if (finished) {
+				setGlyphFrame(SYMBOL_REVEAL_FRAMES.length);
+				setIntroStage("nickname");
+			}
 		});
-		return () => animation.stop();
+		return () => {
+			animation.stop();
+			revealProgress.removeListener(revealListener);
+		};
 	}, [
 		broomSweep,
 		introOpacity,
@@ -146,6 +188,7 @@ export default function Home() {
 		logoEntrance,
 		logoOpacity,
 		lowerWordmarkOpacity,
+		revealProgress,
 	]);
 
 	const handleSaveNickname = async () => {
@@ -190,23 +233,25 @@ export default function Home() {
 			}),
 			broomSweep.interpolate({
 				inputRange: [-1, 1],
-				outputRange: [-4, 4],
+				outputRange: [-8, 8],
 			}),
 		);
 		const mascotRotation = broomSweep.interpolate({
 			inputRange: [-1, 0, 1],
-			outputRange: ["2deg", "0deg", "-2deg"],
+			outputRange: ["4deg", "0deg", "-4deg"],
 		});
 
 		return (
 			<View style={styles.logoIntroContainer}>
 				<View style={styles.logoMark}>
-					<Animated.Image
-						source={require("../assets/ssukssak-intro-symbol.png")}
-						accessibilityLabel="형광 연두색 쓱싹 심볼"
-						style={[styles.logoLayer, { opacity: logoOpacity }]}
-						resizeMode="contain"
-					/>
+					{glyphFrame > 0 ? (
+						<Animated.Image
+							source={SYMBOL_REVEAL_FRAMES[glyphFrame - 1]}
+							accessibilityLabel="빗자루질 자국처럼 나타나는 형광 연두색 쓱싹 심볼"
+							style={[styles.logoLayer, { opacity: logoOpacity }]}
+							resizeMode="contain"
+						/>
+					) : null}
 					<Animated.Image
 						source={require("../assets/ssukssak-intro-mascot.png")}
 						accessibilityLabel="빗자루를 쓸고 심볼 위에 안착하는 캐릭터"
@@ -336,7 +381,7 @@ const styles = StyleSheet.create({
 		width: "100%",
 		height: "100%",
 	},
-	lowerWordmark: { width: 250, height: 125, marginTop: 8 },
+	lowerWordmark: { width: 350, height: 165, marginTop: -8 },
 	nicknameSetupContainer: {
 		flex: 1,
 		justifyContent: "center",
