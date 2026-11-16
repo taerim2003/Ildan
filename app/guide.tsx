@@ -323,9 +323,9 @@ const styles = StyleSheet.create({
 		gap: 3,
 	},
 	pauseBar: {
-		width: 3,
+		width: 4,
 		height: 14,
-		borderRadius: 2,
+		flexShrink: 0,
 		backgroundColor: "#117354",
 	},
 	pauseGlyph: { color: "#117354", fontSize: 20, fontWeight: "700" },
