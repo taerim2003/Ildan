@@ -51,6 +51,7 @@ export default function Home() {
 	const logoOpacity = useRef(new Animated.Value(0)).current;
 	const logoEntrance = useRef(new Animated.Value(0)).current;
 	const broomSweep = useRef(new Animated.Value(0)).current;
+	const broomTilt = useRef(new Animated.Value(-1)).current;
 	const revealProgress = useRef(new Animated.Value(0)).current;
 	const lowerWordmarkOpacity = useRef(new Animated.Value(0)).current;
 
@@ -108,6 +109,7 @@ export default function Home() {
 		logoOpacity.setValue(0);
 		logoEntrance.setValue(0);
 		broomSweep.setValue(0);
+		broomTilt.setValue(-1);
 		revealProgress.setValue(0);
 		setGlyphFrame(0);
 		lowerWordmarkOpacity.setValue(0);
@@ -130,31 +132,29 @@ export default function Home() {
 				}),
 			]),
 			Animated.parallel([
+				Animated.timing(revealProgress, {
+					toValue: 1,
+					duration: 900,
+					easing: Easing.linear,
+					useNativeDriver: false,
+				}),
+				Animated.timing(broomSweep, {
+					toValue: 1,
+					duration: 900,
+					easing: Easing.linear,
+					useNativeDriver,
+				}),
 				Animated.sequence([
-					Animated.timing(revealProgress, {
-						toValue: 5 / 12,
-						duration: 450,
-						easing: Easing.linear,
-						useNativeDriver: false,
-					}),
-					Animated.timing(revealProgress, {
+					Animated.timing(broomTilt, {
 						toValue: 1,
-						duration: 450,
-						easing: Easing.linear,
-						useNativeDriver: false,
-					}),
-				]),
-				Animated.sequence([
-					Animated.timing(broomSweep, {
-						toValue: 5 / 12,
-						duration: 450,
-						easing: Easing.linear,
+						duration: 375,
+						easing: Easing.inOut(Easing.quad),
 						useNativeDriver,
 					}),
-					Animated.timing(broomSweep, {
-						toValue: 1,
-						duration: 450,
-						easing: Easing.linear,
+					Animated.timing(broomTilt, {
+						toValue: -1,
+						duration: 525,
+						easing: Easing.inOut(Easing.quad),
 						useNativeDriver,
 					}),
 				]),
@@ -180,6 +180,7 @@ export default function Home() {
 		};
 	}, [
 		broomSweep,
+		broomTilt,
 		introOpacity,
 		introScale,
 		introStage,
@@ -229,14 +230,20 @@ export default function Home() {
 				inputRange: [0, 1],
 				outputRange: [-280, -170],
 			}),
-			broomSweep.interpolate({
-				inputRange: [0, 1],
-				outputRange: [0, 170],
-			}),
+			Animated.add(
+				broomSweep.interpolate({
+					inputRange: [0, 1],
+					outputRange: [0, 170],
+				}),
+				broomTilt.interpolate({
+					inputRange: [-1, 1],
+					outputRange: [-18, 18],
+				}),
+			),
 		);
-		const mascotRotation = broomSweep.interpolate({
-			inputRange: [0, 1],
-			outputRange: ["-3deg", "3deg"],
+		const mascotRotation = broomTilt.interpolate({
+			inputRange: [-1, 1],
+			outputRange: ["-6deg", "6deg"],
 		});
 
 		return (
