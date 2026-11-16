@@ -19,8 +19,11 @@ export const ACTION_ORDER: Record<Action, number> = {
   straighten: 8,
 };
 
-/** 미션 제목. 목적지가 있으면 넣고, 제자리를 모르는 정리 미션은 구역명으로 만든다. */
-export function stepTitle(action: Action, destination: string | null, area: string): string {
+/**
+ * 행동 기준 미션 제목. heavy 모드에서 합친 미션 제목(HEAVY_TITLES)이 없는 행동에 쓴다 (예: "개수대로 옮기기").
+ * light 모드는 물체 하나가 미션 하나라 물체 이름이 제목이다.
+ */
+export function stepTitle(action: Action, destination: string | null): string {
   switch (action) {
     case "discard":
       return "쓰레기봉투에 버리기";
@@ -33,7 +36,7 @@ export function stepTitle(action: Action, destination: string | null, area: stri
     case "to_laundry":
       return "빨래통에 넣기";
     case "put_away":
-      return destination ? `${destination}에 정리하기` : `${area}에서 치우기`;
+      return destination ? `${destination}에 정리하기` : "치우기";
     case "gather":
       return destination ? `${destination}에 모아 두기` : "한곳에 모아 쌓기";
     case "straighten":
@@ -41,15 +44,18 @@ export function stepTitle(action: Action, destination: string | null, area: stri
   }
 }
 
-/** VLM 문장이 없거나 검사를 통과하지 못했을 때 쓰는 행동별 기본 문구 (40자 이내) */
+/**
+ * VLM 문장이 없거나 검사를 통과하지 못했을 때 쓰는 행동별 기본 문구 (40자 이내).
+ * 물건 하나에도 쓰이므로 "모아" 같은 여러 개 전제 표현은 gather에만 쓴다.
+ */
 export const ACTION_DEFAULT_INSTRUCTIONS: Record<Action, string> = {
-  discard: "쓰레기봉투에 담아요.",
-  discard_food: "음식물 봉투나 수거통에 모아요.",
-  recycle: "분리배출할 것끼리 한곳에 모아요.",
+  discard: "쓰레기봉투에 버려요.",
+  discard_food: "음식물 봉투에 버려요.",
+  recycle: "분리배출할 수 있게 따로 빼 둬요.",
   to_sink: "개수대로 가져가요.",
   to_laundry: "빨래통에 넣어요.",
-  put_away: "지금 자리에서 치워 한쪽에 모아 둬요.",
-  gather: "흩어진 것을 한곳에 모아 쌓아요.",
+  put_away: "지금 자리에서 치워 한쪽에 둬요.",
+  gather: "흩어진 것을 한곳에 모아요.",
   straighten: "그 자리에서 가지런히 정돈해요.",
 };
 

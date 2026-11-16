@@ -55,7 +55,6 @@ const RESULT_SCHEMA = {
           action: { type: "string", enum: [...ACTIONS] },
           destination: { anyOf: [{ type: "string" }, { type: "null" }] },
           instruction: { type: "string" },
-          hint: { anyOf: [{ type: "string" }, { type: "null" }] },
         },
         required: [
           "target_id",
@@ -67,7 +66,6 @@ const RESULT_SCHEMA = {
           "action",
           "destination",
           "instruction",
-          "hint",
         ],
       },
     },

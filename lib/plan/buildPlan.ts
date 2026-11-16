@@ -39,31 +39,31 @@ export type BuildPlanResult =
   | { ok: true; plan: PlanSnapshot }
   | { ok: false; error: BuildPlanError };
 
-/** 목적지가 미션을 가르는 행동. 나머지는 행동 자체에 목적지가 정해져 있다 (예: to_sink → 개수대). */
-const DESTINATION_ACTIONS: readonly Action[] = ["put_away", "gather"];
-
-type Group = { action: Action; destination: string | null; targets: Target[] };
+type Group = { action: Action; targets: Target[] };
 
 function byTargetId(a: Target, b: Target): number {
   return a.target_id.localeCompare(b.target_id, undefined, { numeric: true });
 }
 
-/** 대상을 미션 단위로 묶는다. 순서는 행동 순서 → 목적지 이름 순. */
+/**
+ * 대상을 미션 단위로 묶는다. 순서는 행동 순서 → 대상 ID 순.
+ * light: 물체(대상) 하나 = 미션 하나. 같은 종류 여러 개(예: 볼펜들)는 VLM이 이미 한 대상으로 묶어 준다.
+ * heavy: 버릴 것·정리할 것을 크게 합쳐 미션 수를 줄인다.
+ */
 function groupTargets(targets: Target[], heavy: boolean): Group[] {
-  const groups = new Map<string, Group>();
-  for (const target of [...targets].sort(byTargetId)) {
-    const action = heavy ? HEAVY_ACTION[target.action] : target.action;
-    const destination = !heavy && DESTINATION_ACTIONS.includes(action) ? target.destination : null;
-    const key = `${action}|${destination ?? ""}`;
-    const group = groups.get(key) ?? { action, destination, targets: [] };
-    group.targets.push(target);
-    groups.set(key, group);
-  }
-  return [...groups.values()].sort(
-    (a, b) =>
-      ACTION_ORDER[a.action] - ACTION_ORDER[b.action] ||
-      (a.destination ?? "").localeCompare(b.destination ?? ""),
+  const sorted = [...targets].sort(
+    (a, b) => ACTION_ORDER[a.action] - ACTION_ORDER[b.action] || byTargetId(a, b),
   );
+  if (!heavy) return sorted.map((target) => ({ action: target.action, targets: [target] }));
+
+  const groups = new Map<Action, Group>();
+  for (const target of sorted) {
+    const action = HEAVY_ACTION[target.action];
+    const group = groups.get(action) ?? { action, targets: [] };
+    group.targets.push(target);
+    groups.set(action, group);
+  }
+  return [...groups.values()].sort((a, b) => ACTION_ORDER[a.action] - ACTION_ORDER[b.action]);
 }
 
 /**
@@ -75,21 +75,24 @@ function itemFor(target: Target, groupAction: Action, heavy: boolean): StepItem 
   const instruction = merged
     ? (HEAVY_ITEM_INSTRUCTIONS[groupAction] ?? ACTION_DEFAULT_INSTRUCTIONS[groupAction])
     : (target.instruction ?? ACTION_DEFAULT_INSTRUCTIONS[target.action]);
-  // heavy에서는 장소 고민을 줄이려고 힌트를 보여주지 않는다.
-  const hint = heavy ? null : target.hint;
-  return { target_id: target.target_id, name: target.name, instruction, hint };
+  return { target_id: target.target_id, name: target.name, instruction };
 }
 
-function stepFor(group: Group, index: number, heavy: boolean, area: string): CoreStep {
+/** 미션 제목. light는 물체 이름(예: "계산기"), heavy는 합친 미션 제목(예: "보이는 쓰레기를 큰 봉투 하나에 담기"). */
+function titleFor(group: Group, heavy: boolean): string {
+  if (!heavy) return group.targets[0].name;
+  return HEAVY_TITLES[group.action] ?? stepTitle(group.action, null);
+}
+
+function stepFor(group: Group, index: number, heavy: boolean): CoreStep {
   const items = group.targets.map((t) => itemFor(t, group.action, heavy));
-  const heavyTitle = heavy ? HEAVY_TITLES[group.action] : undefined;
   const heavyInstruction = heavy ? HEAVY_INSTRUCTIONS[group.action] : undefined;
   return {
     step_id: `step-${index + 1}-${group.action}`,
     category_code: group.targets[0].category_code,
     action: group.action,
     target_ids: group.targets.map((t) => t.target_id),
-    title: heavyTitle ?? stepTitle(group.action, group.destination, area),
+    title: titleFor(group, heavy),
     items,
     instruction:
       items.length === 1
@@ -164,7 +167,7 @@ export function buildPlan(input: PlanInput): BuildPlanResult {
 
   const heavy = input.severity === "heavy";
   const steps = groupTargets(input.targets, heavy).map((group, index) =>
-    stepFor(group, index, heavy, input.confirmed_area_name),
+    stepFor(group, index, heavy),
   );
 
   // 예상 시간 = 대상마다 원래 행동 × 양의 시간 범위 합

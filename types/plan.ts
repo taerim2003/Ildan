@@ -15,8 +15,6 @@ export type StepItem = {
   name: string;
   /** VLM 문장, 없으면 행동별 기본 문구 */
   instruction: string;
-  /** 장소를 모를 때의 장소 힌트 (작은 회색 글씨). 없으면 null */
-  hint: string | null;
 };
 
 /** 기본 미션 하나. 1미션 = 행동과 목적지가 같은 대상 묶음. */

@@ -322,17 +322,20 @@ export default function Guide() {
 					<Text style={[styles.stepTitle, compact && styles.compactStepTitle]}>
 						{currentStep.title}
 					</Text>
-					<ScrollView style={styles.itemList}>
-						{currentStep.items.map((item) => (
-							<View key={item.target_id} style={styles.item}>
-								<Text style={styles.itemName}>{item.name}</Text>
-								<Text style={styles.itemInstruction}>{item.instruction}</Text>
-								{item.hint ? (
-									<Text style={styles.itemHint}>{item.hint}</Text>
-								) : null}
-							</View>
-						))}
-					</ScrollView>
+					{currentStep.items.length === 1 ? (
+						// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
+						<Text style={styles.stepInstruction}>{currentStep.instruction}</Text>
+					) : (
+						// heavy 모드에서 합친 미션: 물체별 이름과 할 일
+						<ScrollView style={styles.itemList}>
+							{currentStep.items.map((item) => (
+								<View key={item.target_id} style={styles.item}>
+									<Text style={styles.itemName}>{item.name}</Text>
+									<Text style={styles.itemInstruction}>{item.instruction}</Text>
+								</View>
+							))}
+						</ScrollView>
+					)}
 				</View>
 			) : (
 				<View style={styles.stepCard}>
@@ -487,6 +490,7 @@ const styles = StyleSheet.create({
 		marginBottom: 12,
 	},
 	compactStepTitle: { fontSize: 20, lineHeight: 26, marginBottom: 8 },
+	stepInstruction: { color: "#44574B", fontSize: 16, lineHeight: 24 },
 	itemList: { flexGrow: 0 },
 	item: {
 		paddingVertical: 8,
@@ -528,12 +532,6 @@ const styles = StyleSheet.create({
 		fontWeight: "700",
 		color: "#117354",
 		textAlign: "center",
-	},
-	itemHint: {
-		fontSize: 12,
-		lineHeight: 17,
-		color: "#8A968E",
-		marginTop: 3,
 	},
 	pauseMessage: {
 		fontSize: 22,
