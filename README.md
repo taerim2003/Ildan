@@ -8,18 +8,18 @@
 
 ## 기술 스택
 
-| 영역 | 사용 |
-|---|---|
-| 앱 | Expo + TypeScript. Expo SDK는 Expo Go가 지원하는 버전으로 고정합니다. |
-| 사용 모듈 | `expo-camera`(촬영·미리보기), `expo-image-manipulator`(분석용 사진 축소), `@react-native-async-storage/async-storage`(닉네임·청소 기록 저장), `expo-file-system`(확정 사진 보관), `expo-crypto`(기록·요청 ID) |
-| 사진 분석 | 외부 VLM API. Claude Sonnet 5.5(Anthropic API, 유료)를 씁니다. 앱은 중계 서버를 거쳐서만 호출합니다. |
-| 백엔드 | API 키를 숨기는 중계 함수 하나뿐입니다(Cloudflare Workers, `server/`). DB 서버는 없습니다. |
+| 영역      | 사용                                                                                                                                                                                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 앱        | Expo + TypeScript. Expo SDK는 Expo Go가 지원하는 버전으로 고정합니다.                                                                                                                                                                                                                                                     |
+| 사용 모듈 | `expo-camera`(촬영·미리보기), `expo-image-manipulator`(분석용 사진 축소), `@react-native-async-storage/async-storage`(닉네임·청소 기록·수정한 로그 제목), `expo-file-system`(확정 사진 보관), `expo-crypto`(기록·요청 ID), `expo-media-library`(기록 사진 보관함 저장), `react-native-view-shot`(기록 카드 이미지 만들기) |
+| 사진 분석 | 외부 VLM API. Claude Sonnet 5.5(Anthropic API, 유료)를 씁니다. 앱은 중계 서버를 거쳐서만 호출합니다.                                                                                                                                                                                                                      |
+| 백엔드    | API 키를 숨기는 중계 함수 하나뿐입니다(Cloudflare Workers, `server/`). DB 서버는 없습니다.                                                                                                                                                                                                                                |
 
 Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 않는 네이티브 모듈은 추가하지 않습니다.
 
 ## 카메라 사용
 
-시작 화면에서 **시작하기**를 누르면 카메라 권한을 요청하고 촬영 화면을 엽니다. 사진을 찍으면 미리보기에서 **이 사진으로 진행** 또는 **다시 촬영**을 선택할 수 있습니다. 사진으로 진행하면 중계 서버로 AI 분석을 요청하고(보통 2~3초), 분석 결과로 만든 미션을 단계 안내 화면에 보여줍니다. 분석이 실패하면 같은 화면에서 다시 시도하거나 다시 촬영할 수 있습니다. 서버 없이 화면만 볼 때는 `.env`에서 `EXPO_PUBLIC_USE_MOCK_AI=1`로 둡니다. 카메라 권한과 촬영은 Expo Go를 실행한 기기에서 확인합니다.
+시작 화면에서 **시작하기**를 누르면 카메라 권한을 요청하고 촬영 화면을 엽니다. 사진을 분석한 뒤 구역명을 확인·수정하고 난이도와 예상 시간을 확인하면, 계획된 미션을 단계별로 안내합니다. 각 단계는 완료하거나 넘어갈 수 있고, 멈춤 버튼으로 진행을 일시 정지할 수 있습니다. 마치면 후속 팁과 전후 비교를 거쳐 청소 기록을 저장합니다. 기록 제목은 날짜형으로 시작하며 원하는 이름으로 바꿀 수 있습니다. 분석이 실패하면 같은 사진으로 다시 시도하거나 다시 촬영합니다. 카메라 권한·촬영·사진 보관함 저장은 Expo Go를 실행한 기기에서 확인합니다.
 
 ## 닉네임 설정
 
@@ -28,11 +28,13 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 ## 실행 방법
 
 1. 의존성을 설치합니다.
+
    ```bash
    npm install
    ```
 2. `.env.example`을 복사해 `.env`를 만들고 값을 채웁니다. 아래 "환경 변수와 보안"을 참고하세요.
 3. 개발 서버를 켭니다.
+
    ```bash
    npx expo start
    ```
@@ -45,21 +47,21 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 서버는 앱과 별도 패키지입니다. `server/` 폴더에서 실행합니다.
 
 1. 의존성을 설치합니다.
+
    ```bash
    cd server
    npm install
    ```
-2. `server/.dev.vars.example`을 복사해 `server/.dev.vars`를 만들고 `ANTHROPIC_API_KEY`를 채웁니다. 키는 팀의 [Claude Console](https://platform.claude.com) 계정에서 받습니다(유료, 지출 한도 설정 권장).
-3. 로컬에서 켭니다. `http://localhost:8787/analyze`로 요청을 받습니다.
-   ```bash
-   npm run dev
-   ```
+2. 로컬 서버를 실행할 때만 `server/.dev.vars.example`을 복사해 `server/.dev.vars`에 `ANTHROPIC_API_KEY`를 설정합니다. 배포 서버를 사용하는 앱에서는 개인 API 키가 필요하지 않습니다.
+3. 서버는 이미 배포된 주소를 사용합니다. 이 저장소에서 로컬 서버를 시작하지 않아도 됩니다.
 4. 배포할 때는 Cloudflare에 로그인하고, 키를 등록한 뒤 배포합니다.
+
    ```bash
    npx wrangler login
    npx wrangler secret put ANTHROPIC_API_KEY
    npm run deploy
    ```
+
 - 모델은 `server/wrangler.toml`의 `ANTHROPIC_MODEL`에서 바꿉니다.
 - 비용: 분석 1회 약 $0.006(프롬프트 캐시 적중 시) ~ $0.014(캐시 첫 저장 시). 캐시는 마지막 사용 후 5분 유지됩니다.
 - 로컬 서버(`npm run dev`)는 Durable Object의 미국 고정(`jurisdiction`)을 지원하지 않아 지역 고정 없이 실행됩니다(로그에 안내가 찍힘). 배포 서버는 미국에 고정됩니다.
@@ -88,5 +90,6 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 
 ## 에셋 출처
 
-- `assets/ssukssak-logo.png`: 사용자가 제공한 로고 이미지에서 글자를 제거한 편집본.
+- `assets/ssukssak-logo.png`, `assets/ssukssak-wordmark.png`: 사용자가 제공한 로고 이미지에서 만든 심볼·워드마크.
+- `assets/ssukssak-intro-*.png`: 사용자가 제공한 마스코트 이미지를 바탕으로 만든 인트로 애니메이션과 프레임.
 - `assets/`의 아이콘·스플래시 이미지: Expo 기본 템플릿 이미지(임시). 앱 전용 이미지로 바꿀 예정입니다.

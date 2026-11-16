@@ -6,13 +6,13 @@
 
 | 폴더 | 책임 |
 |---|---|
-| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃, `index.tsx`는 인트로·시작 화면, `camera.tsx`는 촬영 화면) |
-| `assets/` | 앱 아이콘·스플래시 이미지·로고 |
+| `app/` | 화면 (expo-router: `index.tsx` 인트로·닉네임·시작, `camera.tsx` 촬영·분석, `confirm.tsx` 구역 확인, `difficulty.tsx` 난이도, `guide.tsx` 단계 안내, `compare.tsx` 전후 비교, `result.tsx` 성취, `record.tsx` 기록, `records.tsx` 기록 목록) |
+| `assets/` | 앱 아이콘·스플래시 이미지·로고·인트로 빗자루 애니메이션 이미지 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간. 화면·저장과 무관한 순수 함수 |
-| `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`) |
+| `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)·기록 목록·제목과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`) |
 | `lib/dev/` | 개발용 도구. `devLog.ts`: 테스트용 행동 로그(개발 모드에서만 콘솔에 `[devlog] {JSON}` 출력) |
 | `types/` | 데이터 계약 타입 |
 | `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/geminiProxy.ts`: 미국에 고정된 Durable Object에서 VLM 호출, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
@@ -26,23 +26,27 @@ app/ (화면)
  │        └─ lib/plan/homeCopy.ts (시작 화면 문구)
  │        └─ 시작 시 워드마크 3초 → 로고 3초 → 닉네임 설정 → 인사말·시작 버튼
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
- │        └─ 이 사진으로 진행 → runGuarded(analyzePhoto) → buildPlan → guide.tsx (계획을 JSON 파라미터로 넘김)
- │        └─ 실패: 같은 화면에서 다시 시도·다시 촬영 (lib/plan/analysisCopy.ts 문구)
- ├─ guide.tsx ──→ 넘겨받은 계획의 미션(core_steps)을 하나씩 표시(제목 + 물체별 이름·치우는 방법), 단계 진행 막대, 일시 정지·다시 시작, 마친 뒤 후속 안내(optional_tasks)
+ │        └─ runGuarded(analyzePhoto) → confirm.tsx (분석 구역명 수정·확정)
+ ├─ confirm.tsx ──→ buildPlan(confirmed_area_name) → confirmRecord → difficulty.tsx
+ ├─ difficulty.tsx ──→ startSession → guide.tsx
+ ├─ guide.tsx ──→ progress.ts (완료·보류·일시정지·종료), 미션 제목·물체별 이름·방법·장소 힌트, 후속 안내
+ │        └─ 종료 → camera.tsx (청소 후 촬영) → compare.tsx → result.tsx → record.tsx
+ ├─ records.tsx ──→ lib/db/records.ts (저장 기록 목록)
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ GeminiProxy(Durable Object, 미국) ──→ server/src/vlm.ts ──→ VLM API (지금: Claude Sonnet 5.5)
  │        └─ AnalysisResult          (lib/ai/validate.ts로 검사)   (lib/ai/prompt.ts 사용)
  │        └─ lib/ai/requestGuard.runGuarded(...)로 감싸면 늦은 응답을 버림
  ├─ lib/plan/buildPlan(PlanInput) ──→ PlanSnapshot   (lib/plan/rules.ts 사용)
  ├─ lib/session/progress.ts ──→ CleanSession을 받아 새 CleanSession을 돌려줌
- └─ lib/db/records.ts ──→ 기록 저장·조회 (updateSession에 progress 함수를 넘겨 갱신)
+ └─ lib/db/records.ts ──→ 기록·사진·사용자 지정 제목 저장·조회 (updateSession에 progress 함수를 넘겨 갱신)
 ```
 
 - 화면은 `lib/`의 함수만 부릅니다. VLM API, 중계 서버, AsyncStorage·파일 시스템을 화면에서 직접 부르지 않습니다.
 - 사진은 중계 서버로 보내기 전에 `expo-image-manipulator`로 줄입니다.
 - 화면에 보이는 문구는 모두 `lib/plan/`의 규칙·문구 설정 파일에서 가져옵니다.
 - 시작 화면의 닉네임은 `lib/db/nickname.ts`에서 AsyncStorage로 읽고 저장합니다. 사용자가 설정한 값은 앱을 다시 열어도 유지됩니다.
-- `app/camera.tsx`는 카메라 권한을 요청하고 촬영·미리보기를 제공합니다. "이 사진으로 진행"을 누르면 `analyzePhoto`로 분석하고 `buildPlan`으로 계획을 만든 뒤 `guide.tsx`로 넘깁니다. `unreadable`·대상 없음은 다시 촬영만, 통신·서버·시간 초과·계획 오류는 다시 시도도 제공합니다. 화면을 나가면 진행 중인 요청을 무효로 합니다.
-- `guide.tsx`는 계획이 없으면(직접 들어온 경우) 예시 단계를 보여줍니다. 구역명 확인·수정(A-03), 기록 저장(A-04), 미션 완료·제외·보류(B-03), 결과 화면은 아직 화면에 연결되지 않았습니다.
+- `app/camera.tsx`는 카메라 권한과 촬영·미리보기를 제공하고, 분석은 `runGuarded(analyzePhoto)`로 실행합니다. 결과는 구역 확인 화면으로 이어지며, 청소 후 촬영도 같은 화면에서 처리합니다.
+- `confirm.tsx`에서 사용자가 구역명을 확인·수정한 뒤 계획을 만들고 기록을 저장합니다. `difficulty.tsx`는 계획의 난이도와 예상 시간을 보여준 후 세션을 시작합니다.
+- `guide.tsx`는 계획의 미션을 보여주고 `progress.ts`로 완료·건너뛰기·보류·일시정지를 처리합니다. 청소 후 촬영부터 비교·결과·기록 화면으로 이어지며, 기록 목록은 `records.tsx`에서 조회합니다.
 
 ## 데이터 계약
 
@@ -107,7 +111,7 @@ app/ (화면)
 | `runGuarded` | `lib/ai/requestGuard.ts` | 분석 작업 → 현재 요청이면 결과, 이후 다른 요청·취소가 있었으면 `stale` |
 | `startSession` / `applyStepAction` / `pauseSession` / `resumeSession` / `resumeDeferred` / `finishSession` | `lib/session/progress.ts` | `CleanSession` → 새 `CleanSession` |
 | `countSteps` / `completionRate` / `displayCompletionRate` / `activeSeconds` | `lib/session/progress.ts` | 집계·완료율·활동 초 |
-| `confirmRecord` / `updateSession` / `getRecord` / `keepPhoto` | `lib/db/records.ts` | 구역 확정 저장(사진 보관 + 기록) / 세션 갱신 / 조회 / 청소 후 사진 보관 |
+| `confirmRecord` / `updateSession` / `getRecord` / `getRecords` / `keepPhoto` | `lib/db/records.ts` | 구역 확정 저장(사진 보관 + 기록) / 세션 갱신 / 단건·목록 조회 / 청소 후 사진 보관 |
 
 `analyzePhoto`는 `EXPO_PUBLIC_USE_MOCK_AI=1`이면 가짜 결과(명세서 성공 예시)를 돌려줍니다. 화면 담당은 API 없이도 바로 화면 작업을 할 수 있습니다.
 

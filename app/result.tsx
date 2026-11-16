@@ -1,0 +1,257 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import {
+	Image,
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	Text,
+	View,
+} from "react-native";
+import { getNickname } from "../lib/db/nickname";
+import { getRecord, updateSession } from "../lib/db/records";
+import { devLog } from "../lib/dev/devLog";
+import { HOME_COPY } from "../lib/plan/homeCopy";
+import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
+import {
+	activeSeconds,
+	countSteps,
+	displayCompletionRate,
+} from "../lib/session/progress";
+import type { CleanSession } from "../types/session";
+
+function param(value: string | string[] | undefined): string {
+	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
+export default function Achievement() {
+	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
+	const sessionId = param(params.sessionId);
+	const [session, setSession] = useState<CleanSession | null>(null);
+	const [nickname, setNickname] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [message, setMessage] = useState("");
+
+	useEffect(() => {
+		let active = true;
+		getRecord(sessionId)
+			.then((record) => {
+				if (active && record?.analysis_status === "ok") setSession(record);
+			})
+			.catch((error: unknown) => console.error(error));
+		return () => {
+			active = false;
+		};
+	}, [sessionId]);
+
+	useEffect(() => {
+		getNickname()
+			.then((saved) => setNickname(saved ?? ""))
+			.catch((error: unknown) => console.error(error));
+	}, []);
+
+	const counts = useMemo(
+		() => (session ? countSteps(session) : null),
+		[session],
+	);
+	const percent = counts ? displayCompletionRate(counts) : null;
+	const minutes = session
+		? Math.max(
+				0,
+				Math.round(activeSeconds(session, new Date().toISOString()) / 60),
+			)
+		: 0;
+
+	const saveResult = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		setMessage("");
+		try {
+			const saved = await updateSession(session.session_id, (current) => ({
+				...current,
+				c_stage: "closed",
+				result_saved_at: current.result_saved_at ?? new Date().toISOString(),
+			}));
+			devLog("result_saved", { session_id: saved.session_id });
+			router.replace({ pathname: "/record", params: { sessionId } });
+		} catch (error) {
+			console.error(error);
+			setMessage(FLOW_COPY.saveFailed);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	if (!session || !counts) {
+		return (
+			<View style={styles.loading}>
+				<Text style={styles.errorText}>
+					{message || FLOW_COPY.loadingRecord}
+				</Text>
+			</View>
+		);
+	}
+
+	return (
+		<ScrollView contentContainerStyle={styles.container}>
+			<Text style={styles.title}>{HOME_COPY.completionWithName(nickname)}</Text>
+			<Text style={styles.description}>{FLOW_COPY.achievementDescription}</Text>
+			<View style={styles.comparisonCard}>
+				<View style={styles.imageColumn}>
+					<Text style={styles.label}>{FLOW_COPY.before}</Text>
+					<Image
+						source={{ uri: session.before_photo_uri }}
+						style={styles.image}
+						resizeMode="cover"
+					/>
+				</View>
+				<View style={styles.imageColumn}>
+					<Text style={styles.label}>{FLOW_COPY.after}</Text>
+					{session.after_photo_uri ? (
+						<Image
+							source={{ uri: session.after_photo_uri }}
+							style={styles.image}
+							resizeMode="cover"
+						/>
+					) : (
+						<View style={styles.placeholder} />
+					)}
+				</View>
+			</View>
+			<View style={styles.statsRow}>
+				<View style={styles.percentCircle}>
+					<Text style={styles.percent}>
+						{percent === null ? FLOW_COPY.noApplicableMissions : `${percent}%`}
+					</Text>
+					<Text style={styles.percentCaption}>
+						{percent === null ? "" : FLOW_COPY.stepCompletion}
+					</Text>
+				</View>
+				<View style={styles.statsText}>
+					<Text style={styles.stepCount}>
+						{counts.effective === 0
+							? FLOW_COPY.noApplicableMissions
+							: GUIDE_COPY.finishedStepCount(
+									counts.completed,
+									counts.effective,
+								)}
+					</Text>
+					<Text style={styles.caption}>
+						{counts.effective === 0
+							? FLOW_COPY.noApplicableMissions
+							: counts.completed === counts.effective
+								? FLOW_COPY.allStepsDone
+								: FLOW_COPY.completed}
+					</Text>
+					<Text style={styles.elapsed}>
+						{FLOW_COPY.elapsedMinutes(minutes)}
+					</Text>
+				</View>
+			</View>
+			{message ? <Text style={styles.errorText}>{message}</Text> : null}
+			<View style={styles.actions}>
+				<Pressable
+					style={styles.primaryButton}
+					onPress={() => void saveResult()}
+					disabled={busy}
+				>
+					<Text style={styles.primaryText}>
+						{busy ? FLOW_COPY.savingRecord : FLOW_COPY.saveRecord}
+					</Text>
+				</Pressable>
+				<Pressable
+					style={styles.secondaryButton}
+					onPress={() => router.replace("/")}
+				>
+					<Text style={styles.secondaryText}>{FLOW_COPY.finishToday}</Text>
+				</Pressable>
+			</View>
+		</ScrollView>
+	);
+}
+
+const styles = StyleSheet.create({
+	loading: {
+		flex: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#F7FAF7",
+		padding: 24,
+	},
+	container: {
+		flexGrow: 1,
+		padding: 24,
+		paddingTop: 64,
+		paddingBottom: 24,
+		backgroundColor: "#F7FAF7",
+	},
+	title: { fontSize: 23, lineHeight: 34, fontWeight: "700", color: "#117354" },
+	description: {
+		fontSize: 14,
+		color: "#697D70",
+		marginTop: 8,
+		marginBottom: 24,
+	},
+	comparisonCard: {
+		flexDirection: "row",
+		gap: 12,
+		padding: 12,
+		borderRadius: 22,
+		backgroundColor: "#EAF2EC",
+	},
+	imageColumn: { flex: 1, alignItems: "center" },
+	label: { fontSize: 14, fontWeight: "700", color: "#117354", marginBottom: 9 },
+	image: { width: "100%", height: 180 },
+	placeholder: { width: "100%", height: 180, backgroundColor: "#DDEBE1" },
+	statsRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 24,
+		marginTop: 24,
+		marginBottom: 20,
+	},
+	percentCircle: {
+		width: 92,
+		height: 92,
+		borderRadius: 46,
+		borderWidth: 6,
+		borderColor: "#117354",
+		alignItems: "center",
+		justifyContent: "center",
+		paddingHorizontal: 6,
+	},
+	percent: {
+		color: "#117354",
+		fontSize: 19,
+		fontWeight: "700",
+		textAlign: "center",
+	},
+	percentCaption: { color: "#697D70", fontSize: 10, marginTop: 2 },
+	statsText: { minWidth: 140 },
+	stepCount: { color: "#117354", fontSize: 20, fontWeight: "700" },
+	caption: { color: "#697D70", fontSize: 13, marginTop: 4 },
+	elapsed: { color: "#117354", fontSize: 13, marginTop: 8 },
+	actions: { gap: 8 },
+	primaryButton: {
+		alignItems: "center",
+		backgroundColor: "#117354",
+		borderRadius: 16,
+		paddingVertical: 15,
+	},
+	primaryText: { color: "white", fontSize: 15, fontWeight: "600" },
+	secondaryButton: {
+		alignItems: "center",
+		borderWidth: 1,
+		borderColor: "#117354",
+		borderRadius: 16,
+		paddingVertical: 14,
+	},
+	secondaryText: { color: "#117354", fontSize: 14, fontWeight: "600" },
+	errorText: {
+		color: "#B54738",
+		fontSize: 13,
+		textAlign: "center",
+		marginTop: 8,
+	},
+});
