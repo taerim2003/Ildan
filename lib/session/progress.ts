@@ -198,6 +198,13 @@ export function finishSession(session: CleanSession, now: string): CleanSession 
     paused_at: null,
     finish_type: finishType,
     finished_at: now,
+    original_core_step_count: counts.original,
+    excluded_core_step_count: counts.excluded,
+    effective_core_step_count: counts.effective,
+    completed_core_step_count: counts.completed,
+    completed_step_ids: counts.completed_step_ids,
+    excluded_step_ids: counts.excluded_step_ids,
+    deferred_step_ids: counts.deferred_step_ids,
     completion_rate: completionRate(counts),
   };
 }
