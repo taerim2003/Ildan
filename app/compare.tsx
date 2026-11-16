@@ -64,6 +64,14 @@ export default function ComparePhotos() {
 				</View>
 			</View>
 			<Pressable
+				style={styles.primaryButton}
+				onPress={() =>
+					router.replace({ pathname: "/result", params: commonParams })
+				}
+			>
+				<Text style={styles.primaryText}>{FLOW_COPY.saveRecord}</Text>
+			</Pressable>
+			<Pressable
 				style={styles.secondaryButton}
 				onPress={() =>
 					router.replace({
@@ -73,14 +81,6 @@ export default function ComparePhotos() {
 				}
 			>
 				<Text style={styles.secondaryText}>{FLOW_COPY.retakeAfter}</Text>
-			</Pressable>
-			<Pressable
-				style={styles.primaryButton}
-				onPress={() =>
-					router.replace({ pathname: "/result", params: commonParams })
-				}
-			>
-				<Text style={styles.primaryText}>{FLOW_COPY.saveRecord}</Text>
 			</Pressable>
 		</ScrollView>
 	);
