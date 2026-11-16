@@ -12,7 +12,7 @@
 |---|---|
 | 앱 | Expo + TypeScript. Expo SDK는 Expo Go가 지원하는 버전으로 고정합니다. |
 | 사용 모듈 | `expo-camera`(촬영·미리보기), `expo-image-manipulator`(분석용 사진 축소), `@react-native-async-storage/async-storage`(닉네임·청소 기록 저장), `expo-file-system`(확정 사진 보관), `expo-crypto`(기록·요청 ID) |
-| 사진 분석 | 외부 VLM API. 개발 중에는 Gemini 무료 티어를 씁니다(출시 전 다른 모델과 비교 예정). 앱은 중계 서버를 거쳐서만 호출합니다. |
+| 사진 분석 | 외부 VLM API. Claude Sonnet 5.5(Anthropic API, 유료)를 씁니다. 앱은 중계 서버를 거쳐서만 호출합니다. |
 | 백엔드 | API 키를 숨기는 중계 함수 하나뿐입니다(Cloudflare Workers, `server/`). DB 서버는 없습니다. |
 
 Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 않는 네이티브 모듈은 추가하지 않습니다.
@@ -49,7 +49,7 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
    cd server
    npm install
    ```
-2. `server/.dev.vars.example`을 복사해 `server/.dev.vars`를 만들고 `GEMINI_API_KEY`를 채웁니다. 키는 [Google AI Studio](https://aistudio.google.com)에서 무료로 받습니다.
+2. `server/.dev.vars.example`을 복사해 `server/.dev.vars`를 만들고 `ANTHROPIC_API_KEY`를 채웁니다. 키는 팀의 [Claude Console](https://platform.claude.com) 계정에서 받습니다(유료, 지출 한도 설정 권장).
 3. 로컬에서 켭니다. `http://localhost:8787/analyze`로 요청을 받습니다.
    ```bash
    npm run dev
@@ -57,11 +57,12 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 4. 배포할 때는 Cloudflare에 로그인하고, 키를 등록한 뒤 배포합니다.
    ```bash
    npx wrangler login
-   npx wrangler secret put GEMINI_API_KEY
+   npx wrangler secret put ANTHROPIC_API_KEY
    npm run deploy
    ```
-- 모델은 `server/wrangler.toml`의 `GEMINI_MODEL`에서 바꿉니다.
-- Gemini 무료 티어는 입력 데이터가 Google 서비스 개선에 쓰일 수 있습니다. 테스트에는 팀원이 직접 찍은 사진만 씁니다.
+- 모델은 `server/wrangler.toml`의 `ANTHROPIC_MODEL`에서 바꿉니다.
+- 비용: 분석 1회 약 $0.006(프롬프트 캐시 적중 시) ~ $0.014(캐시 첫 저장 시). 캐시는 마지막 사용 후 5분 유지됩니다.
+- 로컬 서버(`npm run dev`)는 Durable Object의 미국 고정(`jurisdiction`)을 지원하지 않아 지역 고정 없이 실행됩니다(로그에 안내가 찍힘). 배포 서버는 미국에 고정됩니다.
 
 ## 환경 변수와 보안
 
