@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
 		borderColor: "#117354",
 		borderRadius: 16,
 		paddingVertical: 15,
-		marginTop: 48,
+		marginTop: 8,
 	},
 	secondaryText: { color: "#117354", fontSize: 15, fontWeight: "600" },
 	primaryButton: {
