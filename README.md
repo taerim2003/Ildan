@@ -8,31 +8,33 @@
 
 ## 기술 스택
 
-| 영역 | 사용 |
-|---|---|
-| 앱 | Expo + TypeScript. Expo SDK는 Expo Go가 지원하는 버전으로 고정합니다. |
-| 사용 모듈 | `expo-camera`(촬영·미리보기), `expo-image-manipulator`(사진 축소), `expo-file-system`(기록 사진 보관), `expo-crypto`(기록 ID), `@react-native-async-storage/async-storage`(닉네임·청소 기록), `expo-media-library`(기록 이미지 저장), `react-native-view-shot`(기록 카드 PNG 생성), `html2canvas-pro`(웹 이미지 내보내기) |
-| 사진 분석 | 외부 VLM API. 개발 중에는 Gemini 무료 티어를 씁니다(출시 전 다른 모델과 비교 예정). 앱은 중계 서버를 거쳐서만 호출합니다. |
-| 백엔드 | API 키를 숨기는 중계 함수 하나뿐입니다(Cloudflare Workers, `server/`). DB 서버는 없습니다. |
+| 영역      | 사용                                                                                                                                                                                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 앱        | Expo + TypeScript. Expo SDK는 Expo Go가 지원하는 버전으로 고정합니다.                                                                                                                                                                                                                                                     |
+| 사용 모듈 | `expo-camera`(촬영·미리보기), `expo-image-manipulator`(분석용 사진 축소), `@react-native-async-storage/async-storage`(닉네임·청소 기록·수정한 로그 제목), `expo-file-system`(확정 사진 보관), `expo-crypto`(기록·요청 ID), `expo-media-library`(기록 사진 보관함 저장), `react-native-view-shot`(기록 카드 이미지 만들기) |
+| 사진 분석 | 외부 VLM API. Claude Sonnet 5.5(Anthropic API, 유료)를 씁니다. 앱은 중계 서버를 거쳐서만 호출합니다.                                                                                                                                                                                                                      |
+| 백엔드    | API 키를 숨기는 중계 함수 하나뿐입니다(Cloudflare Workers, `server/`). DB 서버는 없습니다.                                                                                                                                                                                                                                |
 
 Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 않는 네이티브 모듈은 추가하지 않습니다.
 
 ## 카메라 사용
 
-시작 화면에서 **시작하기**를 누르면 카메라 권한을 요청하고 촬영 화면을 엽니다. 사진을 분석한 뒤 인식한 구역 확인, 예상 난이도, 최대 4개의 청소 단계, 단계 완료·건너뛰기·일시정지, 청소 후 재촬영과 전후 비교, 성취·기록 화면으로 이어집니다. 완료한 단계 수는 건너뛴 단계와 구분해 표시합니다. 기록 저장을 누르면 청소 사진과 단계가 기기에 보관되고, 기록 카드는 PNG로 사진 보관함에 저장할 수 있습니다. 저장한 기록은 시작 화면의 **지난 청소 기록**에서 다시 볼 수 있습니다. 카메라와 사진 저장 권한은 기능을 사용할 때 요청합니다. Expo Go에서 카메라·사진 저장은 실제 휴대전화로 확인합니다.
+시작 화면에서 **시작하기**를 누르면 카메라 권한을 요청하고 촬영 화면을 엽니다. 사진을 분석한 뒤 구역명을 확인·수정하고 난이도와 예상 시간을 확인하면, 계획된 미션을 단계별로 안내합니다. 각 단계는 완료하거나 넘어갈 수 있고, 멈춤 버튼으로 진행을 일시 정지할 수 있습니다. 마치면 후속 팁과 전후 비교를 거쳐 청소 기록을 저장합니다. 기록 제목은 날짜형으로 시작하며 원하는 이름으로 바꿀 수 있습니다. 분석이 실패하면 같은 사진으로 다시 시도하거나 다시 촬영합니다. 카메라 권한·촬영·사진 보관함 저장은 Expo Go를 실행한 기기에서 확인합니다.
 
 ## 닉네임 설정
 
-앱을 처음 열면 ‘쓱싹’ 글자가 3초 나타납니다. 이어 캐릭터가 뒤에서 앞으로 이동하며 빗자루를 쓸고, 그 자국을 따라 형광 심볼이 왼쪽부터 완성됩니다. 심볼이 완성된 뒤 심볼 아래에 맞춰진 ‘쓱싹’ 워드마크가 나타나고 닉네임 설정으로 넘어갑니다. 닉네임은 기기에 저장되어 앱을 다시 열어도 유지됩니다.
+앱을 처음 열면 ‘쓱싹’ 글자가 3초, 이어서 밝은 배경의 로고가 3초 나타납니다. 그다음 닉네임 설정 화면에서 이름을 저장하면 메인 인사말에 반영됩니다. 닉네임은 기기에 저장되어 앱을 다시 열어도 유지됩니다.
 
 ## 실행 방법
 
 1. 의존성을 설치합니다.
+
    ```bash
    npm install
    ```
 2. `.env.example`을 복사해 `.env`를 만들고 값을 채웁니다. 아래 "환경 변수와 보안"을 참고하세요.
 3. 개발 서버를 켭니다.
+
    ```bash
    npx expo start
    ```
@@ -45,23 +47,24 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 서버는 앱과 별도 패키지입니다. `server/` 폴더에서 실행합니다.
 
 1. 의존성을 설치합니다.
+
    ```bash
    cd server
    npm install
    ```
-2. `server/.dev.vars.example`을 복사해 `server/.dev.vars`를 만들고 `GEMINI_API_KEY`를 채웁니다. 키는 [Google AI Studio](https://aistudio.google.com)에서 무료로 받습니다.
-3. 로컬에서 켭니다. `http://localhost:8787/analyze`로 요청을 받습니다.
-   ```bash
-   npm run dev
-   ```
+2. 로컬 서버를 실행할 때만 `server/.dev.vars.example`을 복사해 `server/.dev.vars`에 `ANTHROPIC_API_KEY`를 설정합니다. 배포 서버를 사용하는 앱에서는 개인 API 키가 필요하지 않습니다.
+3. 서버는 이미 배포된 주소를 사용합니다. 이 저장소에서 로컬 서버를 시작하지 않아도 됩니다.
 4. 배포할 때는 Cloudflare에 로그인하고, 키를 등록한 뒤 배포합니다.
+
    ```bash
    npx wrangler login
-   npx wrangler secret put GEMINI_API_KEY
+   npx wrangler secret put ANTHROPIC_API_KEY
    npm run deploy
    ```
-- 모델은 `server/wrangler.toml`의 `GEMINI_MODEL`에서 바꿉니다.
-- Gemini 무료 티어는 입력 데이터가 Google 서비스 개선에 쓰일 수 있습니다. 테스트에는 팀원이 직접 찍은 사진만 씁니다.
+
+- 모델은 `server/wrangler.toml`의 `ANTHROPIC_MODEL`에서 바꿉니다.
+- 비용: 분석 1회 약 $0.006(프롬프트 캐시 적중 시) ~ $0.014(캐시 첫 저장 시). 캐시는 마지막 사용 후 5분 유지됩니다.
+- 로컬 서버(`npm run dev`)는 Durable Object의 미국 고정(`jurisdiction`)을 지원하지 않아 지역 고정 없이 실행됩니다(로그에 안내가 찍힘). 배포 서버는 미국에 고정됩니다.
 
 ## 환경 변수와 보안
 
@@ -87,7 +90,6 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 
 ## 에셋 출처
 
-- `assets/ssukssak-logo.png`: 사용자가 제공한 로고 이미지에서 글자를 제거한 편집본.
-- `assets/ssukssak-intro-symbol.png`, `assets/ssukssak-intro-mascot.png`, `assets/ssukssak-intro-wordmark.png`: 시작 애니메이션을 위해 로고 이미지에서 분리한 심볼·캐릭터·글자 레이어.
-- `assets/ssukssak-intro-reveal-01.png`–`assets/ssukssak-intro-reveal-12.png`: 빗자루 진행에 맞춰 심볼이 단계적으로 드러나는 시작 애니메이션 프레임.
+- `assets/ssukssak-logo.png`, `assets/ssukssak-wordmark.png`: 사용자가 제공한 로고 이미지에서 만든 심볼·워드마크.
+- `assets/ssukssak-intro-*.png`: 사용자가 제공한 마스코트 이미지를 바탕으로 만든 인트로 애니메이션과 프레임.
 - `assets/`의 아이콘·스플래시 이미지: Expo 기본 템플릿 이미지(임시). 앱 전용 이미지로 바꿀 예정입니다.

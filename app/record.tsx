@@ -1,6 +1,6 @@
 import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	Image,
 	Platform,
@@ -8,24 +8,22 @@ import {
 	StyleSheet,
 	Text,
 	TextInput,
-	View,
 	useWindowDimensions,
+	View,
 } from "react-native";
 import ViewShot, { type ViewShotRef } from "react-native-view-shot";
-import {
-	getCleanSession,
-	getCleanSessionTitle,
-	saveCleanSessionTitle,
-} from "../lib/db/sessions";
-import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
-import type { CleanSession } from "../types/cleanSession";
+import { getRecord, getRecordTitle, saveRecordTitle } from "../lib/db/records";
+import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
+import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
+import { countSteps, displayCompletionRate } from "../lib/session/progress";
+import type { CleanRecord, CleanSession } from "../types/session";
 
-function firstParam(value: string | string[] | undefined): string {
+function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
-function getDefaultTitle(session: CleanSession): string {
-	const date = new Date(session.createdAt);
+function defaultTitle(record: CleanRecord): string {
+	const date = new Date(record.captured_at);
 	return FLOW_COPY.logTitleForDate(
 		date.getFullYear(),
 		date.getMonth() + 1,
@@ -33,68 +31,82 @@ function getDefaultTitle(session: CleanSession): string {
 	);
 }
 
+function isSession(record: CleanRecord): record is CleanSession {
+	return record.analysis_status === "ok";
+}
+
 export default function CleaningRecord() {
-	const params = useLocalSearchParams<{ id?: string | string[] }>();
-	const id = firstParam(params.id);
+	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
+	const recordId = param(params.sessionId);
 	const imageRef = useRef<ViewShotRef>(null);
 	const { height } = useWindowDimensions();
 	const compact = height < 760;
 	const photoHeight = Math.max(
 		70,
-		Math.min(compact ? 88 : 112, height * 0.135),
+		Math.min(compact ? 90 : 112, height * 0.135),
 	);
-	const [session, setSession] = useState<CleanSession | null>(null);
-	const [recordTitle, setRecordTitle] = useState("");
+	const [record, setRecord] = useState<CleanRecord | null>(null);
+	const [title, setTitle] = useState("");
 	const [loading, setLoading] = useState(true);
-	const [savingImage, setSavingImage] = useState(false);
+	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState("");
 	const [loadedPhotos, setLoadedPhotos] = useState(0);
 
 	useEffect(() => {
 		let active = true;
-		getCleanSession(id)
+		getRecord(recordId)
 			.then(async (saved) => {
-				if (!active) return;
-				setSession(saved);
-				if (saved) {
-					const savedTitle = await getCleanSessionTitle(saved.id);
-					if (active) setRecordTitle(savedTitle ?? getDefaultTitle(saved));
-				}
+				if (!active || !saved) return;
+				setRecord(saved);
+				const customTitle = await getRecordTitle(saved.record_id);
+				if (active) setTitle(customTitle ?? defaultTitle(saved));
 			})
 			.catch((error: unknown) => {
 				console.error(error);
 				if (active) setMessage(FLOW_COPY.recordNotFound);
 			})
-			.finally(() => {
-				if (active) setLoading(false);
-			});
+			.finally(() => active && setLoading(false));
 		return () => {
 			active = false;
 		};
-	}, [id]);
+	}, [recordId]);
+
+	const session = record && isSession(record) ? record : null;
+	const counts = useMemo(
+		() => (session ? countSteps(session) : null),
+		[session],
+	);
+	const percent = counts ? displayCompletionRate(counts) : null;
+	const minutes = session
+		? Math.max(1, Math.round(session.active_elapsed_seconds / 60))
+		: 0;
+	const completedTitles =
+		session?.plan_snapshot?.core_steps
+			.filter((step) => session.step_states[step.step_id] === "completed")
+			.map((step) => step.title) ?? [];
 
 	const persistTitle = (value: string) => {
-		if (!session) return;
-		const nextTitle = value.trim() || getDefaultTitle(session);
-		setRecordTitle(nextTitle);
-		void saveCleanSessionTitle(session.id, nextTitle).catch((error: unknown) =>
+		if (!record) return;
+		const nextTitle = value.trim() || defaultTitle(record);
+		setTitle(nextTitle);
+		void saveRecordTitle(record.record_id, nextTitle).catch((error: unknown) =>
 			console.error(error),
 		);
 	};
 
 	const saveImage = async () => {
-		if (!session || savingImage || !imageRef.current) return;
-		setSavingImage(true);
+		if (!record || saving || !imageRef.current) return;
+		setSaving(true);
 		setMessage("");
 		try {
-			const title = recordTitle.trim() || getDefaultTitle(session);
-			setRecordTitle(title);
-			await saveCleanSessionTitle(session.id, title);
+			const recordTitle = title.trim() || defaultTitle(record);
+			setTitle(recordTitle);
+			await saveRecordTitle(record.record_id, recordTitle);
 			const uri = await imageRef.current.capture();
 			if (Platform.OS === "web") {
 				const link = document.createElement("a");
 				link.href = uri;
-				link.download = `ssukssak-record-${session.createdAt.slice(0, 10)}.png`;
+				link.download = `ssukssak-record-${record.captured_at.slice(0, 10)}.png`;
 				link.click();
 			} else {
 				const permission = await requestPermissionsAsync(true, ["photo"]);
@@ -109,7 +121,7 @@ export default function CleaningRecord() {
 			console.error(error);
 			setMessage(FLOW_COPY.imageSaveFailed);
 		} finally {
-			setSavingImage(false);
+			setSaving(false);
 		}
 	};
 
@@ -120,7 +132,7 @@ export default function CleaningRecord() {
 			</View>
 		);
 	}
-	if (!session) {
+	if (!record) {
 		return (
 			<View style={styles.stateScreen}>
 				<Text style={styles.stateText}>
@@ -136,72 +148,68 @@ export default function CleaningRecord() {
 		);
 	}
 
-	const minutes = Math.max(1, Math.round(session.elapsedSeconds / 60));
-	const percent = session.totalSteps
-		? Math.round(
-				(session.completedStepTitles.length / session.totalSteps) * 100,
-			)
-		: 0;
-
 	return (
 		<View
 			style={[
 				styles.container,
 				{
-					paddingTop: compact ? 20 : 30,
-					paddingBottom: compact ? 12 : 18,
+					paddingTop: compact ? 18 : 28,
 					paddingHorizontal: compact ? 18 : 24,
+					paddingBottom: compact ? 12 : 18,
 				},
 			]}
 		>
 			<View style={styles.heading}>
-				<Text style={[styles.title, compact && styles.compactTitle]}>
+				<Text
+					style={[styles.titleHeading, compact && styles.compactTitleHeading]}
+				>
 					{FLOW_COPY.recordTitle}
 				</Text>
-				<Text style={[styles.description, compact && styles.compactDescription]}>
-					{FLOW_COPY.recordDescription}
-				</Text>
+				<Text style={styles.description}>{FLOW_COPY.recordDescription}</Text>
 			</View>
 			<ViewShot
 				ref={imageRef}
 				options={{ format: "png", quality: 1 }}
 				style={styles.captureArea}
 			>
-				<View
-					style={[
-						styles.recordCard,
-						compact && styles.compactRecordCard,
-					]}
-				>
+				<View style={[styles.recordCard, compact && styles.compactRecordCard]}>
 					<Text style={styles.eyebrow}>{FLOW_COPY.myRecord}</Text>
 					<TextInput
 						accessibilityLabel={FLOW_COPY.logTitleAccessibility}
-						value={recordTitle}
-						onChangeText={setRecordTitle}
-						onEndEditing={({ nativeEvent }) =>
-							persistTitle(nativeEvent.text)
-						}
+						value={title}
+						onChangeText={setTitle}
+						onEndEditing={({ nativeEvent }) => persistTitle(nativeEvent.text)}
 						style={[styles.logTitle, compact && styles.compactLogTitle]}
 						maxLength={40}
 						returnKeyType="done"
 						blurOnSubmit
 					/>
-					<Text style={[styles.areaName, compact && styles.compactAreaName]}>
-						{GUIDE_COPY.areas[session.area]}
-					</Text>
-					<View style={[styles.photoRow, compact && styles.compactPhotoRow]}>
+					<Text style={styles.areaName}>{record.confirmed_area_name}</Text>
+					<View style={styles.photoRow}>
 						<Image
-							source={{ uri: session.beforePhotoUri }}
+							source={{ uri: record.before_photo_uri }}
 							style={[styles.photo, { height: photoHeight }]}
 							resizeMode="cover"
-							onLoadEnd={() => setLoadedPhotos((value) => value + 1)}
+							onLoadEnd={() => setLoadedPhotos((n) => n + 1)}
 						/>
-						<Image
-							source={{ uri: session.afterPhotoUri }}
-							style={[styles.photo, { height: photoHeight }]}
-							resizeMode="cover"
-							onLoadEnd={() => setLoadedPhotos((value) => value + 1)}
-						/>
+						{record.analysis_status === "ok" && record.after_photo_uri ? (
+							<Image
+								source={{ uri: record.after_photo_uri }}
+								style={[styles.photo, { height: photoHeight }]}
+								resizeMode="cover"
+								onLoadEnd={() => setLoadedPhotos((n) => n + 1)}
+							/>
+						) : (
+							<View
+								style={[
+									styles.photo,
+									styles.noAfterPhoto,
+									{ height: photoHeight },
+								]}
+							>
+								<Text style={styles.noAfterText}>{ANALYSIS_COPY.noTarget}</Text>
+							</View>
+						)}
 					</View>
 					<View style={[styles.stats, compact && styles.compactStats]}>
 						<View
@@ -210,75 +218,70 @@ export default function CleaningRecord() {
 								compact && styles.compactPercentCircle,
 							]}
 						>
-							<Text style={[styles.percent, compact && styles.compactPercent]}>
-								{percent}%
+							<Text style={styles.percent}>
+								{percent === null
+									? FLOW_COPY.noApplicableMissions
+									: `${percent}%`}
 							</Text>
 							<Text style={styles.percentCaption}>
-								{FLOW_COPY.stepCompletion}
+								{percent === null ? "" : FLOW_COPY.stepCompletion}
 							</Text>
 						</View>
-						<View style={[styles.stepStats, compact && styles.compactStepStats]}>
-							<Text
-								style={[styles.stepCount, compact && styles.compactStepCount]}
-							>
-								{FLOW_COPY.stepCount(
-									session.completedStepTitles.length,
-									session.totalSteps,
-								)}
+						<View style={styles.stepStats}>
+							<Text style={styles.stepCount}>
+								{counts?.effective
+									? FLOW_COPY.stepCount(counts.completed, counts.effective)
+									: FLOW_COPY.noApplicableMissions}
 							</Text>
-							<Text style={[styles.caption, compact && styles.compactCaption]}>
-								{FLOW_COPY.allStepsDone}
+							<Text style={styles.caption}>
+								{counts?.effective === 0
+									? FLOW_COPY.noApplicableMissions
+									: counts?.completed === counts?.effective
+										? FLOW_COPY.allStepsDone
+										: FLOW_COPY.completed}
 							</Text>
-							<Text style={[styles.elapsed, compact && styles.compactElapsed]}>
-								◷ {FLOW_COPY.elapsedMinutes(minutes)}
-							</Text>
+							{session ? (
+								<Text style={styles.elapsed}>
+									◷ {FLOW_COPY.elapsedMinutes(minutes)}
+								</Text>
+							) : null}
 						</View>
 					</View>
-					<View style={[styles.divider, compact && styles.compactDivider]} />
-					<Text
-						style={[styles.sectionTitle, compact && styles.compactSectionTitle]}
-					>
-						{FLOW_COPY.todayLog}
-					</Text>
-					{session.completedStepTitles.map((title) => (
-						<View
-							key={title}
-							style={[styles.stepRow, compact && styles.compactStepRow]}
-						>
-							<View style={[styles.check, compact && styles.compactCheck]}>
-								<Text style={styles.checkmark}>✓</Text>
+					<View style={styles.divider} />
+					<Text style={styles.sectionTitle}>{FLOW_COPY.todayLog}</Text>
+					{completedTitles.length ? (
+						completedTitles.map((stepTitle) => (
+							<View key={stepTitle} style={styles.stepRow}>
+								<View style={styles.check}>
+									<Text style={styles.checkmark}>✓</Text>
+								</View>
+								<Text style={styles.stepText}>{stepTitle}</Text>
 							</View>
-							<Text style={styles.stepText}>{title}</Text>
-						</View>
-					))}
-					{session.completedStepTitles.length === 0 ? (
-						<Text style={[styles.noSteps, compact && styles.compactNoSteps]}>
-							{FLOW_COPY.noSteps}
+						))
+					) : (
+						<Text style={styles.noSteps}>
+							{record.analysis_status === "no_target"
+								? ANALYSIS_COPY.noTarget
+								: FLOW_COPY.noSteps}
 						</Text>
-					) : null}
-					<View
-						style={[styles.recordFooter, compact && styles.compactRecordFooter]}
-					>
+					)}
+					<View style={styles.recordFooter}>
 						<Text style={styles.footerText}>{FLOW_COPY.allDone}</Text>
 					</View>
 				</View>
 			</ViewShot>
-			{message ? (
-				<Text style={[styles.message, compact && styles.compactMessage]}>
-					{message}
-				</Text>
-			) : null}
+			{message ? <Text style={styles.message}>{message}</Text> : null}
 			<Pressable
 				style={[
 					styles.primaryButton,
 					compact && styles.compactButton,
-					(savingImage || loadedPhotos < 2) && styles.disabled,
+					(saving || loadedPhotos < 1) && styles.disabled,
 				]}
 				onPress={() => void saveImage()}
-				disabled={savingImage || loadedPhotos < 2}
+				disabled={saving || loadedPhotos < 1}
 			>
 				<Text style={styles.primaryText}>
-					{savingImage ? FLOW_COPY.savingImage : FLOW_COPY.saveImage}
+					{saving ? FLOW_COPY.savingImage : FLOW_COPY.saveImage}
 				</Text>
 			</Pressable>
 			<Pressable
@@ -304,16 +307,16 @@ const styles = StyleSheet.create({
 		backgroundColor: "#F7FAF7",
 	},
 	stateText: { color: "#117354", fontSize: 16, textAlign: "center" },
-	container: {
-		flex: 1,
-		backgroundColor: "#F7FAF7",
-		justifyContent: "center",
+	container: { flex: 1, backgroundColor: "#F7FAF7", justifyContent: "center" },
+	heading: { marginBottom: 8 },
+	titleHeading: {
+		fontSize: 22,
+		lineHeight: 29,
+		fontWeight: "700",
+		color: "#117354",
 	},
-	heading: { marginBottom: 10 },
-	title: { fontSize: 22, lineHeight: 29, fontWeight: "700", color: "#117354" },
-	compactTitle: { fontSize: 19, lineHeight: 25 },
-	description: { fontSize: 13, color: "#697D70", marginTop: 4 },
-	compactDescription: { fontSize: 12, marginTop: 2 },
+	compactTitleHeading: { fontSize: 19, lineHeight: 25 },
+	description: { fontSize: 12, color: "#697D70", marginTop: 3 },
 	captureArea: { width: "100%" },
 	recordCard: {
 		borderRadius: 22,
@@ -322,9 +325,13 @@ const styles = StyleSheet.create({
 		backgroundColor: "#FBFDFB",
 		overflow: "hidden",
 		paddingHorizontal: 18,
-		paddingTop: 15,
+		paddingTop: 14,
 	},
-	compactRecordCard: { borderRadius: 19, paddingHorizontal: 14, paddingTop: 11 },
+	compactRecordCard: {
+		borderRadius: 19,
+		paddingHorizontal: 14,
+		paddingTop: 10,
+	},
 	eyebrow: { color: "#697D70", fontSize: 11 },
 	logTitle: {
 		color: "#117354",
@@ -335,100 +342,114 @@ const styles = StyleSheet.create({
 		marginTop: 3,
 		marginBottom: 3,
 	},
-	compactLogTitle: { fontSize: 17, lineHeight: 22, marginTop: 1, marginBottom: 1 },
-	areaName: { color: "#697D70", fontSize: 12, marginBottom: 9 },
-	compactAreaName: { fontSize: 11, marginBottom: 6 },
-	photoRow: { flexDirection: "row", gap: 10 },
-	compactPhotoRow: { gap: 7 },
+	compactLogTitle: {
+		fontSize: 17,
+		lineHeight: 22,
+		marginTop: 1,
+		marginBottom: 1,
+	},
+	areaName: { color: "#697D70", fontSize: 12, marginBottom: 8 },
+	photoRow: { flexDirection: "row", gap: 8 },
 	photo: { flex: 1 },
+	noAfterPhoto: {
+		backgroundColor: "#EAF2EC",
+		alignItems: "center",
+		justifyContent: "center",
+		padding: 6,
+	},
+	noAfterText: { color: "#697D70", fontSize: 10, textAlign: "center" },
 	stats: {
 		flexDirection: "row",
 		alignItems: "center",
-		gap: 16,
-		marginVertical: 12,
+		gap: 14,
+		marginVertical: 10,
 	},
-	compactStats: { gap: 12, marginVertical: 7 },
+	compactStats: { gap: 10, marginVertical: 6 },
 	percentCircle: {
-		width: 86,
-		height: 86,
+		width: 84,
+		height: 84,
 		borderWidth: 6,
 		borderColor: "#117354",
-		borderRadius: 43,
+		borderRadius: 42,
 		alignItems: "center",
 		justifyContent: "center",
+		padding: 4,
 	},
-	compactPercentCircle: { width: 72, height: 72, borderWidth: 5, borderRadius: 36 },
-	percent: { color: "#117354", fontSize: 20, fontWeight: "700" },
-	compactPercent: { fontSize: 17 },
+	compactPercentCircle: {
+		width: 70,
+		height: 70,
+		borderWidth: 5,
+		borderRadius: 35,
+	},
+	percent: {
+		color: "#117354",
+		fontSize: 17,
+		fontWeight: "700",
+		textAlign: "center",
+	},
 	percentCaption: { color: "#697D70", fontSize: 10, marginTop: 1 },
 	stepStats: {
 		flex: 1,
-		paddingLeft: 16,
+		paddingLeft: 14,
 		borderLeftWidth: 1,
 		borderColor: "#D7E5DA",
 	},
-	compactStepStats: { paddingLeft: 12 },
-	stepCount: { color: "#117354", fontSize: 21, fontWeight: "700" },
-	compactStepCount: { fontSize: 18 },
-	caption: { color: "#697D70", fontSize: 12, marginTop: 3 },
-	compactCaption: { fontSize: 11, marginTop: 1 },
-	elapsed: { color: "#117354", fontSize: 13, fontWeight: "600", marginTop: 6 },
-	compactElapsed: { fontSize: 12, marginTop: 3 },
-	divider: { height: 1, backgroundColor: "#D7E5DA", marginBottom: 11 },
-	compactDivider: { marginBottom: 7 },
-	sectionTitle: { color: "#697D70", fontSize: 12, marginBottom: 5 },
-	compactSectionTitle: { fontSize: 11, marginBottom: 3 },
+	stepCount: { color: "#117354", fontSize: 19, fontWeight: "700" },
+	caption: { color: "#697D70", fontSize: 11, marginTop: 3 },
+	elapsed: { color: "#117354", fontSize: 12, fontWeight: "600", marginTop: 5 },
+	divider: { height: 1, backgroundColor: "#D7E5DA", marginBottom: 8 },
+	sectionTitle: { color: "#697D70", fontSize: 11, marginBottom: 3 },
 	stepRow: {
-		minHeight: 32,
+		minHeight: 25,
 		flexDirection: "row",
 		alignItems: "center",
-		gap: 10,
+		gap: 8,
 		borderBottomWidth: 1,
 		borderBottomColor: "#E0E9E2",
 	},
-	compactStepRow: { minHeight: 25, gap: 8 },
 	check: {
-		width: 20,
-		height: 20,
-		borderRadius: 10,
+		width: 17,
+		height: 17,
+		borderRadius: 9,
 		alignItems: "center",
 		justifyContent: "center",
 		backgroundColor: "#117354",
 	},
-	compactCheck: { width: 17, height: 17, borderRadius: 9 },
-	checkmark: { color: "white", fontSize: 13, fontWeight: "700" },
+	checkmark: { color: "white", fontSize: 12, fontWeight: "700" },
 	stepText: { color: "#365344", fontSize: 12, flex: 1 },
-	noSteps: { color: "#697D70", fontSize: 12, paddingVertical: 10 },
-	compactNoSteps: { paddingVertical: 6 },
+	noSteps: { color: "#697D70", fontSize: 11, paddingVertical: 6 },
 	recordFooter: {
-		marginHorizontal: -18,
-		marginTop: 10,
-		paddingVertical: 9,
+		marginHorizontal: -14,
+		marginTop: 6,
+		paddingVertical: 7,
 		alignItems: "center",
 		backgroundColor: "#EAF2EC",
 	},
-	compactRecordFooter: { marginHorizontal: -14, marginTop: 6, paddingVertical: 7 },
-	footerText: { color: "#117354", fontSize: 13, fontWeight: "600" },
-	message: { color: "#117354", textAlign: "center", fontSize: 12, marginTop: 6 },
-	compactMessage: { fontSize: 11, marginTop: 3 },
+	footerText: { color: "#117354", fontSize: 12, fontWeight: "600" },
+	message: {
+		color: "#117354",
+		textAlign: "center",
+		fontSize: 11,
+		marginTop: 3,
+	},
 	primaryButton: {
 		alignItems: "center",
 		backgroundColor: "#117354",
 		borderRadius: 15,
-		paddingVertical: 13,
-		marginTop: 11,
+		paddingVertical: 12,
+		marginTop: 8,
 	},
-	compactButton: { paddingVertical: 10, marginTop: 7 },
+	compactButton: { paddingVertical: 10, marginTop: 6 },
 	primaryText: { color: "white", fontSize: 14, fontWeight: "600" },
 	secondaryButton: {
 		alignItems: "center",
 		borderWidth: 1,
 		borderColor: "#117354",
 		borderRadius: 15,
-		paddingVertical: 12,
-		marginTop: 8,
+		paddingVertical: 11,
+		marginTop: 6,
 	},
-	compactSecondaryButton: { paddingVertical: 9, marginTop: 6 },
+	compactSecondaryButton: { paddingVertical: 8, marginTop: 5 },
 	secondaryText: { color: "#117354", fontSize: 13, fontWeight: "600" },
 	disabled: { opacity: 0.65 },
 });

@@ -1,107 +1,191 @@
+// 기본 계획 생성 (MVP B 명세 v0.3 B-01 + 물체별 문구·심각도 확장). AI를 부르지 않는 순수 함수다.
+// 같은 입력이면 항상 같은 계획을 만든다 (A-05 재시도 시 같은 계획).
+// 미션은 같은 행동(+목적지)끼리 묶는다. heavy면 버릴 것·정리할 것을 크게 합쳐 미션 수를 줄인다.
+
+import type { Action, Target } from "../../types/analysis";
 import {
-	type AnalysisResult,
-	type CleaningPlan,
-	type CleaningStep,
-	type DetectedObject,
-	MAX_CLEANING_STEPS,
-} from "../../types/analysis";
+  type CoreStep,
+  OPTIONAL_TASK_KINDS,
+  type OptionalTask,
+  type OptionalTaskKind,
+  type PlanInput,
+  type PlanSnapshot,
+  type StepItem,
+} from "../../types/plan";
+import {
+  ACTION_DEFAULT_INSTRUCTIONS,
+  ACTION_ORDER,
+  DIFFICULTY_MINUTE_BOUNDS,
+  type Difficulty,
+  HEAVY_ACTION,
+  HEAVY_INSTRUCTIONS,
+  HEAVY_ITEM_INSTRUCTIONS,
+  HEAVY_TITLES,
+  OPTIONAL_TASK_SOURCES,
+  RULES_VERSION,
+  stepTitle,
+  TIME_RULES,
+  validateRules,
+} from "./rules";
 
-function objectNames(objects: DetectedObject[]): string {
-	return [...new Set(objects.map((object) => object.nameKo))].join("·");
+/**
+ * no_applicable_targets: 계획에 적용할 대상이 없음 (미시작 안내, 재생성 반복 금지)
+ * invalid_input: 대상 ID 중복 등 입력 오류
+ * rules_error: 규칙 설정 누락·오류
+ */
+export type BuildPlanError = "no_applicable_targets" | "invalid_input" | "rules_error";
+
+export type BuildPlanResult =
+  | { ok: true; plan: PlanSnapshot }
+  | { ok: false; error: BuildPlanError };
+
+/** 목적지가 미션을 가르는 행동. 나머지는 행동 자체에 목적지가 정해져 있다 (예: to_sink → 개수대). */
+const DESTINATION_ACTIONS: readonly Action[] = ["put_away", "gather"];
+
+type Group = { action: Action; destination: string | null; targets: Target[] };
+
+function byTargetId(a: Target, b: Target): number {
+  return a.target_id.localeCompare(b.target_id, undefined, { numeric: true });
 }
 
-function buildWasteStep(
-	objects: DetectedObject[],
-	amount: AnalysisResult["amount"],
-): CleaningStep {
-	const names = objectNames(objects);
-	return {
-		title: "쓰레기와 재활용품 나누기",
-		instruction:
-			amount === "high"
-				? `한 번에 다 하지 않아도 괜찮아요. ${names}를 한 종류씩 모아 내용물과 재질 표시를 확인해요.`
-				: `${names}를 모아 내용물을 비우고 재질 표시를 확인해 종류별로 나눠요.`,
-		rule: "개인정보가 있는 종이나 종류가 헷갈리는 물건은 버리지 말고 따로 둬요.",
-		objects: [...new Set(objects.map((object) => object.nameKo))],
-	};
+/** 대상을 미션 단위로 묶는다. 순서는 행동 순서 → 목적지 이름 순. */
+function groupTargets(targets: Target[], heavy: boolean): Group[] {
+  const groups = new Map<string, Group>();
+  for (const target of [...targets].sort(byTargetId)) {
+    const action = heavy ? HEAVY_ACTION[target.action] : target.action;
+    const destination = !heavy && DESTINATION_ACTIONS.includes(action) ? target.destination : null;
+    const key = `${action}|${destination ?? ""}`;
+    const group = groups.get(key) ?? { action, destination, targets: [] };
+    group.targets.push(target);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      ACTION_ORDER[a.action] - ACTION_ORDER[b.action] ||
+      (a.destination ?? "").localeCompare(b.destination ?? ""),
+  );
 }
 
-function buildDishwareStep(objects: DetectedObject[]): CleaningStep {
-	const names = objectNames(objects);
-	return {
-		title: "컵과 식기를 싱크대로 옮기기",
-		instruction: `${names}를 하나씩 모아 싱크대로 옮기고, 남은 음식물은 버릴 수 있는 것만 비워요.`,
-		rule: "깨지기 쉬운 식기는 양손으로 옮기고, 무거우면 한 번에 하나씩 들어요.",
-		objects: [...new Set(objects.map((object) => object.nameKo))],
-	};
+/**
+ * 미션 안의 물체 하나. heavy에서 원래 행동과 다른 미션에 합쳐졌거나 "한곳에 모아 두기" 미션이면
+ * 합친 미션에 맞는 짧은 문구를 쓴다 (제자리를 정하지 않는 미션이라 VLM의 목적지 문장과 어긋나므로).
+ */
+function itemFor(target: Target, groupAction: Action, heavy: boolean): StepItem {
+  const merged = heavy && (target.action !== groupAction || groupAction === "put_away");
+  const instruction = merged
+    ? (HEAVY_ITEM_INSTRUCTIONS[groupAction] ?? ACTION_DEFAULT_INSTRUCTIONS[groupAction])
+    : (target.instruction ?? ACTION_DEFAULT_INSTRUCTIONS[target.action]);
+  return { target_id: target.target_id, name: target.name, instruction };
 }
 
-function buildLaundryStep(objects: DetectedObject[]): CleaningStep {
-	const names = objectNames(objects);
-	return {
-		title: "옷과 천을 세탁 바구니에 담기",
-		instruction: `사진에 보이는 ${names} 중 빨래할 것만 한 장씩 바구니에 담아요.`,
-		rule: "깨끗한 옷처럼 보이는 것은 빨래와 섞지 말고 따로 둬요.",
-		objects: [...new Set(objects.map((object) => object.nameKo))],
-	};
+function stepFor(group: Group, index: number, heavy: boolean): CoreStep {
+  const items = group.targets.map((t) => itemFor(t, group.action, heavy));
+  const heavyTitle = heavy ? HEAVY_TITLES[group.action] : undefined;
+  const heavyInstruction = heavy ? HEAVY_INSTRUCTIONS[group.action] : undefined;
+  return {
+    step_id: `step-${index + 1}-${group.action}`,
+    category_code: group.targets[0].category_code,
+    action: group.action,
+    target_ids: group.targets.map((t) => t.target_id),
+    title: heavyTitle ?? stepTitle(group.action, group.destination),
+    items,
+    instruction:
+      items.length === 1
+        ? items[0].instruction
+        : (heavyInstruction ?? ACTION_DEFAULT_INSTRUCTIONS[group.action]),
+  };
 }
 
-function buildSafeItemsStep(
-	belongings: DetectedObject[],
-	hazards: DetectedObject[],
-): CleaningStep {
-	const names = objectNames(belongings);
-	const hazardNames = objectNames(hazards);
-	const hasHazards = hazards.length > 0;
-	return {
-		title: hasHazards ? "물건을 안전하게 확인하기" : "물건을 제자리로 옮기기",
-		instruction: hasHazards
-			? names
-				? `위험해 보이는 ${hazardNames}는 만지지 말고, ${names}는 원래 둘 곳으로 옮겨요.`
-				: `사진 속 ${hazardNames}는 만지지 말고 주변을 비워요. 혼자 치우지 말고 도움을 요청해요.`
-			: `사진 속 ${names}를 원래 둘 곳으로 옮겨요. 자리가 떠오르지 않으면 한곳에 모아둬요.`,
-		rule: hasHazards
-			? "날카롭거나 뜨겁거나 새거나 곰팡이가 보이는 물건은 혼자 치우지 않아요."
-			: "중요하거나 용도를 모르는 물건은 버리지 말고 확인해요.",
-		objects: [
-			...new Set([...belongings, ...hazards].map((object) => object.nameKo)),
-		],
-	};
+function difficultyOf(minMinutes: number, maxMinutes: number, heavy: boolean): Difficulty {
+  const middle = (minMinutes + maxMinutes) / 2;
+  const base: Difficulty =
+    middle <= DIFFICULTY_MINUTE_BOUNDS.easyMax
+      ? "easy"
+      : middle <= DIFFICULTY_MINUTE_BOUNDS.normalMax
+        ? "normal"
+        : "hard";
+  if (!heavy) return base;
+  return base === "easy" ? "normal" : "hard";
 }
 
-function buildEmptySceneStep(): CleaningStep {
-	return {
-		title: "사진 속 한 가지부터 정리하기",
-		instruction: "눈에 띄는 작은 물건 하나를 골라 원래 둘 곳에 옮겨요.",
-		rule: "무엇인지 모르거나 위험해 보이는 물건은 만지거나 버리지 않아요.",
-		objects: [],
-	};
+/** 청소를 마친 뒤 보여줄 후속 안내 후보. 물체의 원래 행동으로 만든다. */
+function optionalTasksFor(targets: Target[], heavy: boolean): OptionalTask[] {
+  const byKind = new Map<OptionalTaskKind, Target[]>();
+  const add = (kind: OptionalTaskKind, matched: Target[]) => {
+    if (matched.length > 0) byKind.set(kind, matched);
+  };
+
+  for (const [kind, actions] of Object.entries(OPTIONAL_TASK_SOURCES)) {
+    // heavy에서는 분리배출·음식물을 따로 안내하지 않고 sort_later 하나로 미룬다.
+    if (heavy && (kind === "recycling" || kind === "food_waste")) continue;
+    add(
+      kind as OptionalTaskKind,
+      targets.filter((t) => actions?.includes(t.action)),
+    );
+  }
+  if (heavy) {
+    add(
+      "sort_later",
+      targets.filter((t) => HEAVY_ACTION[t.action] === "discard"),
+    );
+  }
+  add(
+    "medicine_disposal",
+    targets.filter((t) => t.category_code === "F-3"),
+  );
+
+  return OPTIONAL_TASK_KINDS.filter((kind) => byKind.has(kind)).map((kind) => ({
+    kind,
+    target_ids: (byKind.get(kind) ?? []).sort(byTargetId).map((t) => t.target_id),
+  }));
 }
 
-/** 사진 분석 결과를 종류별로 묶어 안전하고 작은 청소 행동으로 만든다. */
-export function buildPlan(analysis: AnalysisResult): CleaningPlan {
-	const byCategory = (category: DetectedObject["category"]) =>
-		analysis.objects.filter((object) => object.category === category);
+/**
+ * A의 분석 대상(targets)으로 기본 계획을 만든다.
+ * - 1미션 = 같은 행동(+목적지)의 대상 묶음. 같은 대상을 두 미션에 넣지 않는다.
+ * - 물체별 문장은 VLM 값을 쓰고, 없으면 행동별 기본 문구를 쓴다.
+ * - 후속 안내(optional_tasks)는 기본 시간·난이도·완료율에 넣지 않는다.
+ */
+export function buildPlan(input: PlanInput): BuildPlanResult {
+  if (validateRules().length > 0) return { ok: false, error: "rules_error" };
 
-	const waste = [...byCategory("trash"), ...byCategory("recycling")];
-	const belongings = byCategory("belongings");
-	const hazards = byCategory("hazard");
-	const steps = [
-		...(waste.length ? [buildWasteStep(waste, analysis.amount)] : []),
-		...(byCategory("dishware").length
-			? [buildDishwareStep(byCategory("dishware"))]
-			: []),
-		...(byCategory("laundry").length
-			? [buildLaundryStep(byCategory("laundry"))]
-			: []),
-		...(belongings.length || hazards.length
-			? [buildSafeItemsStep(belongings, hazards)]
-			: []),
-	].slice(0, MAX_CLEANING_STEPS);
+  const ids = new Set<string>();
+  for (const target of input.targets) {
+    if (ids.has(target.target_id) || !TIME_RULES[target.action]) {
+      return { ok: false, error: "invalid_input" };
+    }
+    ids.add(target.target_id);
+  }
+  if (input.targets.length === 0) {
+    return { ok: false, error: "no_applicable_targets" };
+  }
 
-	return {
-		area: analysis.area,
-		detectedObjects: analysis.objects,
-		steps: steps.length > 0 ? steps : [buildEmptySceneStep()],
-	};
+  const heavy = input.severity === "heavy";
+  const steps = groupTargets(input.targets, heavy).map((group, index) =>
+    stepFor(group, index, heavy),
+  );
+
+  // 예상 시간 = 대상마다 원래 행동 × 양의 시간 범위 합
+  let minSeconds = 0;
+  let maxSeconds = 0;
+  for (const target of input.targets) {
+    const [min, max] = TIME_RULES[target.action][target.quantity];
+    minSeconds += min;
+    maxSeconds += max;
+  }
+  const estimatedMin = Math.max(1, Math.floor(minSeconds / 60));
+  const estimatedMax = Math.max(estimatedMin, Math.ceil(maxSeconds / 60));
+
+  return {
+    ok: true,
+    plan: {
+      plan_id: `plan-${input.analysis_request_id}`,
+      rules_version: RULES_VERSION,
+      core_steps: steps,
+      optional_tasks: optionalTasksFor(input.targets, heavy),
+      difficulty: difficultyOf(estimatedMin, estimatedMax, heavy),
+      estimated_minutes_min: estimatedMin,
+      estimated_minutes_max: estimatedMax,
+    },
+  };
 }

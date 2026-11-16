@@ -3,9 +3,18 @@ main = "src/index.ts"
 compatibility_date = "2026-10-01"
 
 [vars]
-# 모델을 바꿀 때는 이 값만 바꾼다.
-# gemini-3.8-flash는 무료 티어에서 과부하(503)가 잦아 개발 중에는 flash-lite를 쓴다. (2026-11-12 확인)
-GEMINI_MODEL = "gemini-3.1-flash-lite"
+# 모델을 바꿀 때는 이 값만 바꾼다. (2026-11-16 Gemini flash-lite에서 Claude Sonnet 5.5로 전환)
+ANTHROPIC_MODEL = "claude-sonnet-5-5"
 
-# GEMINI_API_KEY는 여기에 쓰지 않는다.
-# 로컬: server/.dev.vars / 배포: npx wrangler secret put GEMINI_API_KEY
+# ANTHROPIC_API_KEY는 여기에 쓰지 않는다.
+# 로컬: server/.dev.vars / 배포: npx wrangler secret put ANTHROPIC_API_KEY
+
+# VLM API는 일부 지역(예: 홍콩)에서 막혀 있을 수 있다 (Gemini에서 "User location is not supported" 확인).
+# VLM 호출은 미국에 고정된 Durable Object(src/geminiProxy.ts)에서 한다. (2026-11-16 확인)
+[[durable_objects.bindings]]
+name = "GEMINI_PROXY"
+class_name = "GeminiProxy"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GeminiProxy"]

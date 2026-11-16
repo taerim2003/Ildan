@@ -1,113 +1,148 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+	ActivityIndicator,
 	Image,
 	Linking,
 	Platform,
 	Pressable,
 	StyleSheet,
 	Text,
-	useWindowDimensions,
 	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AnalyzeError, analyzePhoto } from "../lib/ai/analyzePhoto";
-import { buildPlan } from "../lib/plan/buildPlan";
+import { PROMPT_VERSION } from "../lib/ai/prompt";
+import { cancelCurrentRequest, runGuarded } from "../lib/ai/requestGuard";
+import { newRecordId } from "../lib/db/records";
+import { devLog } from "../lib/dev/devLog";
+import { ANALYSIS_COPY, ANALYZE_ERROR_COPY } from "../lib/plan/analysisCopy";
 import { PHOTO_FLOW_COPY } from "../lib/plan/photoFlowCopy";
+
+type AnalysisProblem = { message: string; canRetry: boolean };
+
+function param(value: string | string[] | undefined): string {
+	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
 
 export default function CameraScreen() {
 	const params = useLocalSearchParams<{
-		mode?: string;
-		before?: string;
-		steps?: string;
-		completed?: string;
-		elapsedSeconds?: string;
-		area?: string;
+		mode?: string | string[];
+		sessionId?: string | string[];
 	}>();
-	const isAfterPhoto = params.mode === "after";
-	const beforePhoto = typeof params.before === "string" ? params.before : "";
-	const { width: screenWidth } = useWindowDimensions();
+	const isAfterPhoto = param(params.mode) === "after";
+	const sessionId = param(params.sessionId);
 	const cameraRef = useRef<CameraView | null>(null);
+	const recordIdRef = useRef<string | null>(null);
 	const [permission, requestPermission] = useCameraPermissions();
 	const [photoUri, setPhotoUri] = useState<string | null>(null);
+	const [photoSize, setPhotoSize] = useState({ width: 0, height: 0 });
 	const [cameraReady, setCameraReady] = useState(false);
 	const [isTakingPicture, setIsTakingPicture] = useState(false);
-	const [isAnalyzing, setIsAnalyzing] = useState(false);
-	const [analysisError, setAnalysisError] = useState<string | null>(null);
 	const [captureFailed, setCaptureFailed] = useState(false);
-	const stepsParam = typeof params.steps === "string" ? params.steps : "";
-	const completedParam =
-		typeof params.completed === "string" ? params.completed : "0";
-	const elapsedParam =
-		typeof params.elapsedSeconds === "string" ? params.elapsedSeconds : "0";
-	const areaParam = typeof params.area === "string" ? params.area : "";
+	const [analyzing, setAnalyzing] = useState(false);
+	const [problem, setProblem] = useState<AnalysisProblem | null>(null);
 
-	const handlePermissionAction = () => {
-		if (permission?.canAskAgain) {
-			void requestPermission();
-		} else if (Platform.OS !== "web") {
-			void Linking.openSettings();
-		}
-	};
+	useEffect(() => () => cancelCurrentRequest(), []);
 
-	const handleTakePicture = async () => {
-		if (!cameraRef.current || !cameraReady || isTakingPicture) return;
-
-		setIsTakingPicture(true);
-		setCaptureFailed(false);
-		setAnalysisError(null);
-		try {
-			const picture = await cameraRef.current.takePictureAsync({
-				quality: 0.85,
-			});
-			if (picture?.uri) setPhotoUri(picture.uri);
-		} catch {
-			setCaptureFailed(true);
-		} finally {
-			setIsTakingPicture(false);
-		}
-	};
-
-	const handleAnalyzePhoto = async () => {
-		if (!photoUri || isAnalyzing) return;
+	const handleAnalyze = async () => {
+		if (!photoUri || analyzing) return;
 		if (isAfterPhoto) {
 			router.replace({
 				pathname: "/compare",
-				params: {
-					before: beforePhoto,
-					after: photoUri,
-					steps: stepsParam,
-					completed: completedParam,
-					elapsedSeconds: elapsedParam,
-					area: areaParam,
-				},
+				params: { sessionId, after: photoUri },
 			});
 			return;
 		}
 
-		setIsAnalyzing(true);
-		setAnalysisError(null);
+		setAnalyzing(true);
+		setProblem(null);
+		const startedAt = Date.now();
+		devLog("analysis_requested");
 		try {
-			const analysis = await analyzePhoto(photoUri);
-			const plan = buildPlan(analysis);
+			const run = await runGuarded(() => analyzePhoto(photoUri));
+			if (run.status === "stale") {
+				devLog("analysis_stale", { elapsed_ms: Date.now() - startedAt });
+				return;
+			}
+			const analysis = run.value;
+			devLog("analysis_result", {
+				request_id: run.requestId,
+				elapsed_ms: Date.now() - startedAt,
+				analysis,
+			});
+			if (analysis.status === "unreadable") {
+				setProblem({ message: ANALYSIS_COPY.unreadable, canRetry: false });
+				return;
+			}
+			recordIdRef.current ??= newRecordId();
 			router.replace({
 				pathname: "/confirm",
 				params: {
-					area: plan.area,
-					steps: JSON.stringify(plan.steps),
-					amount: analysis.amount,
+					recordId: recordIdRef.current,
 					before: photoUri,
+					analysis: JSON.stringify(analysis),
+					analysisRequestId: run.requestId,
+					promptVersion: PROMPT_VERSION,
+					photoWidth: String(photoSize.width),
+					photoHeight: String(photoSize.height),
+					capturedAt: new Date().toISOString(),
 				},
 			});
 		} catch (error) {
-			setAnalysisError(
-				error instanceof AnalyzeError
-					? PHOTO_FLOW_COPY.analysisErrors[error.reason]
-					: PHOTO_FLOW_COPY.unknownError,
-			);
+			console.error(error);
+			const reason = error instanceof AnalyzeError ? error.reason : "server";
+			devLog("analysis_error", { reason, elapsed_ms: Date.now() - startedAt });
+			setProblem({
+				message: ANALYZE_ERROR_COPY[reason],
+				canRetry: reason !== "image",
+			});
 		} finally {
-			setIsAnalyzing(false);
+			setAnalyzing(false);
+		}
+	};
+
+	const handleRetake = () => {
+		devLog("retake");
+		cancelCurrentRequest();
+		setAnalyzing(false);
+		setProblem(null);
+		setPhotoUri(null);
+		setPhotoSize({ width: 0, height: 0 });
+		setCameraReady(false);
+		setCaptureFailed(false);
+	};
+
+	const handlePermissionAction = () => {
+		if (permission?.canAskAgain) void requestPermission();
+		else if (Platform.OS !== "web") void Linking.openSettings();
+	};
+
+	const handleTakePicture = async () => {
+		if (!cameraRef.current || !cameraReady || isTakingPicture) return;
+		setIsTakingPicture(true);
+		setCaptureFailed(false);
+		try {
+			const picture = await cameraRef.current.takePictureAsync({
+				quality: 0.85,
+			});
+			if (picture?.uri) {
+				setPhotoUri(picture.uri);
+				setPhotoSize({
+					width: picture.width ?? 0,
+					height: picture.height ?? 0,
+				});
+				devLog("photo_captured", {
+					width: picture.width,
+					height: picture.height,
+				});
+			}
+		} catch {
+			devLog("photo_capture_failed");
+			setCaptureFailed(true);
+		} finally {
+			setIsTakingPicture(false);
 		}
 	};
 
@@ -120,7 +155,6 @@ export default function CameraScreen() {
 			</View>
 		);
 	}
-
 	if (!permission.granted) {
 		return (
 			<View style={styles.permissionScreen}>
@@ -156,15 +190,33 @@ export default function CameraScreen() {
 
 	return (
 		<View style={styles.cameraScreen}>
+			{photoUri ? (
+				<Image
+					source={{ uri: photoUri }}
+					style={StyleSheet.absoluteFill}
+					resizeMode="contain"
+				/>
+			) : (
+				<CameraView
+					ref={cameraRef}
+					style={StyleSheet.absoluteFill}
+					facing="back"
+					mode="picture"
+					onCameraReady={() => setCameraReady(true)}
+				/>
+			)}
 			<SafeAreaView style={styles.overlay} edges={["top", "bottom"]}>
 				<View style={styles.header}>
+					<Pressable
+						style={styles.backCircle}
+						onPress={() => router.back()}
+						accessibilityRole="button"
+						accessibilityLabel={PHOTO_FLOW_COPY.backAccessibilityLabel}
+					>
+						<Text style={styles.backArrow}>‹</Text>
+					</Pressable>
 					<View style={styles.headerText}>
-						<Text
-							style={styles.title}
-							numberOfLines={photoUri || isAfterPhoto ? undefined : 1}
-							adjustsFontSizeToFit={!photoUri && !isAfterPhoto}
-							minimumFontScale={0.8}
-						>
+						<Text style={styles.title}>
 							{photoUri
 								? isAfterPhoto
 									? PHOTO_FLOW_COPY.afterPreviewTitle
@@ -181,93 +233,46 @@ export default function CameraScreen() {
 									: PHOTO_FLOW_COPY.captureSubtitle}
 						</Text>
 					</View>
-					<Pressable
-						style={styles.backCircle}
-						onPress={() => router.back()}
-						accessibilityRole="button"
-						accessibilityLabel={PHOTO_FLOW_COPY.backAccessibilityLabel}
-					>
-						<Text style={styles.backArrow}>‹</Text>
-					</Pressable>
+					<View style={styles.headerSpacer} />
 				</View>
-				<View style={styles.cameraViewport}>
-					{photoUri ? (
-						<Image
-							source={{ uri: photoUri }}
-							style={StyleSheet.absoluteFill}
-							resizeMode="cover"
-						/>
-					) : (
-						<CameraView
-							ref={cameraRef}
-							style={StyleSheet.absoluteFill}
-							facing="back"
-							mode="picture"
-							onCameraReady={() => setCameraReady(true)}
-						/>
-					)}
-				</View>
-
 				<View style={styles.bottomArea}>
-					{captureFailed && (
+					{captureFailed ? (
 						<Text style={styles.errorText}>
 							{PHOTO_FLOW_COPY.captureFailed}
 						</Text>
-					)}
-					{analysisError && (
-						<Text style={styles.errorText}>{analysisError}</Text>
-					)}
-					<Text
-						style={[
-							styles.hint,
-							photoUri && styles.previewHint,
-							photoUri && {
-								fontSize: Math.min(14, Math.max(8, (screenWidth - 40) / 30)),
-							},
-						]}
-						numberOfLines={photoUri ? 1 : undefined}
-						adjustsFontSizeToFit={Boolean(photoUri)}
-						minimumFontScale={0.7}
-					>
+					) : null}
+					{problem ? (
+						<Text style={styles.errorText}>{problem.message}</Text>
+					) : null}
+					<Text style={styles.hint}>
 						{photoUri
-							? isAnalyzing
-								? PHOTO_FLOW_COPY.analyzingHint
-								: PHOTO_FLOW_COPY.previewHint
+							? PHOTO_FLOW_COPY.previewHint
 							: isAfterPhoto
 								? PHOTO_FLOW_COPY.afterCaptureHint
 								: PHOTO_FLOW_COPY.captureHint}
 					</Text>
-					{photoUri ? (
+					{photoUri && analyzing ? (
 						<View style={styles.previewActions}>
-							<Pressable
-								style={[
-									styles.continueButton,
-									isAnalyzing && styles.actionDisabled,
-								]}
-								onPress={() => void handleAnalyzePhoto()}
-								disabled={isAnalyzing}
-							>
-								<Text style={styles.continueButtonText}>
-									{isAnalyzing
-										? PHOTO_FLOW_COPY.analyzingButton
-										: isAfterPhoto
+							<ActivityIndicator color="#FFFFFF" size="large" />
+							<Text style={styles.hint}>{ANALYSIS_COPY.analyzing}</Text>
+						</View>
+					) : photoUri ? (
+						<View style={styles.previewActions}>
+							{(!problem || problem.canRetry) && (
+								<Pressable
+									style={styles.continueButton}
+									onPress={() => void handleAnalyze()}
+								>
+									<Text style={styles.continueButtonText}>
+										{isAfterPhoto
 											? PHOTO_FLOW_COPY.afterPhotoContinueButton
-											: PHOTO_FLOW_COPY.continueButton}
-								</Text>
-							</Pressable>
-							<Pressable
-								style={[
-									styles.retakeButton,
-									isAnalyzing && styles.actionDisabled,
-								]}
-								disabled={isAnalyzing}
-								onPress={() => {
-									setPhotoUri(null);
-									setCameraReady(false);
-									setCaptureFailed(false);
-									setAnalysisError(null);
-								}}
-							>
+											: problem
+												? ANALYSIS_COPY.retry
+												: PHOTO_FLOW_COPY.continueButton}
+									</Text>
+								</Pressable>
+							)}
+							<Pressable style={styles.retakeButton} onPress={handleRetake}>
 								<Text style={styles.retakeButtonText}>
 									{PHOTO_FLOW_COPY.retakeButton}
 								</Text>
@@ -279,7 +284,7 @@ export default function CameraScreen() {
 								styles.shutterButton,
 								(!cameraReady || isTakingPicture) && styles.shutterDisabled,
 							]}
-							onPress={handleTakePicture}
+							onPress={() => void handleTakePicture()}
 							disabled={!cameraReady || isTakingPicture}
 							accessibilityRole="button"
 							accessibilityLabel={PHOTO_FLOW_COPY.captureAccessibilityLabel}
@@ -324,83 +329,46 @@ const styles = StyleSheet.create({
 	permissionButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
 	backButton: { padding: 14, marginTop: 8 },
 	backButtonText: { color: "#2E9E5B", fontSize: 15, fontWeight: "600" },
-	cameraScreen: { flex: 1, backgroundColor: "#F7FAF7" },
-	overlay: {
-		flex: 1,
-		justifyContent: "space-between",
-		paddingHorizontal: 24,
-		backgroundColor: "#F7FAF7",
-	},
-	header: {
-		flexDirection: "row",
-		alignItems: "center",
-		paddingTop: 4,
-		marginBottom: 24,
-	},
+	cameraScreen: { flex: 1, backgroundColor: "#101810" },
+	overlay: { flex: 1, justifyContent: "space-between", paddingHorizontal: 20 },
+	header: { flexDirection: "row", alignItems: "center", paddingTop: 8 },
 	backCircle: {
 		width: 44,
 		height: 44,
 		borderRadius: 22,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: "#EAF2EC",
+		backgroundColor: "rgba(0,0,0,0.42)",
 	},
-	backArrow: {
-		width: 44,
-		height: 44,
-		color: "#117354",
-		fontSize: 32,
-		lineHeight: 44,
-		textAlign: "center",
-		textAlignVertical: "center",
-		includeFontPadding: false,
-		transform: [{ translateY: -2 }],
-	},
-	headerText: {
-		flex: 1,
-		minWidth: 0,
-		alignItems: "flex-start",
-		marginRight: 8,
-	},
+	backArrow: { color: "#FFFFFF", fontSize: 36, lineHeight: 40, marginTop: -4 },
+	headerText: { flex: 1, alignItems: "center", marginHorizontal: 8 },
 	title: {
-		color: "#117354",
-		fontSize: 20,
-		lineHeight: 27,
+		color: "#FFFFFF",
+		fontSize: 18,
 		fontWeight: "700",
-		flexShrink: 1,
+		textAlign: "center",
 	},
 	subtitle: {
-		color: "#697D70",
+		color: "#E6EEE8",
 		fontSize: 13,
 		marginTop: 4,
-		textAlign: "left",
+		textAlign: "center",
 	},
-	cameraViewport: {
-		width: "100%",
-		flex: 1,
-		maxHeight: 520,
-		minHeight: 280,
-		backgroundColor: "#EAF2EC",
-		overflow: "hidden",
-	},
-	bottomArea: { alignItems: "center", paddingTop: 20, paddingBottom: 16 },
+	headerSpacer: { width: 44 },
+	bottomArea: { alignItems: "center", paddingBottom: 12 },
 	hint: {
-		color: "#697D70",
+		color: "#FFFFFF",
 		fontSize: 14,
 		textAlign: "center",
 		paddingVertical: 10,
 		paddingHorizontal: 16,
 		borderRadius: 12,
 		overflow: "hidden",
-		backgroundColor: "transparent",
+		backgroundColor: "rgba(0,0,0,0.42)",
 		marginBottom: 24,
 	},
-	previewHint: {
-		width: "100%",
-		paddingHorizontal: 0,
-	},
 	errorText: {
-		color: "#B54738",
+		color: "#FFE0D8",
 		fontSize: 14,
 		marginBottom: 12,
 		textAlign: "center",
@@ -410,38 +378,35 @@ const styles = StyleSheet.create({
 		height: 78,
 		borderRadius: 39,
 		borderWidth: 4,
-		borderColor: "#117354",
+		borderColor: "#FFFFFF",
 		alignItems: "center",
 		justifyContent: "center",
 	},
 	shutterDisabled: { opacity: 0.45 },
-	actionDisabled: { opacity: 0.6 },
 	shutterInner: {
 		width: 62,
 		height: 62,
 		borderRadius: 31,
-		backgroundColor: "#117354",
+		backgroundColor: "#FFFFFF",
 	},
 	retakeButton: {
-		minWidth: 220,
-		height: 52,
+		minWidth: 190,
 		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: "transparent",
+		backgroundColor: "rgba(0,0,0,0.42)",
 		borderWidth: 1,
-		borderColor: "#117354",
+		borderColor: "rgba(255,255,255,0.8)",
 		borderRadius: 14,
+		paddingVertical: 16,
 		paddingHorizontal: 28,
 	},
-	retakeButtonText: { color: "#117354", fontSize: 16, fontWeight: "700" },
+	retakeButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
 	previewActions: { alignItems: "center", gap: 12 },
 	continueButton: {
 		minWidth: 220,
-		height: 52,
 		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: "#117354",
+		backgroundColor: "#2E9E5B",
 		borderRadius: 14,
+		paddingVertical: 16,
 		paddingHorizontal: 28,
 	},
 	continueButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },

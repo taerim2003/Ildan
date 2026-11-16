@@ -6,80 +6,89 @@ import {
 	Image,
 	Modal,
 	Pressable,
+	ScrollView,
 	StyleSheet,
 	Text,
 	useWindowDimensions,
 	View,
 } from "react-native";
 import { getNickname } from "../lib/db/nickname";
+import { getRecord, updateSession } from "../lib/db/records";
+import { devLog } from "../lib/dev/devLog";
+import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { HOME_COPY } from "../lib/plan/homeCopy";
-import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
-import { type CleaningStep, MAX_CLEANING_STEPS } from "../types/analysis";
+import {
+	FLOW_COPY,
+	GUIDE_COPY,
+	PHOTO_FLOW_COPY,
+} from "../lib/plan/photoFlowCopy";
+import { OPTIONAL_TASK_COPY } from "../lib/plan/rules";
+import {
+	applyStepAction,
+	countSteps,
+	displayCompletionRate,
+	finishSession,
+	pauseSession,
+	resumeSession,
+	type StepAction,
+} from "../lib/session/progress";
+import type { CleanSession } from "../types/session";
 
-function firstParam(value: string | string[] | undefined): string {
+function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
-function parseSteps(value: string): CleaningStep[] {
-	try {
-		const parsed: unknown = JSON.parse(value);
-		if (!Array.isArray(parsed)) return [];
-		return parsed
-			.filter(
-				(step): step is CleaningStep =>
-					typeof step === "object" &&
-					step !== null &&
-					typeof step.title === "string" &&
-					typeof step.instruction === "string" &&
-					typeof step.rule === "string" &&
-					Array.isArray(step.objects) &&
-					step.objects.every((object: unknown) => typeof object === "string"),
-			)
-			.slice(0, MAX_CLEANING_STEPS);
-	} catch {
-		return [];
-	}
-}
-
 export default function Guide() {
+	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
+	const sessionId = param(params.sessionId);
 	const { height: windowHeight } = useWindowDimensions();
-	const compactLayout = windowHeight < 700;
-	const photoAreaHeight = Math.min(
+	const compact = windowHeight < 700;
+	const photoHeight = Math.min(
 		360,
-		Math.max(
-			windowHeight < 600 ? 125 : 150,
-			windowHeight * (compactLayout ? 0.25 : 0.36),
-		),
+		Math.max(compact ? 140 : 190, windowHeight * (compact ? 0.3 : 0.38)),
 	);
-	const params = useLocalSearchParams<{
-		area?: string | string[];
-		steps?: string | string[];
-		before?: string | string[];
-		startedAt?: string | string[];
-	}>();
-	const areaKey = firstParam(params.area);
-	const before = firstParam(params.before);
-	const startedAt = Number(firstParam(params.startedAt));
-	const steps = useMemo(
-		() => parseSteps(firstParam(params.steps)),
-		[params.steps],
-	);
-	const [current, setCurrent] = useState(0);
-	const [completedCount, setCompletedCount] = useState(0);
-	const [paused, setPaused] = useState(false);
+	const [session, setSession] = useState<CleanSession | null>(null);
 	const [nickname, setNickname] = useState("");
-	const hasPlan = steps.length > 0;
-	const done = hasPlan && current >= steps.length;
+	const [loading, setLoading] = useState(true);
+	const [pausedModal, setPausedModal] = useState(false);
+	const [busy, setBusy] = useState(false);
 	const progress = useRef(new Animated.Value(0)).current;
-	const progressFraction = hasPlan
-		? Math.min(current + 1, steps.length) / steps.length
-		: 0;
 
 	useEffect(() => {
+		let active = true;
+		getRecord(sessionId)
+			.then((record) => {
+				if (active && record?.analysis_status === "ok") {
+					setSession(record);
+					setPausedModal(record.state === "paused");
+					devLog("guide_opened", {
+						area: record.confirmed_area_name,
+						plan_id: record.plan_snapshot?.plan_id ?? null,
+						step_count: record.plan_snapshot?.core_steps.length ?? 0,
+					});
+				}
+			})
+			.catch((error: unknown) => console.error(error))
+			.finally(() => active && setLoading(false));
 		getNickname()
-			.then((savedNickname) => setNickname(savedNickname ?? ""))
+			.then((savedNickname) => active && setNickname(savedNickname ?? ""))
 			.catch((error: unknown) => console.error(error));
-	}, []);
+		return () => {
+			active = false;
+		};
+	}, [sessionId]);
+
+	const plan = session?.plan_snapshot;
+	const counts = useMemo(
+		() => (session ? countSteps(session) : null),
+		[session],
+	);
+	const completion = counts ? (displayCompletionRate(counts) ?? 0) : 0;
+	const done = session?.state === "finished";
+	const currentStep = plan?.core_steps.find(
+		(step) => step.step_id === session?.current_step_id,
+	);
+	const progressFraction = completion / 100;
 
 	useEffect(() => {
 		const animation = Animated.timing(progress, {
@@ -92,73 +101,143 @@ export default function Guide() {
 		return () => animation.stop();
 	}, [progress, progressFraction]);
 
-	const finishCleaning = (completed: number) =>
+	const openAfterPhoto = () => {
+		if (!session) return;
+		devLog("guide_closed", { session_id: session.session_id });
 		router.replace({
 			pathname: "/camera",
-			params: {
-				mode: "after",
-				before,
-				area: areaKey,
-				steps: JSON.stringify(steps),
-				completed: String(completed),
-				elapsedSeconds: String(
-					startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0,
-				),
-			},
+			params: { mode: "after", sessionId: session.session_id },
 		});
-	const completeCurrentStep = () => {
-		setCompletedCount((count) => count + 1);
-		setCurrent((step) => step + 1);
 	};
-	const skipCurrentStep = () => setCurrent((step) => step + 1);
+
+	const handleStepAction = async (action: StepAction) => {
+		if (!session || busy || !session.current_step_id) return;
+		setBusy(true);
+		try {
+			let nextAction: "next_step" | "deferred_remaining" | "finish" =
+				"next_step";
+			const updated = await updateSession(session.session_id, (current) => {
+				const stepId = current.current_step_id;
+				if (!stepId) return current;
+				const applied = applyStepAction(current, stepId, action);
+				nextAction = applied.next;
+				return applied.session;
+			});
+			const step = plan?.core_steps.find(
+				(item) => item.step_id === session.current_step_id,
+			);
+			const stepIndex = plan?.core_steps.findIndex(
+				(item) => item.step_id === session.current_step_id,
+			);
+			devLog(action === "completed" ? "step_completed" : "step_deferred", {
+				step_index: stepIndex,
+				step_id: session.current_step_id,
+				instruction: step?.instruction,
+			});
+			if (nextAction !== "next_step") {
+				const finished = await updateSession(updated.session_id, (current) =>
+					finishSession(current, new Date().toISOString()),
+				);
+				setSession(finished);
+				if (finished.finish_type === "completed") devLog("all_steps_completed");
+				else
+					devLog("session_finished_early", {
+						finish_type: finished.finish_type,
+					});
+			} else {
+				setSession(updated);
+			}
+		} catch (error) {
+			console.error(error);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const pause = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		try {
+			const updated = await updateSession(session.session_id, (current) =>
+				pauseSession(current, new Date().toISOString()),
+			);
+			setSession(updated);
+			setPausedModal(true);
+			devLog("paused", {
+				step_index: plan?.core_steps.findIndex(
+					(step) => step.step_id === updated.current_step_id,
+				),
+			});
+		} catch (error) {
+			console.error(error);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const resume = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		try {
+			const updated = await updateSession(session.session_id, (current) =>
+				resumeSession(current, new Date().toISOString()),
+			);
+			setSession(updated);
+			setPausedModal(false);
+			devLog("resumed", {
+				step_index: plan?.core_steps.findIndex(
+					(step) => step.step_id === updated.current_step_id,
+				),
+			});
+		} catch (error) {
+			console.error(error);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const finishPaused = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		try {
+			const updated = await updateSession(session.session_id, (current) =>
+				finishSession(current, new Date().toISOString()),
+			);
+			setSession(updated);
+			setPausedModal(false);
+			devLog("session_finished_early", { session_id: updated.session_id });
+		} catch (error) {
+			console.error(error);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	if (loading) return <View style={styles.container} />;
+	if (!session || !plan || !counts) {
+		return (
+			<View style={styles.errorScreen}>
+				<Text style={styles.errorText}>{ANALYSIS_COPY.planFailed}</Text>
+				<Pressable style={styles.button} onPress={() => router.replace("/")}>
+					<Text style={styles.buttonText}>{FLOW_COPY.finishToday}</Text>
+				</Pressable>
+			</View>
+		);
+	}
 
 	return (
-		<View
-			style={[
-				styles.container,
-				{
-					paddingTop: compactLayout ? 36 : 48,
-					paddingBottom: compactLayout ? 16 : 24,
-				},
-			]}
-		>
-			{done ? (
-				<View style={styles.completionProgressArea}>
-					<Text style={styles.completionProgressText}>
-						{GUIDE_COPY.finishedStepCount(completedCount, steps.length)}
-					</Text>
-					<View style={styles.progressTrack}>
-						<Animated.View
-							style={[
-								styles.progressFill,
-								{
-									width: progress.interpolate({
-										inputRange: [0, 1],
-										outputRange: ["0%", "100%"],
-									}),
-								},
-							]}
-						/>
-					</View>
-				</View>
-			) : (
-				<View
-					style={[
-						styles.photoArea,
-						{ height: photoAreaHeight, marginBottom: compactLayout ? 10 : 16 },
-					]}
-				>
-					{before ? (
-						<Image
-							source={{ uri: before }}
-							style={styles.photo}
-							resizeMode="cover"
-						/>
-					) : null}
+		<View style={[styles.container, compact && styles.compactContainer]}>
+			{!done && session.before_photo_uri ? (
+				<View style={[styles.photoArea, { height: photoHeight }]}>
+					<Image
+						source={{ uri: session.before_photo_uri }}
+						style={StyleSheet.absoluteFill}
+						resizeMode="cover"
+					/>
 					<View style={styles.photoControls}>
 						<View style={styles.progressArea}>
-							<Text style={styles.progress}>
-								{`${current + 1}/${steps.length}단계`}
+							<Text style={styles.progressText}>
+								{FLOW_COPY.stepCount(counts.completed, counts.effective)}
 							</Text>
 							<View style={styles.progressTrack}>
 								<Animated.View
@@ -174,110 +253,121 @@ export default function Guide() {
 								/>
 							</View>
 						</View>
-						{!done && hasPlan ? (
-							<Pressable
-								style={styles.pauseButton}
-								onPress={() => setPaused(true)}
-								accessibilityRole="button"
-								accessibilityLabel={FLOW_COPY.pauseTitle}
-							>
-								<View style={styles.pauseMark}>
-									<View style={styles.pauseBar} />
-									<View style={styles.pauseBar} />
-								</View>
-							</Pressable>
-						) : null}
+						<Pressable
+							style={styles.pauseButton}
+							onPress={() => void pause()}
+							accessibilityRole="button"
+							accessibilityLabel={FLOW_COPY.pauseTitle}
+						>
+							<View style={styles.pauseMark}>
+								<View style={styles.pauseBar} />
+								<View style={styles.pauseBar} />
+							</View>
+						</Pressable>
+					</View>
+				</View>
+			) : (
+				<View
+					style={[
+						styles.completionProgress,
+						compact && styles.compactCompletionProgress,
+					]}
+				>
+					<Text style={styles.completionProgressText}>
+						{counts.effective === 0
+							? FLOW_COPY.noApplicableMissions
+							: GUIDE_COPY.finishedStepCount(
+									counts.completed,
+									counts.effective,
+								)}
+					</Text>
+					<View style={styles.progressTrack}>
+						<Animated.View
+							style={[
+								styles.progressFill,
+								{
+									width: progress.interpolate({
+										inputRange: [0, 1],
+										outputRange: ["0%", "100%"],
+									}),
+								},
+							]}
+						/>
 					</View>
 				</View>
 			)}
-			<View style={[styles.detailsArea, done && styles.doneDetailsArea]}>
-				{done ? (
-					<View
+			{done ? (
+				<View style={styles.doneContent}>
+					<Text
 						style={[
-							styles.messageCard,
-							styles.doneMessageCard,
-							compactLayout && styles.compactDoneMessageCard,
+							styles.completionMessage,
+							compact && styles.compactCompletionMessage,
 						]}
 					>
-						<Text
-							style={[
-								styles.completionMessage,
-								styles.largeCompletionMessage,
-								compactLayout && styles.compactCompletionMessage,
-							]}
-						>
-							{HOME_COPY.completionWithName(nickname)}
-						</Text>
-					</View>
-				) : hasPlan ? (
-					<View style={[styles.stepCard, { padding: compactLayout ? 16 : 20 }]}>
-						<Text
-							style={[
-								styles.stepTitle,
-								compactLayout && styles.compactStepTitle,
-							]}
-						>
-							{steps[current]?.title}
-						</Text>
-						<Text
-							style={[
-								styles.stepInstruction,
-								compactLayout && styles.compactStepInstruction,
-							]}
-						>
-							{steps[current]?.instruction}
-						</Text>
-						<View
-							style={[styles.ruleCard, compactLayout && styles.compactRuleCard]}
-						>
-							<Text style={styles.ruleLabel}>{GUIDE_COPY.actionRuleLabel}</Text>
-							<Text style={styles.ruleText}>{steps[current]?.rule}</Text>
+						{HOME_COPY.completionWithName(nickname)}
+					</Text>
+					{plan.optional_tasks.length > 0 ? (
+						<View style={styles.tips}>
+							<Text style={styles.tipsTitle}>{ANALYSIS_COPY.tipsTitle}</Text>
+							{plan.optional_tasks.map((task) => (
+								<Text key={task.kind} style={styles.tip}>
+									· {OPTIONAL_TASK_COPY[task.kind]}
+								</Text>
+							))}
 						</View>
-					</View>
-				) : (
-					<View style={styles.messageCard}>
-						<Text style={styles.completionMessage}>
-							{GUIDE_COPY.missingPlan}
-						</Text>
-					</View>
-				)}
-			</View>
-			{hasPlan ? (
+					) : null}
+				</View>
+			) : currentStep ? (
+				<View style={[styles.stepCard, compact && styles.compactStepCard]}>
+					<Text style={[styles.stepTitle, compact && styles.compactStepTitle]}>
+						{currentStep.title}
+					</Text>
+					<ScrollView style={styles.itemList}>
+						{currentStep.items.map((item) => (
+							<View key={item.target_id} style={styles.item}>
+								<Text style={styles.itemName}>{item.name}</Text>
+								<Text style={styles.itemInstruction}>{item.instruction}</Text>
+							</View>
+						))}
+					</ScrollView>
+				</View>
+			) : (
+				<View style={styles.stepCard}>
+					<Text style={styles.stepTitle}>{ANALYSIS_COPY.planFailed}</Text>
+				</View>
+			)}
+			{done ? (
 				<Pressable
-					style={[
-						styles.button,
-						compactLayout && styles.compactButton,
-						done && styles.raisedButton,
-					]}
-					onPress={() =>
-						done ? finishCleaning(completedCount) : completeCurrentStep()
-					}
+					style={[styles.button, styles.raisedButton]}
+					onPress={openAfterPhoto}
 				>
 					<Text style={styles.buttonText}>
-						{done ? FLOW_COPY.afterCaptureTitle : FLOW_COPY.doneButton}
+						{PHOTO_FLOW_COPY.afterCaptureTitle}
 					</Text>
 				</Pressable>
 			) : (
-				<Pressable
-					style={[styles.button, compactLayout && styles.compactButton]}
-					onPress={() => router.replace("/camera")}
-				>
-					<Text style={styles.buttonText}>{FLOW_COPY.backHome}</Text>
-				</Pressable>
+				<View style={styles.actions}>
+					<Pressable
+						style={[styles.button, busy && styles.disabled]}
+						onPress={() => void handleStepAction("completed")}
+						disabled={busy}
+					>
+						<Text style={styles.buttonText}>{FLOW_COPY.doneButton}</Text>
+					</Pressable>
+					<Pressable
+						style={[styles.skipButton, busy && styles.disabled]}
+						onPress={() => void handleStepAction("deferred")}
+						disabled={busy}
+					>
+						<Text style={styles.skipButtonText}>{FLOW_COPY.skipStep}</Text>
+					</Pressable>
+				</View>
 			)}
-			{hasPlan && !done ? (
-				<Pressable
-					style={[styles.skipButton, compactLayout && styles.compactSkipButton]}
-					onPress={skipCurrentStep}
-				>
-					<Text style={styles.skipButtonText}>{FLOW_COPY.skipStep}</Text>
-				</Pressable>
-			) : null}
 			<Modal
 				transparent
-				visible={paused}
+				visible={pausedModal}
 				animationType="fade"
-				onRequestClose={() => setPaused(false)}
+				onRequestClose={() => setPausedModal(false)}
 			>
 				<View style={styles.modalBackdrop}>
 					<View style={styles.pauseModal}>
@@ -287,7 +377,7 @@ export default function Guide() {
 						</Text>
 						<Pressable
 							style={styles.modalPrimary}
-							onPress={() => setPaused(false)}
+							onPress={() => void resume()}
 						>
 							<Text style={styles.modalPrimaryText}>
 								{FLOW_COPY.continueCleaning}
@@ -295,10 +385,10 @@ export default function Guide() {
 						</Pressable>
 						<Pressable
 							style={styles.modalSecondary}
-							onPress={() => finishCleaning(completedCount)}
+							onPress={() => void finishPaused()}
 						>
 							<Text style={styles.modalSecondaryText}>
-								{FLOW_COPY.finishHere}
+								{FLOW_COPY.finishCleaningHere}
 							</Text>
 						</Pressable>
 					</View>
@@ -318,14 +408,17 @@ const styles = StyleSheet.create({
 		paddingTop: 48,
 		paddingBottom: 24,
 	},
-	photoArea: { width: "100%", height: 400, marginBottom: 16 },
-	detailsArea: {
+	compactContainer: { paddingTop: 36, paddingBottom: 16 },
+	errorScreen: {
 		flex: 1,
-		width: "100%",
-		minHeight: 0,
 		justifyContent: "center",
+		alignItems: "center",
+		padding: 24,
+		gap: 16,
+		backgroundColor: "#F7FAF7",
 	},
-	photo: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+	errorText: { color: "#117354", fontSize: 15, textAlign: "center" },
+	photoArea: { width: "100%", marginBottom: 14 },
 	photoControls: {
 		position: "absolute",
 		top: 10,
@@ -343,14 +436,14 @@ const styles = StyleSheet.create({
 		backgroundColor: "rgba(255,255,255,0.92)",
 		alignItems: "center",
 	},
-	progress: {
+	progressText: {
 		fontSize: 12,
 		color: "#117354",
 		fontWeight: "600",
 		marginBottom: 5,
 	},
 	progressTrack: {
-		height: 4,
+		height: 5,
 		width: "72%",
 		borderRadius: 999,
 		overflow: "hidden",
@@ -362,106 +455,55 @@ const styles = StyleSheet.create({
 		backgroundColor: "#117354",
 	},
 	pauseButton: {
-		width: 48,
-		height: 48,
-		borderRadius: 24,
+		width: 44,
+		height: 44,
+		borderRadius: 22,
 		borderWidth: 1,
 		borderColor: "#D6E7DC",
 		backgroundColor: "rgba(255,255,255,0.96)",
 		alignItems: "center",
 		justifyContent: "center",
 	},
-	pauseMark: {
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 3,
-	},
-	pauseBar: {
-		width: 4,
-		height: 14,
-		flexShrink: 0,
-		backgroundColor: "#117354",
-	},
+	pauseMark: { flexDirection: "row", alignItems: "center", gap: 3 },
+	pauseBar: { width: 4, height: 14, flexShrink: 0, backgroundColor: "#117354" },
 	stepCard: {
 		width: "100%",
+		flex: 1,
+		minHeight: 0,
 		borderRadius: 24,
 		backgroundColor: "#EAF2EC",
 		padding: 20,
-		marginBottom: 0,
+		marginBottom: 10,
 	},
+	compactStepCard: { padding: 16, marginBottom: 8 },
 	stepTitle: {
 		fontSize: 22,
 		lineHeight: 30,
 		fontWeight: "700",
 		color: "#117354",
+		marginBottom: 12,
 	},
-	compactStepTitle: { fontSize: 20, lineHeight: 26 },
-	stepInstruction: {
-		fontSize: 15,
-		lineHeight: 22,
+	compactStepTitle: { fontSize: 20, lineHeight: 26, marginBottom: 8 },
+	itemList: { flexGrow: 0 },
+	item: {
+		paddingVertical: 8,
+		borderBottomWidth: 1,
+		borderBottomColor: "#D7E5DA",
+	},
+	itemName: { color: "#117354", fontSize: 15, fontWeight: "700" },
+	itemInstruction: {
 		color: "#44574B",
-		marginTop: 12,
-		padding: 12,
-		borderRadius: 16,
-		backgroundColor: "#F6FAF7",
-	},
-	compactStepInstruction: {
-		fontSize: 14,
-		lineHeight: 20,
-		marginTop: 10,
-		padding: 10,
-	},
-	ruleCard: { width: "100%", marginTop: 10 },
-	compactRuleCard: { marginTop: 8 },
-	ruleLabel: {
 		fontSize: 13,
-		fontWeight: "700",
-		color: "#117354",
-		marginBottom: 4,
+		lineHeight: 19,
+		marginTop: 3,
 	},
-	ruleText: { fontSize: 13, lineHeight: 19, color: "#687B6F" },
-	messageCard: {
+	doneContent: {
+		flex: 1,
 		width: "100%",
-		borderRadius: 24,
-		backgroundColor: "#EAF2EC",
-		padding: 20,
-		marginBottom: 0,
-	},
-	completionMessage: {
-		maxWidth: 330,
-		fontSize: 19,
-		lineHeight: 29,
-		fontWeight: "700",
-		color: "#117354",
-		textAlign: "center",
-		alignSelf: "center",
-	},
-	button: {
-		width: "100%",
+		justifyContent: "center",
 		alignItems: "center",
-		backgroundColor: "#117354",
-		paddingVertical: 16,
-		paddingHorizontal: 24,
-		borderRadius: 15,
-		marginTop: 10,
 	},
-	raisedButton: { marginBottom: 24 },
-	compactButton: { paddingVertical: 13, marginTop: 8 },
-	buttonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
-	skipButton: {
-		width: "100%",
-		alignItems: "center",
-		backgroundColor: "#FFFFFF",
-		borderWidth: 1,
-		borderColor: "#117354",
-		paddingVertical: 13,
-		paddingHorizontal: 24,
-		borderRadius: 15,
-		marginTop: 8,
-	},
-	compactSkipButton: { paddingVertical: 10 },
-	skipButtonText: { color: "#117354", fontSize: 15, fontWeight: "600" },
-	completionProgressArea: {
+	completionProgress: {
 		width: "100%",
 		padding: 14,
 		borderRadius: 18,
@@ -469,21 +511,66 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		marginBottom: 12,
 	},
+	compactCompletionProgress: { padding: 10, marginBottom: 8 },
 	completionProgressText: {
 		fontSize: 15,
 		fontWeight: "700",
 		color: "#117354",
 		marginBottom: 8,
 	},
-	doneDetailsArea: { justifyContent: "center" },
-	doneMessageCard: {
-		paddingHorizontal: 12,
-		paddingVertical: 24,
-		backgroundColor: "transparent",
+	completionMessage: {
+		maxWidth: 330,
+		fontSize: 23,
+		lineHeight: 35,
+		fontWeight: "700",
+		color: "#117354",
+		textAlign: "center",
 	},
-	compactDoneMessageCard: { paddingVertical: 16 },
-	largeCompletionMessage: { fontSize: 23, lineHeight: 35 },
 	compactCompletionMessage: { fontSize: 20, lineHeight: 30 },
+	tips: {
+		width: "100%",
+		marginTop: 22,
+		padding: 16,
+		borderRadius: 18,
+		backgroundColor: "#EAF2EC",
+	},
+	tipsTitle: {
+		color: "#117354",
+		fontSize: 14,
+		fontWeight: "700",
+		marginBottom: 8,
+	},
+	tip: { color: "#44574B", fontSize: 13, lineHeight: 20, marginTop: 3 },
+	actions: { width: "100%", marginTop: 8 },
+	button: {
+		width: "100%",
+		alignItems: "center",
+		backgroundColor: "#117354",
+		paddingVertical: 15,
+		paddingHorizontal: 20,
+		borderRadius: 15,
+		marginTop: 10,
+	},
+	raisedButton: { marginBottom: 24 },
+	buttonText: {
+		color: "#FFFFFF",
+		fontSize: 16,
+		fontWeight: "600",
+		textAlign: "center",
+	},
+	skipButton: {
+		width: "100%",
+		alignItems: "center",
+		backgroundColor: "#FFFFFF",
+		borderWidth: 1,
+		borderColor: "#117354",
+		paddingVertical: 13,
+		paddingHorizontal: 20,
+		borderRadius: 15,
+		marginTop: 8,
+	},
+	skipButtonText: { color: "#117354", fontSize: 15, fontWeight: "600" },
+	disabled: { opacity: 0.6 },
 	modalBackdrop: {
 		flex: 1,
 		justifyContent: "center",
@@ -504,6 +591,7 @@ const styles = StyleSheet.create({
 		fontSize: 14,
 		marginTop: 10,
 		marginBottom: 16,
+		textAlign: "center",
 	},
 	modalPrimary: {
 		width: "100%",

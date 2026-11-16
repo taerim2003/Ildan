@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import {
 	Image,
 	Pressable,
@@ -7,35 +8,96 @@ import {
 	Text,
 	View,
 } from "react-native";
-import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
-import type { Amount, Area } from "../types/analysis";
+import { getRecord, updateSession } from "../lib/db/records";
+import { devLog } from "../lib/dev/devLog";
+import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
+import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
+import {
+	DIFFICULTY_LABELS,
+	type Difficulty as DifficultyCode,
+} from "../lib/plan/rules";
+import { startSession } from "../lib/session/progress";
+import type { CleanSession } from "../types/session";
 
 function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
 export default function Difficulty() {
-	const params = useLocalSearchParams<{
-		area?: string | string[];
-		steps?: string | string[];
-		amount?: string | string[];
-		before?: string | string[];
-	}>();
-	const area = param(params.area) as Area;
-	const amount = param(params.amount) as Amount;
-	const before = param(params.before);
-	const steps = param(params.steps);
-	const areaName = GUIDE_COPY.areas[area] ?? GUIDE_COPY.areas.other;
-	const difficulty =
-		FLOW_COPY.difficulty[amount] ?? FLOW_COPY.difficulty.medium;
-	const estimate =
-		FLOW_COPY.estimatedMinutes[amount] ?? FLOW_COPY.estimatedMinutes.medium;
+	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
+	const sessionId = param(params.sessionId);
+	const [session, setSession] = useState<CleanSession | null>(null);
+	const [loading, setLoading] = useState(true);
+	const [starting, setStarting] = useState(false);
+	const [message, setMessage] = useState("");
+
+	useEffect(() => {
+		let active = true;
+		getRecord(sessionId)
+			.then((record) => {
+				if (active && record?.analysis_status === "ok") setSession(record);
+			})
+			.catch((error: unknown) => console.error(error))
+			.finally(() => active && setLoading(false));
+		return () => {
+			active = false;
+		};
+	}, [sessionId]);
+
+	const plan = session?.plan_snapshot;
+	const difficulty = plan
+		? DIFFICULTY_LABELS[plan.difficulty as DifficultyCode]
+		: undefined;
+	const difficultyLevel =
+		plan?.difficulty === "easy"
+			? 1
+			: plan?.difficulty === "normal"
+				? 2
+				: plan?.difficulty === "hard"
+					? 3
+					: 0;
+
+	const beginCleaning = async () => {
+		if (!session || starting || !plan || difficultyLevel === 0) return;
+		setStarting(true);
+		setMessage("");
+		try {
+			const started = await updateSession(session.session_id, (current) =>
+				startSession(current, new Date().toISOString()),
+			);
+			setSession(started);
+			devLog("session_started", { session_id: started.session_id });
+			router.replace({ pathname: "/guide", params: { sessionId } });
+		} catch (error) {
+			console.error(error);
+			setMessage(FLOW_COPY.saveFailed);
+		} finally {
+			setStarting(false);
+		}
+	};
+
+	if (loading) return <View style={styles.container} />;
+	if (!session || !plan || !difficulty) {
+		return (
+			<View style={styles.errorScreen}>
+				<Text style={styles.errorText}>
+					{message || ANALYSIS_COPY.planFailed}
+				</Text>
+				<Pressable
+					style={styles.primaryButton}
+					onPress={() => router.replace("/")}
+				>
+					<Text style={styles.primaryText}>{FLOW_COPY.finishToday}</Text>
+				</Pressable>
+			</View>
+		);
+	}
 
 	return (
 		<ScrollView contentContainerStyle={styles.container}>
-			{before ? (
+			{session.before_photo_uri ? (
 				<Image
-					source={{ uri: before }}
+					source={{ uri: session.before_photo_uri }}
 					style={styles.photo}
 					resizeMode="cover"
 				/>
@@ -44,19 +106,19 @@ export default function Difficulty() {
 				<View style={styles.headingRow}>
 					<View style={styles.headingCopy}>
 						<Text style={styles.eyebrow}>{FLOW_COPY.todayArea}</Text>
-						<Text style={styles.areaName}>{areaName}</Text>
+						<Text style={styles.areaName}>{session.confirmed_area_name}</Text>
 					</View>
 				</View>
 				<View style={styles.metadata}>
-					<View style={styles.badge} accessible accessibilityLabel={difficulty}>
-						<View style={styles.difficultyBars} accessibilityElementsHidden>
+					<View style={styles.badge} accessibilityLabel={difficulty}>
+						<View style={styles.difficultyBars}>
 							{[8, 13, 18].map((height, index) => (
 								<View
 									key={height}
 									style={[
 										styles.difficultyBar,
 										{ height },
-										index < (amount === "low" ? 1 : amount === "high" ? 3 : 2)
+										index < difficultyLevel
 											? styles.difficultyBarActive
 											: styles.difficultyBarInactive,
 									]}
@@ -65,18 +127,23 @@ export default function Difficulty() {
 						</View>
 						<Text style={styles.badgeText}>{difficulty}</Text>
 					</View>
-					<Text style={styles.estimate}>◷ {estimate}</Text>
+					<Text style={styles.estimate}>
+						◷{" "}
+						{FLOW_COPY.estimatedRange(
+							plan.estimated_minutes_min,
+							plan.estimated_minutes_max,
+						)}
+					</Text>
 				</View>
+				{message ? <Text style={styles.message}>{message}</Text> : null}
 				<Pressable
-					style={styles.primaryButton}
-					onPress={() =>
-						router.replace({
-							pathname: "/guide",
-							params: { area, steps, before, startedAt: String(Date.now()) },
-						})
-					}
+					style={[styles.primaryButton, starting && styles.disabled]}
+					onPress={() => void beginCleaning()}
+					disabled={starting}
 				>
-					<Text style={styles.primaryText}>{FLOW_COPY.startNow}</Text>
+					<Text style={styles.primaryText}>
+						{starting ? FLOW_COPY.startingCleaning : FLOW_COPY.startNow}
+					</Text>
 				</Pressable>
 			</View>
 		</ScrollView>
@@ -91,6 +158,14 @@ const styles = StyleSheet.create({
 		backgroundColor: "#F7FAF7",
 		gap: 24,
 	},
+	errorScreen: {
+		flex: 1,
+		justifyContent: "center",
+		padding: 24,
+		backgroundColor: "#F7FAF7",
+		gap: 16,
+	},
+	errorText: { color: "#B54738", fontSize: 14, textAlign: "center" },
 	photo: { width: "100%", height: 380 },
 	card: {
 		width: "100%",
@@ -129,6 +204,7 @@ const styles = StyleSheet.create({
 	difficultyBarInactive: { backgroundColor: "#A8C5B3" },
 	badgeText: { color: "#116F50", fontSize: 14, fontWeight: "600" },
 	estimate: { color: "#697D70", fontSize: 13, flexShrink: 1 },
+	message: { color: "#B54738", fontSize: 13, marginBottom: 12 },
 	primaryButton: {
 		alignItems: "center",
 		backgroundColor: "#117354",
@@ -136,4 +212,5 @@ const styles = StyleSheet.create({
 		paddingVertical: 17,
 	},
 	primaryText: { color: "white", fontSize: 15, fontWeight: "600" },
+	disabled: { opacity: 0.6 },
 });
