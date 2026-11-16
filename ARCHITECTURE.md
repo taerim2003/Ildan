@@ -28,7 +28,7 @@ app/ (화면)
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ server/src/vlm.ts ──→ Gemini
  │        └─ AnalysisResult (lib/ai/validate.ts로 검사, lib/ai/prompt.ts 사용)
  ├─ lib/plan/buildPlan(AnalysisResult) ──→ 최대 4개 CleaningStep
- └─ guide.tsx ──→ 분석 구역·대상·단계 표시, 완료·일시 정지 모달
+ └─ guide.tsx ──→ 분석 구역·단계 표시, 완료·건너뛰기·일시 정지, 완료 단계 수 기록
           └─ 청소 후 camera.tsx → compare.tsx → result.tsx
                                       └─ lib/db/sessions.ts → AsyncStorage + 문서 보관함
                                       └─ record.tsx → ViewShot → 사진 보관함/이미지 다운로드

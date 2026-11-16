@@ -80,6 +80,7 @@ export const FLOW_COPY = {
 	finishedStepCount: (completed: number, total: number) =>
 		`${completed}/${total}단계 완료`,
 	doneButton: "완료했어요",
+	skipStep: "넘어갈래요",
 	backHome: "처음으로",
 	saveRecord: "기록 저장하기",
 	savingRecord: "기록을 저장하고 있어요...",
@@ -107,6 +108,8 @@ export const FLOW_COPY = {
 } as const;
 
 export const GUIDE_COPY = {
+	finishedStepCount: (completed: number, total: number) =>
+		`${completed}/${total}단계 완료!`,
 	areas: {
 		bed: "침대 위",
 		floor: "바닥",

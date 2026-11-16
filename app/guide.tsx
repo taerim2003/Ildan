@@ -47,8 +47,8 @@ export default function Guide() {
 	const photoAreaHeight = Math.min(
 		360,
 		Math.max(
-			windowHeight < 600 ? 145 : 170,
-			windowHeight * (compactLayout ? 0.29 : 0.36),
+			windowHeight < 600 ? 125 : 150,
+			windowHeight * (compactLayout ? 0.25 : 0.36),
 		),
 	);
 	const params = useLocalSearchParams<{
@@ -65,6 +65,7 @@ export default function Guide() {
 		[params.steps],
 	);
 	const [current, setCurrent] = useState(0);
+	const [completedCount, setCompletedCount] = useState(0);
 	const [paused, setPaused] = useState(false);
 	const [nickname, setNickname] = useState("");
 	const hasPlan = steps.length > 0;
@@ -105,6 +106,11 @@ export default function Guide() {
 				),
 			},
 		});
+	const completeCurrentStep = () => {
+		setCompletedCount((count) => count + 1);
+		setCurrent((step) => step + 1);
+	};
+	const skipCurrentStep = () => setCurrent((step) => step + 1);
 
 	return (
 		<View
@@ -116,59 +122,90 @@ export default function Guide() {
 				},
 			]}
 		>
-			<View
-				style={[
-					styles.photoArea,
-					{ height: photoAreaHeight, marginBottom: compactLayout ? 10 : 16 },
-				]}
-			>
-				{before ? (
-					<Image
-						source={{ uri: before }}
-						style={styles.photo}
-						resizeMode="cover"
-					/>
-				) : null}
-				<View style={styles.photoControls}>
-					<View style={styles.progressArea}>
-						<Text style={styles.progress}>
-							{done
-								? FLOW_COPY.completed
-								: `${current + 1}/${steps.length}단계`}
-						</Text>
-						<View style={styles.progressTrack}>
-							<Animated.View
-								style={[
-									styles.progressFill,
-									{
-										width: progress.interpolate({
-											inputRange: [0, 1],
-											outputRange: ["0%", "100%"],
-										}),
-									},
-								]}
-							/>
-						</View>
+			{done ? (
+				<View style={styles.completionProgressArea}>
+					<Text style={styles.completionProgressText}>
+						{GUIDE_COPY.finishedStepCount(completedCount, steps.length)}
+					</Text>
+					<View style={styles.progressTrack}>
+						<Animated.View
+							style={[
+								styles.progressFill,
+								{
+									width: progress.interpolate({
+										inputRange: [0, 1],
+										outputRange: ["0%", "100%"],
+									}),
+								},
+							]}
+						/>
 					</View>
-					{!done && hasPlan ? (
-						<Pressable
-							style={styles.pauseButton}
-							onPress={() => setPaused(true)}
-							accessibilityRole="button"
-							accessibilityLabel={FLOW_COPY.pauseTitle}
-						>
-							<View style={styles.pauseMark}>
-								<View style={styles.pauseBar} />
-								<View style={styles.pauseBar} />
-							</View>
-						</Pressable>
-					) : null}
 				</View>
-			</View>
-			<View style={styles.detailsArea}>
+			) : (
+				<View
+					style={[
+						styles.photoArea,
+						{ height: photoAreaHeight, marginBottom: compactLayout ? 10 : 16 },
+					]}
+				>
+					{before ? (
+						<Image
+							source={{ uri: before }}
+							style={styles.photo}
+							resizeMode="cover"
+						/>
+					) : null}
+					<View style={styles.photoControls}>
+						<View style={styles.progressArea}>
+							<Text style={styles.progress}>
+								{`${current + 1}/${steps.length}단계`}
+							</Text>
+							<View style={styles.progressTrack}>
+								<Animated.View
+									style={[
+										styles.progressFill,
+										{
+											width: progress.interpolate({
+												inputRange: [0, 1],
+												outputRange: ["0%", "100%"],
+											}),
+										},
+									]}
+								/>
+							</View>
+						</View>
+						{!done && hasPlan ? (
+							<Pressable
+								style={styles.pauseButton}
+								onPress={() => setPaused(true)}
+								accessibilityRole="button"
+								accessibilityLabel={FLOW_COPY.pauseTitle}
+							>
+								<View style={styles.pauseMark}>
+									<View style={styles.pauseBar} />
+									<View style={styles.pauseBar} />
+								</View>
+							</Pressable>
+						) : null}
+					</View>
+				</View>
+			)}
+			<View style={[styles.detailsArea, done && styles.doneDetailsArea]}>
 				{done ? (
-					<View style={styles.messageCard}>
-						<Text style={styles.completionMessage}>
+					<View
+						style={[
+							styles.messageCard,
+							styles.doneMessageCard,
+							compactLayout && styles.compactDoneMessageCard,
+						]}
+					>
+						<Text
+							style={[
+								styles.completionMessage,
+								styles.largeCompletionMessage,
+								compactLayout && styles.compactCompletionMessage,
+							]}
+						>
 							{HOME_COPY.completionWithName(nickname)}
 						</Text>
 					</View>
@@ -209,9 +246,7 @@ export default function Guide() {
 				<Pressable
 					style={[styles.button, compactLayout && styles.compactButton]}
 					onPress={() =>
-						done
-							? finishCleaning(steps.length)
-							: setCurrent((value) => value + 1)
+						done ? finishCleaning(completedCount) : completeCurrentStep()
 					}
 				>
 					<Text style={styles.buttonText}>
@@ -226,6 +261,14 @@ export default function Guide() {
 					<Text style={styles.buttonText}>{FLOW_COPY.backHome}</Text>
 				</Pressable>
 			)}
+			{hasPlan && !done ? (
+				<Pressable
+					style={[styles.skipButton, compactLayout && styles.compactSkipButton]}
+					onPress={skipCurrentStep}
+				>
+					<Text style={styles.skipButtonText}>{FLOW_COPY.skipStep}</Text>
+				</Pressable>
+			) : null}
 			<Modal
 				transparent
 				visible={paused}
@@ -248,7 +291,7 @@ export default function Guide() {
 						</Pressable>
 						<Pressable
 							style={styles.modalSecondary}
-							onPress={() => finishCleaning(current)}
+							onPress={() => finishCleaning(completedCount)}
 						>
 							<Text style={styles.modalSecondaryText}>
 								{FLOW_COPY.finishHere}
@@ -400,6 +443,42 @@ const styles = StyleSheet.create({
 	},
 	compactButton: { paddingVertical: 13, marginTop: 8 },
 	buttonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
+	skipButton: {
+		width: "100%",
+		alignItems: "center",
+		backgroundColor: "#FFFFFF",
+		borderWidth: 1,
+		borderColor: "#117354",
+		paddingVertical: 13,
+		paddingHorizontal: 24,
+		borderRadius: 15,
+		marginTop: 8,
+	},
+	compactSkipButton: { paddingVertical: 10 },
+	skipButtonText: { color: "#117354", fontSize: 15, fontWeight: "600" },
+	completionProgressArea: {
+		width: "100%",
+		padding: 14,
+		borderRadius: 18,
+		backgroundColor: "#EAF2EC",
+		alignItems: "center",
+		marginBottom: 12,
+	},
+	completionProgressText: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#117354",
+		marginBottom: 8,
+	},
+	doneDetailsArea: { justifyContent: "center" },
+	doneMessageCard: {
+		paddingHorizontal: 12,
+		paddingVertical: 24,
+		backgroundColor: "transparent",
+	},
+	compactDoneMessageCard: { paddingVertical: 16 },
+	largeCompletionMessage: { fontSize: 23, lineHeight: 35 },
+	compactCompletionMessage: { fontSize: 20, lineHeight: 30 },
 	modalBackdrop: {
 		flex: 1,
 		justifyContent: "center",
