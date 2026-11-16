@@ -206,9 +206,6 @@ export default function CameraScreen() {
 							onCameraReady={() => setCameraReady(true)}
 						/>
 					)}
-					{!photoUri ? (
-						<View pointerEvents="none" style={styles.cameraFrame} />
-					) : null}
 				</View>
 
 				<View style={styles.bottomArea}>
@@ -357,6 +354,7 @@ const styles = StyleSheet.create({
 		textAlign: "center",
 		textAlignVertical: "center",
 		includeFontPadding: false,
+		transform: [{ translateY: -2 }],
 	},
 	headerText: {
 		flex: 1,
@@ -384,12 +382,6 @@ const styles = StyleSheet.create({
 		minHeight: 280,
 		backgroundColor: "#EAF2EC",
 		overflow: "hidden",
-	},
-	cameraFrame: {
-		...StyleSheet.absoluteFill,
-		borderWidth: 2,
-		borderColor: "rgba(255,255,255,0.88)",
-		margin: 24,
 	},
 	bottomArea: { alignItems: "center", paddingTop: 20, paddingBottom: 16 },
 	hint: {
