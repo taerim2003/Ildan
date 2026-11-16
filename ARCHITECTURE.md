@@ -68,25 +68,26 @@ app/ (화면)
 | `bbox` | 방향 보정 원본 사진 기준 정규화 좌표 `[x1, y1, x2, y2]`(0~1) 또는 `null` |
 | `name` | 화면에 보여줄 짧은 한국어 이름(20자 이내, 예: "바나나", "포커 칩"). 틀리면 품목 이름으로 대체 |
 | `action` | `discard`(쓰레기봉투) / `discard_food`(음식물) / `recycle`(분리배출) / `to_sink`(개수대로) / `to_laundry`(빨래통으로) / `put_away`(제자리·수납) / `gather`(한곳에 모아 쌓기) / `straighten`(그 자리에서 정돈) |
-| `destination` | 옮길 곳의 짧은 한국어 이름(20자 이내, 예: "책장") 또는 `null` |
-| `instruction` | 이 물체를 치우는 방법, 해요체 한 문장(40자 이내) 또는 `null`(검사 실패 → 앱이 `action`별 기본 문구 사용) |
+| `destination` | 옮길 곳의 짧은 한국어 이름(20자 이내) 또는 `null`. ① 사진에 실제로 보이는 알맞은 곳(예: "펜꽂이") ② 어디나 있는 다섯 곳(쓰레기봉투·음식물 봉투·분리배출함·개수대·빨래통)만 쓰고, 그 외(보이지 않는 서랍·선반·옷장 등)는 `null` |
+| `instruction` | 이 물체를 치우는 방법, 해요체 한 문장(40자 이내) 또는 `null`(검사 실패 → 앱이 `action`별 기본 문구 사용). `destination`이 `null`이면 장소 이름 없이 "지금 자리에서 치워 표면을 비우는" 행동만 씀 |
+| `hint` | `destination`이 `null`일 때의 장소 힌트, 30자 이내 또는 `null`. "○○면 장소, 아니면 장소" 형식(예: "자주 쓰면 손 닿는 곳, 아니면 서랍·상자", "읽는 중이면 책상 한쪽, 다 봤으면 책장·선반"). heavy면 `null` |
 
 - 코드 `A-5`(액체류)·`C-2`(세탁물)는 파생 안내, `I-1`(대형 가구·가전)은 제외 품목이라 VLM이 출력하지 않습니다.
 - 사용자는 촬영 전에 방 종류나 구역을 고르지 않습니다. 사진만 보내고 VLM이 구역명을 붙입니다.
 - 앱 ↔ 중계 서버: `AnalyzeRequest { imageBase64 }` → `AnalyzeResponse` (`{ ok: true, result }` 또는 `{ ok: false, error: "invalid_input" | "analysis_failed" }`). unreadable도 `ok: true`로 옵니다.
-- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft`)입니다. 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
-- 출력 검사(`lib/ai/validate.ts`): 필수 키·코드·선택지(`severity`·`action` 포함), `target_id` 중복, status와 targets의 일관성을 확인하고 하나라도 틀리면 응답 전체를 무효로 봅니다. 무효 응답을 no_target으로 바꾸지 않습니다. bbox만 틀리면 그 대상의 bbox를 null로, `name`·`destination`·`instruction`만 틀리면(빈 값·길이 초과·여러 줄) 그 값만 대체하거나 null로 둡니다.
+- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`·`hint`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft.2`)입니다. 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
+- 출력 검사(`lib/ai/validate.ts`): 필수 키·코드·선택지(`severity`·`action` 포함), `target_id` 중복, status와 targets의 일관성을 확인하고 하나라도 틀리면 응답 전체를 무효로 봅니다. 무효 응답을 no_target으로 바꾸지 않습니다. bbox만 틀리면 그 대상의 bbox를 null로, `name`·`destination`·`instruction`·`hint`만 틀리면(빈 값·길이 초과·여러 줄) 그 값만 대체하거나 null로 둡니다.
 - VLM은 Claude Sonnet 5.5입니다(`server/src/vlm.ts`). 프롬프트(`lib/ai/prompt.ts` 원문)는 `system`에 두고 프롬프트 캐시를 걸며, 사진은 `messages`로 보냅니다. 출력은 구조화 출력(JSON 스키마)으로 고정하고, 생각(thinking)은 끄고(`between_tools`) 노력 수준은 `low`입니다. 안전 분류기가 거절하면 서버 측 대체 모델(`fallbacks: "default"`)로 다시 실행됩니다. Claude는 bbox를 처음부터 0~1로 돌려줍니다(제공자를 바꾸면 좌표 단위를 다시 확인합니다).
 
 ### `PlanSnapshot` / `CoreStep` — 청소 계획 (`types/plan.ts`)
 
 - `buildPlan(PlanInput)` → `PlanSnapshot`. 입력은 `session_id`, `confirmed_area_name`(표시용), `severity`, `targets`, `analysis_request_id`.
 - `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`. A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다.
-- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목, 예: "개수대로 옮기기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 행동별 기본 문구).
+- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목, 예: "개수대로 옮기기"), `items`(물체별 `{target_id, name, instruction, hint}`. 화면에는 이름 굵게 → 방법 작게 → 힌트 더 작은 회색), `instruction`(물체가 하나면 그 문장, 여럿이면 행동별 기본 문구).
 - `OptionalTask`: 일반 쓰레기 배출 / 분리수거 / 음식물 배출 / 설거지 / 폐의약품 처리 / 빨래 / 미룬 분리배출(heavy). 물체의 원래 `action`으로 만들고(폐의약품은 `F-3`), 청소를 마친 화면에서 "해당한다면" 조건부 안내만 하며 완료율·시간에 넣지 않습니다. 문구는 `rules.ts`의 `OPTIONAL_TASK_COPY`.
 - 미션 제목·기본 문구·순서·시간과 난이도 규칙은 코드가 아니라 `lib/plan/rules.ts`에 둡니다. 물체별 문장은 VLM이 줍니다.
 - **시간·난이도 수치는 가정값 `draft-1`입니다** (`rules_version`에 기록). B의 UT 결과로 바꿉니다. 시간 = 대상마다 원래 `action` × `quantity`의 [최소, 최대]초 합, 난이도는 예상 시간 범위의 가운데 값으로 10분 이하 `easy` / 30분 이하 `normal` / 초과 `hard`, heavy면 한 단계 올립니다.
-- 미션 생성(light): 같은 `action`끼리 묶고, `put_away`·`gather`는 `destination`까지 같아야 한 미션입니다. 순서는 버리기 → 음식물 → 분리배출 → 개수대 → 빨래 → 제자리 → 모으기 → 정돈. 내용물 확인(`A-5`)·세탁물(`C-2`) 미션은 따로 만들지 않고 물체별 문장에서 안내합니다.
+- 미션 생성(light): 같은 `action`끼리 묶고, `put_away`·`gather`는 `destination`까지 같아야 한 미션입니다. 장소를 모르는(`destination: null`) `put_away` 물체들은 "<구역명>에서 치우기"(예: "책상 위에서 치우기") 한 미션이 됩니다. 순서는 버리기 → 음식물 → 분리배출 → 개수대 → 빨래 → 제자리 → 모으기 → 정돈. 내용물 확인(`A-5`)·세탁물(`C-2`) 미션은 따로 만들지 않고 물체별 문장에서 안내합니다.
 - 미션 생성(heavy): 버릴 것(`discard`·`discard_food`·`recycle`)은 "보이는 쓰레기를 큰 봉투 하나에 담기" 하나로, 정리할 것(`put_away`·`gather`·`straighten`)은 "남은 물건은 한곳에 모아 두기" 하나로 묶어 미션을 최대 4개로 줄입니다. 합친 미션의 물체 문구는 짧은 공통 문구를 씁니다.
 - 같은 입력이면 같은 계획(`plan_id` = `plan-<analysis_request_id>`)입니다.
 
