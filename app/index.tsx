@@ -99,7 +99,7 @@ export default function Home() {
 
 		logoOpacity.setValue(0);
 		logoEntrance.setValue(0);
-		broomSweep.setValue(0);
+		broomSweep.setValue(-1);
 		revealProgress.setValue(0);
 		setGlyphFrame(0);
 		lowerWordmarkOpacity.setValue(0);
@@ -111,32 +111,6 @@ export default function Home() {
 				),
 			);
 		});
-		const broomAnimation = Animated.sequence([
-			Animated.timing(broomSweep, {
-				toValue: 1,
-				duration: 440,
-				easing: Easing.inOut(Easing.quad),
-				useNativeDriver,
-			}),
-			Animated.timing(broomSweep, {
-				toValue: -0.5,
-				duration: 650,
-				easing: Easing.inOut(Easing.quad),
-				useNativeDriver,
-			}),
-			Animated.timing(broomSweep, {
-				toValue: 1,
-				duration: 650,
-				easing: Easing.inOut(Easing.quad),
-				useNativeDriver,
-			}),
-			Animated.spring(broomSweep, {
-				toValue: 0,
-				tension: 120,
-				friction: 8,
-				useNativeDriver,
-			}),
-		]);
 		const animation = Animated.sequence([
 			Animated.parallel([
 				Animated.timing(logoOpacity, {
@@ -147,20 +121,31 @@ export default function Home() {
 				}),
 				Animated.timing(logoEntrance, {
 					toValue: 1,
-					duration: 1600,
+					duration: 1300,
 					easing: Easing.out(Easing.back(1.2)),
 					useNativeDriver,
 				}),
-				Animated.parallel([
-					Animated.timing(revealProgress, {
-						toValue: 1,
-						duration: 1900,
-						easing: Easing.inOut(Easing.quad),
-						useNativeDriver: false,
-					}),
-					broomAnimation,
-				]),
 			]),
+			Animated.parallel([
+				Animated.timing(revealProgress, {
+					toValue: 1,
+					duration: 1900,
+					easing: Easing.inOut(Easing.quad),
+					useNativeDriver: false,
+				}),
+				Animated.timing(broomSweep, {
+					toValue: 1,
+					duration: 1900,
+					easing: Easing.inOut(Easing.quad),
+					useNativeDriver,
+				}),
+			]),
+			Animated.spring(broomSweep, {
+				toValue: 0,
+				tension: 120,
+				friction: 8,
+				useNativeDriver,
+			}),
 			Animated.timing(lowerWordmarkOpacity, {
 				toValue: 1,
 				duration: 500,
@@ -229,16 +214,16 @@ export default function Home() {
 		const mascotTranslateX = Animated.add(
 			logoEntrance.interpolate({
 				inputRange: [0, 1],
-				outputRange: [-68, 0],
+				outputRange: [-185, 0],
 			}),
 			broomSweep.interpolate({
 				inputRange: [-1, 1],
-				outputRange: [-8, 8],
+				outputRange: [-6, 18],
 			}),
 		);
 		const mascotRotation = broomSweep.interpolate({
 			inputRange: [-1, 0, 1],
-			outputRange: ["4deg", "0deg", "-4deg"],
+			outputRange: ["-3deg", "0deg", "3deg"],
 		});
 
 		return (
