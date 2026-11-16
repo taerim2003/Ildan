@@ -68,8 +68,8 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 
 ## 환경 변수와 보안
 
-- `.env`는 커밋하지 않습니다. 필요한 변수 이름은 `.env.example`에 있습니다.
-  - `EXPO_PUBLIC_ANALYZE_URL`: 사진 분석 중계 서버 주소 (끝에 `/analyze`는 붙이지 않음)
+- `.env`는 없어도 됩니다. 앱은 기본으로 배포된 분석 서버(`https://ildan-analyze.ildan.workers.dev`)를 씁니다. 값을 바꿀 때만 `.env.example`을 복사해 `.env`를 만듭니다. `.env`는 커밋하지 않습니다.
+  - `EXPO_PUBLIC_ANALYZE_URL`: 다른 분석 서버를 쓸 때의 주소 (끝에 `/analyze`는 붙이지 않음, 비우면 기본 주소)
   - `EXPO_PUBLIC_USE_MOCK_AI`: `1`이면 서버를 부르지 않고 가짜 분석 결과를 씁니다. 화면 작업할 때 씁니다.
 - **API 키에 `EXPO_PUBLIC_`을 붙이면 안 됩니다.** 이 접두어가 붙은 값은 앱에 그대로 포함되어 누구나 꺼낼 수 있습니다. API 키는 중계 서버에만 두고, 앱에는 중계 서버 주소만 둡니다.
 - 중계 서버는 사진을 저장하거나 로그에 남기지 않습니다.
