@@ -109,6 +109,12 @@
 
 **충돌이 잘 나는 공용 파일:** `types/`, `lib/db/`, `lib/plan/`의 규칙·문구 설정 파일, `app.json`, `package.json`·`package-lock.json`. 고치기 전에 팀 채팅에 알리고, 가능하면 그 변경만 작은 PR로 먼저 합칩니다.
 
+## 작업 시작
+
+파일을 고치기 전에 `git fetch origin`으로 최신 `main`을 받습니다. 아래에 해당하면 고치기 전에 사용자에게 먼저 알리고 어떻게 할지 묻습니다.
+- 지금 브랜치가 이미 `main`에 머지됐음 (`gh pr list --head <브랜치> --state merged`로 확인). 합친 브랜치는 다시 쓰지 않으므로, 최신 `main`에서 새 브랜치를 만들자고 제안합니다.
+- 지금 브랜치가 `main`보다 많이 뒤처졌음 (`git rev-list --count HEAD..origin/main`으로 확인). `git pull origin main`으로 먼저 받자고 제안합니다.
+
 ## 커밋과 올리기
 
 에이전트는 **사용자가 요청할 때만** 커밋·push·머지합니다. 요청은 두 가지입니다.

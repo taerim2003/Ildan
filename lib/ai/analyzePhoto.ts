@@ -11,9 +11,10 @@ const MAX_SIDE_PX = 1024;
 const JPEG_QUALITY = 0.7;
 // 분석 대기 제한 (A 명세 A-02): 요청 시작부터 응답 검증까지 15초
 const TIMEOUT_MS = 15_000;
+// 배포된 분석 중계 서버. 비밀값이 아니다. 다른 서버를 쓸 때만 .env의 EXPO_PUBLIC_ANALYZE_URL로 바꾼다.
+const DEFAULT_ANALYZE_URL = "https://ildan-analyze.ildan.workers.dev";
 
 export type AnalyzeErrorReason =
-  | "config" // 서버 주소가 설정되지 않음
   | "image" // 사진을 읽거나 줄이지 못함
   | "network" // 오프라인 등으로 서버에 닿지 못함
   | "timeout" // 15초 안에 응답이 없음
@@ -52,8 +53,7 @@ async function toSmallJpegBase64(uri: string): Promise<string> {
 }
 
 async function postToServer(body: AnalyzeRequest): Promise<unknown> {
-  const baseUrl = process.env.EXPO_PUBLIC_ANALYZE_URL;
-  if (!baseUrl) throw new AnalyzeError("config");
+  const baseUrl = process.env.EXPO_PUBLIC_ANALYZE_URL || DEFAULT_ANALYZE_URL;
 
   const controller = new AbortController();
   let timedOut = false;

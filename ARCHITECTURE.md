@@ -116,7 +116,7 @@ app/ (화면)
 - 카메라 권한이 없으면 권한 안내를 보여주며, 촬영에 실패하면 다시 시도할 수 있게 합니다.
 - **사진 분석이 실패하면 같은 사진으로 재시도하거나 다시 촬영합니다.** 분석에 성공한 뒤에만 청소를 진행합니다. 판독 불가(`unreadable`)는 재촬영을 안내합니다.
 - 분석 대기 제한은 **15초**입니다(요청 시작부터 응답 검증까지). 시간 초과·재촬영·취소 뒤에 도착한 이전 응답은 무시합니다.
-- `analyzePhoto`는 실패하면 `AnalyzeError`를 던집니다. `reason`: `config`(서버 주소 미설정) / `image`(사진 읽기·축소 실패) / `network`(서버에 닿지 못함, 오프라인 포함) / `timeout`(15초 초과) / `server`(서버 실패 응답) / `invalid_result`(응답이 데이터 계약과 맞지 않음). 재시도는 화면이 사용자 선택으로 하고, 원본은 `console.error`로 남깁니다.
+- `analyzePhoto`는 실패하면 `AnalyzeError`를 던집니다. `reason`: `image`(사진 읽기·축소 실패) / `network`(서버에 닿지 못함, 오프라인 포함) / `timeout`(15초 초과) / `server`(서버 실패 응답) / `invalid_result`(응답이 데이터 계약과 맞지 않음). 재시도는 화면이 사용자 선택으로 하고, 원본은 `console.error`로 남깁니다.
 - 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(사진 없음, base64 2MB 초과). VLM 호출 실패·15초 초과·출력이 데이터 계약과 맞지 않으면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
 - 중계 서버는 사진과 VLM 응답 본문을 저장하거나 로그에 남기지 않습니다. 로그에는 오류 종류와 상태 코드만 남깁니다.
 - VLM API는 일부 지역(예: 홍콩)에서 막혀 있을 수 있습니다(Gemini에서 "User location is not supported"(400) 확인). Worker는 사용자와 가까운 데이터센터(홍콩일 수 있음)에서 실행되므로, VLM 호출은 `jurisdiction("us")`로 미국 안에 고정한 Durable Object(`GeminiProxy`, 이름은 Gemini 시절 그대로)에서 합니다. Durable Object 저장소는 쓰지 않습니다. 처음 만들어질 때 한 번은 10초 넘게 걸릴 수 있습니다. 로컬 개발 서버는 `jurisdiction`을 지원하지 않아 지역 고정 없이 실행합니다.
