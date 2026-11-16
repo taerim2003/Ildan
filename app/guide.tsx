@@ -6,8 +6,10 @@ import {
 	Image,
 	Modal,
 	Pressable,
+	ScrollView,
 	StyleSheet,
 	Text,
+	useWindowDimensions,
 	View,
 } from "react-native";
 import { getNickname } from "../lib/db/nickname";
@@ -45,6 +47,8 @@ function parseSteps(value: string): CleaningStep[] {
 }
 
 export default function Guide() {
+	const { height: windowHeight } = useWindowDimensions();
+	const photoAreaHeight = Math.min(380, Math.max(230, windowHeight * 0.42));
 	const params = useLocalSearchParams<{
 		area?: string | string[];
 		steps?: string | string[];
@@ -105,7 +109,7 @@ export default function Guide() {
 
 	return (
 		<View style={styles.container}>
-			<View style={styles.photoArea}>
+			<View style={[styles.photoArea, { height: photoAreaHeight }]}>
 				{before ? (
 					<Image
 						source={{ uri: before }}
@@ -142,39 +146,47 @@ export default function Guide() {
 					</Pressable>
 				) : null}
 			</View>
-			{done ? (
-				<View style={styles.messageCard}>
-					<Text style={styles.completionMessage}>
-						{HOME_COPY.completionWithName(nickname)}
-					</Text>
-				</View>
-			) : hasPlan ? (
-				<View style={styles.stepCard}>
-					{areaLabel ? (
-						<View style={styles.areaGroup}>
-							<Text style={styles.areaLabel}>{GUIDE_COPY.areaLabel}</Text>
-							<Text style={styles.area}>{areaLabel}</Text>
-						</View>
-					) : null}
-					<Text style={styles.stepTitle}>{steps[current]?.title}</Text>
-					{steps[current]?.objects.length ? (
-						<Text style={styles.stepObjects}>
-							{steps[current].objects.join(" · ")}
+			<ScrollView
+				style={styles.detailsScroll}
+				contentContainerStyle={styles.detailsContent}
+				showsVerticalScrollIndicator={false}
+			>
+				{done ? (
+					<View style={styles.messageCard}>
+						<Text style={styles.completionMessage}>
+							{HOME_COPY.completionWithName(nickname)}
 						</Text>
-					) : null}
-					<Text style={styles.stepInstruction}>
-						{steps[current]?.instruction}
-					</Text>
-					<View style={styles.ruleCard}>
-						<Text style={styles.ruleLabel}>{GUIDE_COPY.actionRuleLabel}</Text>
-						<Text style={styles.ruleText}>{steps[current]?.rule}</Text>
 					</View>
-				</View>
-			) : (
-				<View style={styles.messageCard}>
-					<Text style={styles.completionMessage}>{GUIDE_COPY.missingPlan}</Text>
-				</View>
-			)}
+				) : hasPlan ? (
+					<View style={styles.stepCard}>
+						{areaLabel ? (
+							<View style={styles.areaGroup}>
+								<Text style={styles.areaLabel}>{GUIDE_COPY.areaLabel}</Text>
+								<Text style={styles.area}>{areaLabel}</Text>
+							</View>
+						) : null}
+						<Text style={styles.stepTitle}>{steps[current]?.title}</Text>
+						{steps[current]?.objects.length ? (
+							<Text style={styles.stepObjects}>
+								{steps[current].objects.join(" · ")}
+							</Text>
+						) : null}
+						<Text style={styles.stepInstruction}>
+							{steps[current]?.instruction}
+						</Text>
+						<View style={styles.ruleCard}>
+							<Text style={styles.ruleLabel}>{GUIDE_COPY.actionRuleLabel}</Text>
+							<Text style={styles.ruleText}>{steps[current]?.rule}</Text>
+						</View>
+					</View>
+				) : (
+					<View style={styles.messageCard}>
+						<Text style={styles.completionMessage}>
+							{GUIDE_COPY.missingPlan}
+						</Text>
+					</View>
+				)}
+			</ScrollView>
 			{hasPlan ? (
 				<Pressable
 					style={styles.button}
@@ -250,6 +262,8 @@ const styles = StyleSheet.create({
 		paddingTop: 56,
 	},
 	photoArea: { width: "100%", height: 400, marginBottom: 24 },
+	detailsScroll: { flex: 1, width: "100%", minHeight: 0 },
+	detailsContent: { paddingBottom: 8 },
 	photo: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
 	progressArea: {
 		alignSelf: "center",
@@ -349,6 +363,7 @@ const styles = StyleSheet.create({
 		paddingVertical: 16,
 		paddingHorizontal: 24,
 		borderRadius: 15,
+		marginTop: 12,
 	},
 	buttonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
 	modalBackdrop: {
