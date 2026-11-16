@@ -6,7 +6,6 @@ import {
 	Image,
 	Modal,
 	Pressable,
-	ScrollView,
 	StyleSheet,
 	Text,
 	useWindowDimensions,
@@ -44,7 +43,14 @@ function parseSteps(value: string): CleaningStep[] {
 
 export default function Guide() {
 	const { height: windowHeight } = useWindowDimensions();
-	const photoAreaHeight = Math.min(380, Math.max(230, windowHeight * 0.42));
+	const compactLayout = windowHeight < 700;
+	const photoAreaHeight = Math.min(
+		360,
+		Math.max(
+			windowHeight < 600 ? 145 : 170,
+			windowHeight * (compactLayout ? 0.29 : 0.36),
+		),
+	);
 	const params = useLocalSearchParams<{
 		area?: string | string[];
 		steps?: string | string[];
@@ -101,8 +107,21 @@ export default function Guide() {
 		});
 
 	return (
-		<View style={styles.container}>
-			<View style={[styles.photoArea, { height: photoAreaHeight }]}>
+		<View
+			style={[
+				styles.container,
+				{
+					paddingTop: compactLayout ? 36 : 48,
+					paddingBottom: compactLayout ? 16 : 24,
+				},
+			]}
+		>
+			<View
+				style={[
+					styles.photoArea,
+					{ height: photoAreaHeight, marginBottom: compactLayout ? 10 : 16 },
+				]}
+			>
 				{before ? (
 					<Image
 						source={{ uri: before }}
@@ -146,11 +165,7 @@ export default function Guide() {
 					) : null}
 				</View>
 			</View>
-			<ScrollView
-				style={styles.detailsScroll}
-				contentContainerStyle={styles.detailsContent}
-				showsVerticalScrollIndicator={false}
-			>
+			<View style={styles.detailsArea}>
 				{done ? (
 					<View style={styles.messageCard}>
 						<Text style={styles.completionMessage}>
@@ -158,17 +173,26 @@ export default function Guide() {
 						</Text>
 					</View>
 				) : hasPlan ? (
-					<View style={styles.stepCard}>
-						<Text style={styles.stepTitle}>{steps[current]?.title}</Text>
-						{steps[current]?.objects.length ? (
-							<Text style={styles.stepObjects}>
-								{steps[current].objects.join(" · ")}
-							</Text>
-						) : null}
-						<Text style={styles.stepInstruction}>
+					<View style={[styles.stepCard, { padding: compactLayout ? 16 : 20 }]}>
+						<Text
+							style={[
+								styles.stepTitle,
+								compactLayout && styles.compactStepTitle,
+							]}
+						>
+							{steps[current]?.title}
+						</Text>
+						<Text
+							style={[
+								styles.stepInstruction,
+								compactLayout && styles.compactStepInstruction,
+							]}
+						>
 							{steps[current]?.instruction}
 						</Text>
-						<View style={styles.ruleCard}>
+						<View
+							style={[styles.ruleCard, compactLayout && styles.compactRuleCard]}
+						>
 							<Text style={styles.ruleLabel}>{GUIDE_COPY.actionRuleLabel}</Text>
 							<Text style={styles.ruleText}>{steps[current]?.rule}</Text>
 						</View>
@@ -180,10 +204,10 @@ export default function Guide() {
 						</Text>
 					</View>
 				)}
-			</ScrollView>
+			</View>
 			{hasPlan ? (
 				<Pressable
-					style={styles.button}
+					style={[styles.button, compactLayout && styles.compactButton]}
 					onPress={() =>
 						done
 							? finishCleaning(steps.length)
@@ -196,7 +220,7 @@ export default function Guide() {
 				</Pressable>
 			) : (
 				<Pressable
-					style={styles.button}
+					style={[styles.button, compactLayout && styles.compactButton]}
 					onPress={() => router.replace("/camera")}
 				>
 					<Text style={styles.buttonText}>{FLOW_COPY.backHome}</Text>
@@ -243,12 +267,17 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		justifyContent: "flex-start",
 		backgroundColor: "#F7FAF7",
-		padding: 24,
-		paddingTop: 56,
+		paddingHorizontal: 20,
+		paddingTop: 48,
+		paddingBottom: 24,
 	},
-	photoArea: { width: "100%", height: 400, marginBottom: 24 },
-	detailsScroll: { flex: 1, width: "100%", minHeight: 0 },
-	detailsContent: { paddingBottom: 8 },
+	photoArea: { width: "100%", height: 400, marginBottom: 16 },
+	detailsArea: {
+		flex: 1,
+		width: "100%",
+		minHeight: 0,
+		justifyContent: "center",
+	},
 	photo: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
 	photoControls: {
 		position: "absolute",
@@ -311,7 +340,7 @@ const styles = StyleSheet.create({
 		borderRadius: 24,
 		backgroundColor: "#EAF2EC",
 		padding: 20,
-		marginBottom: 18,
+		marginBottom: 0,
 	},
 	stepTitle: {
 		fontSize: 22,
@@ -319,35 +348,37 @@ const styles = StyleSheet.create({
 		fontWeight: "700",
 		color: "#117354",
 	},
-	stepObjects: {
-		fontSize: 14,
-		fontWeight: "600",
-		color: "#117354",
-		marginTop: 8,
-	},
+	compactStepTitle: { fontSize: 20, lineHeight: 26 },
 	stepInstruction: {
-		fontSize: 16,
-		lineHeight: 26,
+		fontSize: 15,
+		lineHeight: 22,
 		color: "#44574B",
-		marginTop: 18,
-		padding: 14,
+		marginTop: 12,
+		padding: 12,
 		borderRadius: 16,
 		backgroundColor: "#F6FAF7",
 	},
-	ruleCard: { width: "100%", marginTop: 12 },
+	compactStepInstruction: {
+		fontSize: 14,
+		lineHeight: 20,
+		marginTop: 10,
+		padding: 10,
+	},
+	ruleCard: { width: "100%", marginTop: 10 },
+	compactRuleCard: { marginTop: 8 },
 	ruleLabel: {
 		fontSize: 13,
 		fontWeight: "700",
 		color: "#117354",
-		marginBottom: 6,
+		marginBottom: 4,
 	},
-	ruleText: { fontSize: 14, lineHeight: 21, color: "#687B6F" },
+	ruleText: { fontSize: 13, lineHeight: 19, color: "#687B6F" },
 	messageCard: {
 		width: "100%",
 		borderRadius: 24,
 		backgroundColor: "#EAF2EC",
 		padding: 20,
-		marginBottom: 18,
+		marginBottom: 0,
 	},
 	completionMessage: {
 		maxWidth: 330,
@@ -365,8 +396,9 @@ const styles = StyleSheet.create({
 		paddingVertical: 16,
 		paddingHorizontal: 24,
 		borderRadius: 15,
-		marginTop: 12,
+		marginTop: 10,
 	},
+	compactButton: { paddingVertical: 13, marginTop: 8 },
 	buttonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
 	modalBackdrop: {
 		flex: 1,
