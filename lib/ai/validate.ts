@@ -2,16 +2,24 @@
 // - 형식이 틀리면 응답 전체를 무효(null)로 본다. 무효 응답을 no_target으로 바꾸지 않는다.
 // - bbox만 누락·범위 오류이면 그 대상의 bbox를 null로 두고 나머지는 유지한다.
 // - target_id 중복은 형식 오류다. 좌표가 겹친다는 이유로 대상을 합치지 않는다.
+// - severity·action이 정해진 값이 아니면 형식 오류다. 물체 이름·목적지·문장만 틀리면 그 값만 버린다
+//   (이름은 품목 이름으로, 문장은 null로 두어 앱이 행동별 기본 문구를 쓴다).
 
 import {
+  ACTIONS,
   ANALYSIS_STATUSES,
   AREA_MAX_LENGTH,
   AREA_MIN_LENGTH,
   type AnalysisResult,
   type Bbox,
   CATEGORY_CODES,
+  CATEGORY_NAMES,
   CONTENT_STATES,
+  DESTINATION_MAX_LENGTH,
+  INSTRUCTION_MAX_LENGTH,
+  NAME_MAX_LENGTH,
   QUANTITIES,
+  SEVERITIES,
   type Target,
 } from "../../types/analysis";
 
@@ -36,6 +44,14 @@ function cleanArea(value: unknown): string | null {
   return area;
 }
 
+/** 앞뒤 공백을 지운 한 줄 문자열이 1~max자면 돌려주고, 아니면 null */
+function cleanText(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (text.length === 0 || text.length > max || /[\r\n]/.test(text)) return null;
+  return text;
+}
+
 /** 0 ≤ x1 < x2 ≤ 1, 0 ≤ y1 < y2 ≤ 1인 숫자 4개면 돌려주고, 아니면 null */
 function cleanBbox(value: unknown): Bbox | null {
   if (!Array.isArray(value) || value.length !== 4) return null;
@@ -53,6 +69,7 @@ function cleanBbox(value: unknown): Bbox | null {
 function parseTarget(value: unknown): Target | null {
   if (!isRecord(value)) return null;
   const { target_id, category_code, quantity, contents, bbox } = value;
+  const { name, action, destination, instruction } = value;
 
   if (typeof target_id !== "string" || target_id.trim() === "") return null;
   if (!isOneOf(CATEGORY_CODES, category_code)) return null;
@@ -62,6 +79,7 @@ function parseTarget(value: unknown): Target | null {
   if (!isOneOf(CONTENT_STATES, liquid) || !isOneOf(CONTENT_STATES, food)) {
     return null;
   }
+  if (!isOneOf(ACTIONS, action)) return null;
 
   return {
     target_id: target_id.trim(),
@@ -69,28 +87,33 @@ function parseTarget(value: unknown): Target | null {
     quantity,
     contents: { liquid, food },
     bbox: cleanBbox(bbox),
+    name: cleanText(name, NAME_MAX_LENGTH) ?? CATEGORY_NAMES[category_code],
+    action,
+    destination: cleanText(destination, DESTINATION_MAX_LENGTH),
+    instruction: cleanText(instruction, INSTRUCTION_MAX_LENGTH),
   };
 }
 
 /** 정해진 키·선택지와 status·배열의 일관성을 검사한다. 하나라도 틀리면 null */
 export function parseAnalysisResult(value: unknown): AnalysisResult | null {
   if (!isRecord(value)) return null;
-  const { status, area, targets } = value;
+  const { status, area, severity, targets } = value;
 
   if (!isOneOf(ANALYSIS_STATUSES, status)) return null;
   if (!Array.isArray(targets)) return null;
 
   if (status === "unreadable") {
     if (area !== null || targets.length > 0) return null;
-    return { status, area: null, targets: [] };
+    return { status, area: null, severity: null, targets: [] };
   }
 
   const cleanedArea = cleanArea(area);
   if (cleanedArea === null) return null;
+  if (!isOneOf(SEVERITIES, severity)) return null;
 
   if (status === "no_target") {
     if (targets.length > 0) return null;
-    return { status, area: cleanedArea, targets: [] };
+    return { status, area: cleanedArea, severity, targets: [] };
   }
 
   // status === "ok": 대상이 1개 이상이고 모두 유효해야 한다
@@ -103,5 +126,5 @@ export function parseAnalysisResult(value: unknown): AnalysisResult | null {
     seenIds.add(target.target_id);
     parsed.push(target);
   }
-  return { status, area: cleanedArea, targets: parsed };
+  return { status, area: cleanedArea, severity, targets: parsed };
 }

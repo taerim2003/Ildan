@@ -4,12 +4,14 @@ import {
 	Animated,
 	Easing,
 	Pressable,
+	ScrollView,
 	StyleSheet,
 	Text,
 	View,
 } from "react-native";
 
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
+import { OPTIONAL_TASK_COPY } from "../lib/plan/rules";
 import type { PlanSnapshot } from "../types/plan";
 
 // 계획 없이 들어왔을 때(개발 확인용) 보여줄 예시 단계
@@ -42,6 +44,8 @@ export default function Guide() {
 	const [current, setCurrent] = useState(0);
 	const [paused, setPaused] = useState(false);
 	const done = current >= STEPS.length;
+	// 계획이 있으면 미션 제목과 물체별 이름·치우는 방법을 보여준다
+	const currentStep = plan && !done ? plan.core_steps[current] : null;
 	const progress = useRef(new Animated.Value(0)).current;
 	const progressFraction = Math.min(current + 1, STEPS.length) / STEPS.length;
 
@@ -93,13 +97,37 @@ export default function Guide() {
 					/>
 				</View>
 			</View>
-			<Text style={paused ? styles.pauseMessage : styles.step}>
-				{paused
-					? "천천히 해도 괜찮아요.\n서두르지 않아도 돼요."
-					: done
-						? "일단 완료했어요, 수고했어요."
-						: STEPS[current]}
-			</Text>
+			{!paused && currentStep?.items ? (
+				<View style={styles.stepArea}>
+					<Text style={styles.stepTitle}>{currentStep.title}</Text>
+					<ScrollView style={styles.itemList}>
+						{currentStep.items.map((item) => (
+							<View key={item.target_id} style={styles.item}>
+								<Text style={styles.itemName}>{item.name}</Text>
+								<Text style={styles.itemInstruction}>{item.instruction}</Text>
+							</View>
+						))}
+					</ScrollView>
+				</View>
+			) : (
+				<Text style={paused ? styles.pauseMessage : styles.step}>
+					{paused
+						? "천천히 해도 괜찮아요.\n서두르지 않아도 돼요."
+						: done
+							? "일단 완료했어요, 수고했어요."
+							: STEPS[current]}
+				</Text>
+			)}
+			{!paused && done && plan && plan.optional_tasks.length > 0 && (
+				<View style={styles.tips}>
+					<Text style={styles.tipsTitle}>{ANALYSIS_COPY.tipsTitle}</Text>
+					{plan.optional_tasks.map((task) => (
+						<Text key={task.kind} style={styles.tip}>
+							· {OPTIONAL_TASK_COPY[task.kind]}
+						</Text>
+					))}
+				</View>
+			)}
 			<Pressable
 				style={styles.button}
 				onPress={() => {
@@ -164,6 +192,37 @@ const styles = StyleSheet.create({
 		marginTop: 28,
 		marginBottom: 40,
 	},
+	stepArea: { width: "100%", marginTop: 28, marginBottom: 32 },
+	stepTitle: {
+		fontSize: 22,
+		fontWeight: "700",
+		color: "#1E2A22",
+		textAlign: "center",
+		marginBottom: 16,
+	},
+	itemList: { maxHeight: 360 },
+	item: {
+		backgroundColor: "#FFFFFF",
+		borderRadius: 12,
+		paddingVertical: 12,
+		paddingHorizontal: 14,
+		marginBottom: 8,
+	},
+	itemName: { fontSize: 17, fontWeight: "700", color: "#1E2A22" },
+	itemInstruction: {
+		fontSize: 14,
+		lineHeight: 20,
+		color: "#4A5A50",
+		marginTop: 4,
+	},
+	tips: { width: "100%", marginBottom: 24 },
+	tipsTitle: {
+		fontSize: 14,
+		fontWeight: "600",
+		color: "#2E9E5B",
+		marginBottom: 6,
+	},
+	tip: { fontSize: 14, lineHeight: 21, color: "#4A5A50" },
 	pauseMessage: {
 		fontSize: 22,
 		lineHeight: 34,

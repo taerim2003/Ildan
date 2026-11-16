@@ -14,6 +14,8 @@ export const ANALYSIS_COPY = {
   /** 미션 화면 위쪽에 보여줄 구역·시간 요약 */
   planSummary: (area: string, minMinutes: number, maxMinutes: number) =>
     `${area} · 예상 ${minMinutes}~${maxMinutes}분`,
+  /** 청소를 마친 뒤 후속 안내 목록의 제목 */
+  tipsTitle: "해당한다면 이것도 해 보세요",
 } as const;
 
 /** analyzePhoto 실패 이유별 안내 */

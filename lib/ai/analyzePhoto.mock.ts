@@ -1,5 +1,5 @@
 // 서버 없이 화면 작업을 할 때 쓰는 가짜 분석 결과. EXPO_PUBLIC_USE_MOCK_AI=1이면 analyzePhoto가 이걸 쓴다.
-// 내용은 A 명세 v0.3의 성공 응답 예시와 같다.
+// A 명세 v0.3의 성공 응답 예시에 물체별 치우는 방법과 severity를 더한 것이다.
 
 import type { AnalysisResult } from "../../types/analysis";
 
@@ -10,6 +10,7 @@ export async function analyzePhotoMock(_uri: string): Promise<AnalysisResult> {
   return {
     status: "ok",
     area: "책상 위",
+    severity: "light",
     targets: [
       {
         target_id: "t1",
@@ -17,6 +18,10 @@ export async function analyzePhotoMock(_uri: string): Promise<AnalysisResult> {
         quantity: "low",
         contents: { liquid: "unknown", food: "visible" },
         bbox: [0.08, 0.25, 0.47, 0.66],
+        name: "배달 용기",
+        action: "discard_food",
+        destination: "음식물 봉투",
+        instruction: "남은 음식을 음식물 봉투에 비우고 용기는 헹궈 둬요",
       },
       {
         target_id: "t2",
@@ -24,6 +29,10 @@ export async function analyzePhotoMock(_uri: string): Promise<AnalysisResult> {
         quantity: "medium",
         contents: { liquid: "unknown", food: "unknown" },
         bbox: null,
+        name: "책 몇 권",
+        action: "put_away",
+        destination: "책장",
+        instruction: "책은 책장에 꽂아요",
       },
     ],
   };
