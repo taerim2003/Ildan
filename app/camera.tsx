@@ -158,16 +158,13 @@ export default function CameraScreen() {
 		<View style={styles.cameraScreen}>
 			<SafeAreaView style={styles.overlay} edges={["top", "bottom"]}>
 				<View style={styles.header}>
-					<Pressable
-						style={styles.backCircle}
-						onPress={() => router.back()}
-						accessibilityRole="button"
-						accessibilityLabel={PHOTO_FLOW_COPY.backAccessibilityLabel}
-					>
-						<Text style={styles.backArrow}>‹</Text>
-					</Pressable>
 					<View style={styles.headerText}>
-						<Text style={styles.title}>
+						<Text
+							style={styles.title}
+							numberOfLines={photoUri || isAfterPhoto ? undefined : 1}
+							adjustsFontSizeToFit={!photoUri && !isAfterPhoto}
+							minimumFontScale={0.8}
+						>
 							{photoUri
 								? isAfterPhoto
 									? PHOTO_FLOW_COPY.afterPreviewTitle
@@ -184,7 +181,14 @@ export default function CameraScreen() {
 									: PHOTO_FLOW_COPY.captureSubtitle}
 						</Text>
 					</View>
-					<View style={styles.headerSpacer} />
+					<Pressable
+						style={styles.backCircle}
+						onPress={() => router.back()}
+						accessibilityRole="button"
+						accessibilityLabel={PHOTO_FLOW_COPY.backAccessibilityLabel}
+					>
+						<Text style={styles.backArrow}>‹</Text>
+					</Pressable>
 				</View>
 				<View style={styles.cameraViewport}>
 					{photoUri ? (
@@ -345,15 +349,25 @@ const styles = StyleSheet.create({
 		backgroundColor: "#EAF2EC",
 	},
 	backArrow: { color: "#117354", fontSize: 36, lineHeight: 40, marginTop: -4 },
-	headerText: { flex: 1, alignItems: "flex-start", marginHorizontal: 8 },
-	title: { color: "#117354", fontSize: 23, lineHeight: 31, fontWeight: "700" },
+	headerText: {
+		flex: 1,
+		minWidth: 0,
+		alignItems: "flex-start",
+		marginRight: 8,
+	},
+	title: {
+		color: "#117354",
+		fontSize: 20,
+		lineHeight: 27,
+		fontWeight: "700",
+		flexShrink: 1,
+	},
 	subtitle: {
 		color: "#697D70",
 		fontSize: 13,
 		marginTop: 4,
 		textAlign: "left",
 	},
-	headerSpacer: { width: 44 },
 	cameraViewport: {
 		width: "100%",
 		flex: 1,
