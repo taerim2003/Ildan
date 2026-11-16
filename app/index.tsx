@@ -31,11 +31,10 @@ const SYMBOL_REVEAL_FRAMES = [
 
 const getSymbolRevealFrame = (progress: number) => {
 	if (progress <= 0) return 0;
-	if (progress < 5 / 12) {
+	if (progress <= 5 / 12) {
 		return Math.ceil((progress / (5 / 12)) * 5);
 	}
-	if (progress < 0.56) return 5;
-	return Math.min(12, 5 + Math.ceil(((progress - 0.56) / 0.44) * 7));
+	return Math.min(12, 5 + Math.ceil(((progress - 5 / 12) / (7 / 12)) * 7));
 };
 
 // 임시 화면: 개발 환경 확인용
@@ -134,14 +133,13 @@ export default function Home() {
 				Animated.sequence([
 					Animated.timing(revealProgress, {
 						toValue: 5 / 12,
-						duration: 1250,
+						duration: 450,
 						easing: Easing.linear,
 						useNativeDriver: false,
 					}),
-					Animated.delay(500),
 					Animated.timing(revealProgress, {
 						toValue: 1,
-						duration: 1250,
+						duration: 450,
 						easing: Easing.linear,
 						useNativeDriver: false,
 					}),
@@ -149,14 +147,13 @@ export default function Home() {
 				Animated.sequence([
 					Animated.timing(broomSweep, {
 						toValue: 5 / 12,
-						duration: 1250,
+						duration: 450,
 						easing: Easing.linear,
 						useNativeDriver,
 					}),
-					Animated.delay(500),
 					Animated.timing(broomSweep, {
 						toValue: 1,
-						duration: 1250,
+						duration: 450,
 						easing: Easing.linear,
 						useNativeDriver,
 					}),
