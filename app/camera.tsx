@@ -348,7 +348,16 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		backgroundColor: "#EAF2EC",
 	},
-	backArrow: { color: "#117354", fontSize: 36, lineHeight: 40, marginTop: -4 },
+	backArrow: {
+		width: 44,
+		height: 44,
+		color: "#117354",
+		fontSize: 32,
+		lineHeight: 44,
+		textAlign: "center",
+		textAlignVertical: "center",
+		includeFontPadding: false,
+	},
 	headerText: {
 		flex: 1,
 		minWidth: 0,
@@ -371,8 +380,8 @@ const styles = StyleSheet.create({
 	cameraViewport: {
 		width: "100%",
 		flex: 1,
-		maxHeight: 440,
-		minHeight: 260,
+		maxHeight: 520,
+		minHeight: 280,
 		backgroundColor: "#EAF2EC",
 		overflow: "hidden",
 	},
