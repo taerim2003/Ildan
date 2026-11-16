@@ -244,7 +244,11 @@ export default function Guide() {
 			</View>
 			{hasPlan ? (
 				<Pressable
-					style={[styles.button, compactLayout && styles.compactButton]}
+					style={[
+						styles.button,
+						compactLayout && styles.compactButton,
+						done && styles.raisedButton,
+					]}
 					onPress={() =>
 						done ? finishCleaning(completedCount) : completeCurrentStep()
 					}
@@ -441,6 +445,7 @@ const styles = StyleSheet.create({
 		borderRadius: 15,
 		marginTop: 10,
 	},
+	raisedButton: { marginBottom: 24 },
 	compactButton: { paddingVertical: 13, marginTop: 8 },
 	buttonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
 	skipButton: {

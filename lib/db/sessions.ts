@@ -7,7 +7,49 @@ import { AREAS, type Area } from "../../types/analysis";
 import type { CleanSession } from "../../types/cleanSession";
 
 const STORAGE_KEY = "ildan.clean-sessions";
+const TITLE_STORAGE_KEY = `${STORAGE_KEY}.titles`;
 const MAX_SAVED_SESSIONS = Platform.OS === "web" ? 8 : 30;
+
+async function getTitleOverrides(): Promise<Record<string, string>> {
+	const stored = await AsyncStorage.getItem(TITLE_STORAGE_KEY);
+	if (!stored) return {};
+	try {
+		const parsed: unknown = JSON.parse(stored);
+		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+			return {};
+		}
+		return Object.fromEntries(
+			Object.entries(parsed).filter(
+				(entry): entry is [string, string] => typeof entry[1] === "string",
+			),
+		);
+	} catch (error) {
+		console.error(error);
+		return {};
+	}
+}
+
+export async function getCleanSessionTitle(id: string): Promise<string | null> {
+	const titles = await getTitleOverrides();
+	return titles[id] ?? null;
+}
+
+export async function saveCleanSessionTitle(
+	id: string,
+	title: string,
+): Promise<void> {
+	const [titles, sessions] = await Promise.all([
+		getTitleOverrides(),
+		getCleanSessions(),
+	]);
+	const savedIds = new Set(sessions.map((session) => session.id));
+	const next = Object.fromEntries(
+		Object.entries(titles).filter(([savedId]) => savedIds.has(savedId)),
+	);
+	if (title.trim()) next[id] = title.trim();
+	else delete next[id];
+	await AsyncStorage.setItem(TITLE_STORAGE_KEY, JSON.stringify(next));
+}
 
 function isCleanSession(value: unknown): value is CleanSession {
 	if (typeof value !== "object" || value === null) return false;
