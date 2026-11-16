@@ -20,7 +20,6 @@ export const ANALYSIS_COPY = {
 
 /** analyzePhoto 실패 이유별 안내 */
 export const ANALYZE_ERROR_COPY: Record<AnalyzeErrorReason, string> = {
-  config: "분석 서버 주소가 설정되지 않았어요.",
   image: "사진을 준비하지 못했어요. 다시 촬영해 주세요.",
   network: "인터넷 연결을 확인하고 다시 시도해 주세요.",
   timeout: "분석이 오래 걸리고 있어요. 다시 시도해 주세요.",
