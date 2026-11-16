@@ -7,24 +7,43 @@ import { Directory, File, Paths } from "expo-file-system";
 import type { CleanRecord, CleanSession } from "../../types/session";
 
 const RECORD_KEY_PREFIX = "ildan.record.";
+const RECORD_TITLE_KEY = "ildan.record-titles";
 const PHOTO_DIR_NAME = "photos";
 
+async function getRecordTitleMap(): Promise<Record<string, string>> {
+	const json = await AsyncStorage.getItem(RECORD_TITLE_KEY);
+	if (!json) return {};
+	try {
+		const value: unknown = JSON.parse(json);
+		if (typeof value !== "object" || value === null || Array.isArray(value))
+			return {};
+		return Object.fromEntries(
+			Object.entries(value).filter(
+				(entry): entry is [string, string] => typeof entry[1] === "string",
+			),
+		);
+	} catch (error) {
+		console.error(error);
+		return {};
+	}
+}
+
 export class RecordSaveError extends Error {
-  readonly cause: unknown;
-  constructor(message: string, cause?: unknown) {
-    super(message);
-    this.name = "RecordSaveError";
-    this.cause = cause;
-  }
+	readonly cause: unknown;
+	constructor(message: string, cause?: unknown) {
+		super(message);
+		this.name = "RecordSaveError";
+		this.cause = cause;
+	}
 }
 
 function recordKey(recordId: string): string {
-  return `${RECORD_KEY_PREFIX}${recordId}`;
+	return `${RECORD_KEY_PREFIX}${recordId}`;
 }
 
 /** 새 기록·세션 ID */
 export function newRecordId(): string {
-  return randomUUID();
+	return randomUUID();
 }
 
 /**
@@ -32,39 +51,82 @@ export function newRecordId(): string {
  * 같은 기록·종류로 다시 부르면 덮어쓴다 (재시도해도 사진이 하나만 남는다).
  */
 export async function keepPhoto(
-  tempUri: string,
-  recordId: string,
-  kind: "before" | "after",
+	tempUri: string,
+	recordId: string,
+	kind: "before" | "after",
 ): Promise<string> {
-  const dir = new Directory(Paths.document, PHOTO_DIR_NAME);
-  dir.create({ intermediates: true, idempotent: true });
-  const target = new File(dir, `${recordId}-${kind}.jpg`);
-  await new File(tempUri).copy(target, { overwrite: true });
-  return target.uri;
+	const dir = new Directory(Paths.document, PHOTO_DIR_NAME);
+	dir.create({ intermediates: true, idempotent: true });
+	const target = new File(dir, `${recordId}-${kind}.jpg`);
+	await new File(tempUri).copy(target, { overwrite: true });
+	return target.uri;
 }
 
 /** 보관한 사진 삭제. 없으면 무시한다. */
 export function deletePhoto(uri: string): void {
-  try {
-    const file = new File(uri);
-    if (file.exists) file.delete();
-  } catch (error) {
-    console.error(error);
-  }
+	try {
+		const file = new File(uri);
+		if (file.exists) file.delete();
+	} catch (error) {
+		console.error(error);
+	}
 }
 
 export async function getRecord(recordId: string): Promise<CleanRecord | null> {
-  const json = await AsyncStorage.getItem(recordKey(recordId));
-  return json ? (JSON.parse(json) as CleanRecord) : null;
+	const json = await AsyncStorage.getItem(recordKey(recordId));
+	return json ? (JSON.parse(json) as CleanRecord) : null;
+}
+
+/** 최신 순으로 저장 기록을 반환한다. */
+export async function getRecords(): Promise<CleanRecord[]> {
+	const keys = await AsyncStorage.getAllKeys();
+	const recordKeys = keys.filter((key) => key.startsWith(RECORD_KEY_PREFIX));
+	const entries = await AsyncStorage.multiGet(recordKeys);
+	const records: CleanRecord[] = [];
+	for (const [, json] of entries) {
+		if (!json) continue;
+		try {
+			records.push(JSON.parse(json) as CleanRecord);
+		} catch (error) {
+			console.error(error);
+		}
+	}
+	return records.sort((a, b) => b.captured_at.localeCompare(a.captured_at));
+}
+
+/** 사용자가 바꾼 기록 제목은 세션 데이터 계약을 건드리지 않는 보조 키에 저장한다. */
+export async function getRecordTitle(recordId: string): Promise<string | null> {
+	const titles = await getRecordTitleMap();
+	return titles[recordId] ?? null;
+}
+
+export async function saveRecordTitle(
+	recordId: string,
+	title: string,
+): Promise<void> {
+	const [titles, records] = await Promise.all([
+		getRecordTitleMap(),
+		getRecords(),
+	]);
+	const savedIds = new Set(records.map((record) => record.record_id));
+	const next = Object.fromEntries(
+		Object.entries(titles).filter(([id]) => savedIds.has(id)),
+	);
+	if (title.trim()) next[recordId] = title.trim();
+	else delete next[recordId];
+	await AsyncStorage.setItem(RECORD_TITLE_KEY, JSON.stringify(next));
 }
 
 /** 기록 저장 (같은 record_id면 덮어써서 중복 기록을 만들지 않는다). */
 export async function saveRecord(record: CleanRecord): Promise<void> {
-  try {
-    await AsyncStorage.setItem(recordKey(record.record_id), JSON.stringify(record));
-  } catch (error) {
-    throw new RecordSaveError("기록 저장 실패", error);
-  }
+	try {
+		await AsyncStorage.setItem(
+			recordKey(record.record_id),
+			JSON.stringify(record),
+		);
+	} catch (error) {
+		throw new RecordSaveError("기록 저장 실패", error);
+	}
 }
 
 /**
@@ -74,23 +136,27 @@ export async function saveRecord(record: CleanRecord): Promise<void> {
  * @param record before_photo_uri에 임시 사진 경로를 넣어 넘긴다. 보관 후 영구 경로로 바뀐다.
  */
 export async function confirmRecord(record: CleanRecord): Promise<CleanRecord> {
-  const existing = await getRecord(record.record_id);
-  if (existing) return existing;
+	const existing = await getRecord(record.record_id);
+	if (existing) return existing;
 
-  let keptUri: string;
-  try {
-    keptUri = await keepPhoto(record.before_photo_uri, record.record_id, "before");
-  } catch (error) {
-    throw new RecordSaveError("사진 보관 실패", error);
-  }
-  const saved: CleanRecord = { ...record, before_photo_uri: keptUri };
-  try {
-    await saveRecord(saved);
-  } catch (error) {
-    deletePhoto(keptUri);
-    throw error;
-  }
-  return saved;
+	let keptUri: string;
+	try {
+		keptUri = await keepPhoto(
+			record.before_photo_uri,
+			record.record_id,
+			"before",
+		);
+	} catch (error) {
+		throw new RecordSaveError("사진 보관 실패", error);
+	}
+	const saved: CleanRecord = { ...record, before_photo_uri: keptUri };
+	try {
+		await saveRecord(saved);
+	} catch (error) {
+		deletePhoto(keptUri);
+		throw error;
+	}
+	return saved;
 }
 
 /**
@@ -99,14 +165,14 @@ export async function confirmRecord(record: CleanRecord): Promise<CleanRecord> {
  * 예: updateSession(id, (s) => pauseSession(s, new Date().toISOString()))
  */
 export async function updateSession(
-  sessionId: string,
-  update: (session: CleanSession) => CleanSession,
+	sessionId: string,
+	update: (session: CleanSession) => CleanSession,
 ): Promise<CleanSession> {
-  const record = await getRecord(sessionId);
-  if (!record || record.analysis_status !== "ok") {
-    throw new RecordSaveError(`청소 세션이 없음: ${sessionId}`);
-  }
-  const next = update(record);
-  if (next !== record) await saveRecord(next);
-  return next;
+	const record = await getRecord(sessionId);
+	if (record?.analysis_status !== "ok") {
+		throw new RecordSaveError(`청소 세션이 없음: ${sessionId}`);
+	}
+	const next = update(record);
+	if (next !== record) await saveRecord(next);
+	return next;
 }

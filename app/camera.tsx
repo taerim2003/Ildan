@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
 	ActivityIndicator,
@@ -13,30 +13,49 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AnalyzeError, analyzePhoto } from "../lib/ai/analyzePhoto";
-import { devLog } from "../lib/dev/devLog";
+import { PROMPT_VERSION } from "../lib/ai/prompt";
 import { cancelCurrentRequest, runGuarded } from "../lib/ai/requestGuard";
+import { newRecordId } from "../lib/db/records";
+import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY, ANALYZE_ERROR_COPY } from "../lib/plan/analysisCopy";
-import { buildPlan } from "../lib/plan/buildPlan";
+import { PHOTO_FLOW_COPY } from "../lib/plan/photoFlowCopy";
 
-/** 분석 실패 안내. canRetry가 false면 같은 사진 재시도 없이 다시 촬영만 제공한다. */
 type AnalysisProblem = { message: string; canRetry: boolean };
 
+function param(value: string | string[] | undefined): string {
+	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
 export default function CameraScreen() {
+	const params = useLocalSearchParams<{
+		mode?: string | string[];
+		sessionId?: string | string[];
+	}>();
+	const isAfterPhoto = param(params.mode) === "after";
+	const sessionId = param(params.sessionId);
 	const cameraRef = useRef<CameraView | null>(null);
+	const recordIdRef = useRef<string | null>(null);
 	const [permission, requestPermission] = useCameraPermissions();
 	const [photoUri, setPhotoUri] = useState<string | null>(null);
+	const [photoSize, setPhotoSize] = useState({ width: 0, height: 0 });
 	const [cameraReady, setCameraReady] = useState(false);
 	const [isTakingPicture, setIsTakingPicture] = useState(false);
 	const [captureFailed, setCaptureFailed] = useState(false);
 	const [analyzing, setAnalyzing] = useState(false);
 	const [problem, setProblem] = useState<AnalysisProblem | null>(null);
 
-	// 화면을 나가면 진행 중인 분석 요청을 무효로 한다 (늦게 온 결과로 이동하지 않게).
 	useEffect(() => () => cancelCurrentRequest(), []);
 
-	// 이 사진으로 분석 → 계획 생성 → 미션 화면. 늦게 온 이전 요청의 결과는 버린다.
 	const handleAnalyze = async () => {
 		if (!photoUri || analyzing) return;
+		if (isAfterPhoto) {
+			router.replace({
+				pathname: "/compare",
+				params: { sessionId, after: photoUri },
+			});
+			return;
+		}
+
 		setAnalyzing(true);
 		setProblem(null);
 		const startedAt = Date.now();
@@ -57,35 +76,18 @@ export default function CameraScreen() {
 				setProblem({ message: ANALYSIS_COPY.unreadable, canRetry: false });
 				return;
 			}
-			if (analysis.status === "no_target") {
-				setProblem({ message: ANALYSIS_COPY.noTarget, canRetry: false });
-				return;
-			}
-			const built = buildPlan({
-				session_id: run.requestId,
-				confirmed_area_name: analysis.area,
-				severity: analysis.severity,
-				targets: analysis.targets,
-				analysis_request_id: run.requestId,
-			});
-			if (!built.ok) {
-				devLog("plan_failed", { error: built.error });
-				console.error("계획 생성 실패:", built.error);
-				setProblem({
-					message:
-						built.error === "no_applicable_targets"
-							? ANALYSIS_COPY.noTarget
-							: ANALYSIS_COPY.planFailed,
-					canRetry: built.error !== "no_applicable_targets",
-				});
-				return;
-			}
-			devLog("plan_built", { plan: built.plan });
+			recordIdRef.current ??= newRecordId();
 			router.replace({
-				pathname: "/guide",
+				pathname: "/confirm",
 				params: {
-					area: analysis.area,
-					plan: JSON.stringify(built.plan),
+					recordId: recordIdRef.current,
+					before: photoUri,
+					analysis: JSON.stringify(analysis),
+					analysisRequestId: run.requestId,
+					promptVersion: PROMPT_VERSION,
+					photoWidth: String(photoSize.width),
+					photoHeight: String(photoSize.height),
+					capturedAt: new Date().toISOString(),
 				},
 			});
 		} catch (error) {
@@ -107,21 +109,18 @@ export default function CameraScreen() {
 		setAnalyzing(false);
 		setProblem(null);
 		setPhotoUri(null);
+		setPhotoSize({ width: 0, height: 0 });
 		setCameraReady(false);
 		setCaptureFailed(false);
 	};
 
 	const handlePermissionAction = () => {
-		if (permission?.canAskAgain) {
-			void requestPermission();
-		} else if (Platform.OS !== "web") {
-			void Linking.openSettings();
-		}
+		if (permission?.canAskAgain) void requestPermission();
+		else if (Platform.OS !== "web") void Linking.openSettings();
 	};
 
 	const handleTakePicture = async () => {
 		if (!cameraRef.current || !cameraReady || isTakingPicture) return;
-
 		setIsTakingPicture(true);
 		setCaptureFailed(false);
 		try {
@@ -130,7 +129,14 @@ export default function CameraScreen() {
 			});
 			if (picture?.uri) {
 				setPhotoUri(picture.uri);
-				devLog("photo_captured", { width: picture.width, height: picture.height });
+				setPhotoSize({
+					width: picture.width ?? 0,
+					height: picture.height ?? 0,
+				});
+				devLog("photo_captured", {
+					width: picture.width,
+					height: picture.height,
+				});
 			}
 		} catch {
 			devLog("photo_capture_failed");
@@ -143,19 +149,22 @@ export default function CameraScreen() {
 	if (!permission) {
 		return (
 			<View style={styles.permissionScreen}>
-				<Text style={styles.permissionTitle}>카메라를 준비하고 있어요</Text>
+				<Text style={styles.permissionTitle}>
+					{PHOTO_FLOW_COPY.permissionLoading}
+				</Text>
 			</View>
 		);
 	}
-
 	if (!permission.granted) {
 		return (
 			<View style={styles.permissionScreen}>
-				<Text style={styles.permissionTitle}>카메라 권한이 필요해요</Text>
+				<Text style={styles.permissionTitle}>
+					{PHOTO_FLOW_COPY.permissionTitle}
+				</Text>
 				<Text style={styles.permissionDescription}>
-					치우고 싶은 구역을 촬영하려면 카메라 접근을 허용해 주세요.
+					{PHOTO_FLOW_COPY.permissionDescription}
 					{!permission.canAskAgain && Platform.OS === "web"
-						? " 브라우저 주소창의 사이트 설정에서 카메라를 허용한 뒤 다시 열어주세요."
+						? ` ${PHOTO_FLOW_COPY.webPermissionHint}`
 						: ""}
 				</Text>
 				{(permission.canAskAgain || Platform.OS !== "web") && (
@@ -164,12 +173,16 @@ export default function CameraScreen() {
 						onPress={handlePermissionAction}
 					>
 						<Text style={styles.permissionButtonText}>
-							{permission.canAskAgain ? "카메라 사용 허용" : "설정 열기"}
+							{permission.canAskAgain
+								? PHOTO_FLOW_COPY.permissionAction
+								: PHOTO_FLOW_COPY.permissionSettings}
 						</Text>
 					</Pressable>
 				)}
 				<Pressable style={styles.backButton} onPress={() => router.back()}>
-					<Text style={styles.backButtonText}>처음 화면으로</Text>
+					<Text style={styles.backButtonText}>
+						{PHOTO_FLOW_COPY.permissionBack}
+					</Text>
 				</Pressable>
 			</View>
 		);
@@ -192,71 +205,77 @@ export default function CameraScreen() {
 					onCameraReady={() => setCameraReady(true)}
 				/>
 			)}
-
 			<SafeAreaView style={styles.overlay} edges={["top", "bottom"]}>
 				<View style={styles.header}>
 					<Pressable
 						style={styles.backCircle}
 						onPress={() => router.back()}
 						accessibilityRole="button"
-						accessibilityLabel="처음 화면으로 돌아가기"
+						accessibilityLabel={PHOTO_FLOW_COPY.backAccessibilityLabel}
 					>
 						<Text style={styles.backArrow}>‹</Text>
 					</Pressable>
 					<View style={styles.headerText}>
 						<Text style={styles.title}>
-							{photoUri ? "사진 미리보기" : "구역 촬영"}
+							{photoUri
+								? isAfterPhoto
+									? PHOTO_FLOW_COPY.afterPreviewTitle
+									: PHOTO_FLOW_COPY.previewTitle
+								: isAfterPhoto
+									? PHOTO_FLOW_COPY.afterCaptureTitle
+									: PHOTO_FLOW_COPY.captureTitle}
 						</Text>
 						<Text style={styles.subtitle}>
 							{photoUri
-								? "촬영한 사진을 확인해 주세요"
-								: "치우고 싶은 곳이 잘 보이게 찍어주세요"}
+								? PHOTO_FLOW_COPY.previewSubtitle
+								: isAfterPhoto
+									? PHOTO_FLOW_COPY.afterPhotoSubtitle
+									: PHOTO_FLOW_COPY.captureSubtitle}
 						</Text>
 					</View>
 					<View style={styles.headerSpacer} />
 				</View>
-
 				<View style={styles.bottomArea}>
-					{captureFailed && (
+					{captureFailed ? (
 						<Text style={styles.errorText}>
-							사진을 찍지 못했어요. 다시 시도해 주세요.
+							{PHOTO_FLOW_COPY.captureFailed}
 						</Text>
-					)}
+					) : null}
+					{problem ? (
+						<Text style={styles.errorText}>{problem.message}</Text>
+					) : null}
 					<Text style={styles.hint}>
 						{photoUri
-							? "사진이 흐리거나 구역이 잘리지 않았는지 확인해 주세요."
-							: "한 구역이 화면에 다 보이도록 촬영해 주세요."}
+							? PHOTO_FLOW_COPY.previewHint
+							: isAfterPhoto
+								? PHOTO_FLOW_COPY.afterCaptureHint
+								: PHOTO_FLOW_COPY.captureHint}
 					</Text>
 					{photoUri && analyzing ? (
 						<View style={styles.previewActions}>
 							<ActivityIndicator color="#FFFFFF" size="large" />
 							<Text style={styles.hint}>{ANALYSIS_COPY.analyzing}</Text>
 						</View>
-					) : photoUri && problem ? (
+					) : photoUri ? (
 						<View style={styles.previewActions}>
-							<Text style={styles.errorText}>{problem.message}</Text>
-							{problem.canRetry && (
-								<Pressable style={styles.continueButton} onPress={handleAnalyze}>
-									<Text style={styles.continueButtonText}>{ANALYSIS_COPY.retry}</Text>
+							{(!problem || problem.canRetry) && (
+								<Pressable
+									style={styles.continueButton}
+									onPress={() => void handleAnalyze()}
+								>
+									<Text style={styles.continueButtonText}>
+										{isAfterPhoto
+											? PHOTO_FLOW_COPY.afterPhotoContinueButton
+											: problem
+												? ANALYSIS_COPY.retry
+												: PHOTO_FLOW_COPY.continueButton}
+									</Text>
 								</Pressable>
 							)}
 							<Pressable style={styles.retakeButton} onPress={handleRetake}>
-								<Text style={styles.retakeButtonText}>{ANALYSIS_COPY.retake}</Text>
-							</Pressable>
-						</View>
-					) : photoUri ? (
-						<View style={styles.previewActions}>
-							<Pressable
-								style={styles.continueButton}
-								onPress={handleAnalyze}
-							>
-								<Text style={styles.continueButtonText}>이 사진으로 진행</Text>
-							</Pressable>
-							<Pressable
-								style={styles.retakeButton}
-								onPress={handleRetake}
-							>
-								<Text style={styles.retakeButtonText}>다시 촬영</Text>
+								<Text style={styles.retakeButtonText}>
+									{PHOTO_FLOW_COPY.retakeButton}
+								</Text>
 							</Pressable>
 						</View>
 					) : (
@@ -265,10 +284,10 @@ export default function CameraScreen() {
 								styles.shutterButton,
 								(!cameraReady || isTakingPicture) && styles.shutterDisabled,
 							]}
-							onPress={handleTakePicture}
+							onPress={() => void handleTakePicture()}
 							disabled={!cameraReady || isTakingPicture}
 							accessibilityRole="button"
-							accessibilityLabel="사진 찍기"
+							accessibilityLabel={PHOTO_FLOW_COPY.captureAccessibilityLabel}
 						>
 							<View style={styles.shutterInner} />
 						</Pressable>
@@ -311,17 +330,8 @@ const styles = StyleSheet.create({
 	backButton: { padding: 14, marginTop: 8 },
 	backButtonText: { color: "#2E9E5B", fontSize: 15, fontWeight: "600" },
 	cameraScreen: { flex: 1, backgroundColor: "#101810" },
-	overlay: {
-		flex: 1,
-		justifyContent: "space-between",
-		paddingHorizontal: 20,
-		backgroundColor: "transparent",
-	},
-	header: {
-		flexDirection: "row",
-		alignItems: "center",
-		paddingTop: 8,
-	},
+	overlay: { flex: 1, justifyContent: "space-between", paddingHorizontal: 20 },
+	header: { flexDirection: "row", alignItems: "center", paddingTop: 8 },
 	backCircle: {
 		width: 44,
 		height: 44,
@@ -332,7 +342,12 @@ const styles = StyleSheet.create({
 	},
 	backArrow: { color: "#FFFFFF", fontSize: 36, lineHeight: 40, marginTop: -4 },
 	headerText: { flex: 1, alignItems: "center", marginHorizontal: 8 },
-	title: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
+	title: {
+		color: "#FFFFFF",
+		fontSize: 18,
+		fontWeight: "700",
+		textAlign: "center",
+	},
 	subtitle: {
 		color: "#E6EEE8",
 		fontSize: 13,
