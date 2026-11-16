@@ -13,6 +13,7 @@
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간. 화면·저장과 무관한 순수 함수 |
 | `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`) |
+| `lib/dev/` | 개발용 도구. `devLog.ts`: 테스트용 행동 로그(개발 모드에서만 콘솔에 `[devlog] {JSON}` 출력) |
 | `types/` | 데이터 계약 타입 |
 | `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/geminiProxy.ts`: 미국에 고정된 Durable Object에서 VLM 호출, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
 | `samples/` | 테스트용 방 사진과 정답 JSON |
@@ -45,7 +46,7 @@ app/ (화면)
 
 ## 데이터 계약
 
-분업의 기준입니다. 노션 명세서 v0.3(MVP A·B·C, 2026-11-15)을 따릅니다. 타입은 `types/`에 있고, 바꾸려면 먼저 팀에 묻습니다. 필드 이름은 명세서 JSON과 같게 snake_case이고, 시각은 ISO 8601 문자열입니다.
+분업의 기준입니다. 노션 명세서 v0.3(MVP A·B·C, 2026-11-15)과 화면 명세 v0.4(2026-11-16)를 따릅니다. 타입은 `types/`에 있고, 바꾸려면 먼저 팀에 묻습니다. 필드 이름은 명세서 JSON과 같게 snake_case이고, 시각은 ISO 8601 문자열입니다.
 
 ### `AnalysisResult` — VLM이 돌려주는 분석 결과 (`types/analysis.ts`)
 
@@ -93,7 +94,7 @@ app/ (화면)
 
 - 공통(A-04 확정 시): `record_id`, `before_photo_uri`, `photo_width`/`height`, `ai_area_name`, `confirmed_area_name`, `captured_at`, `confirmed_at`, `analysis_request_id`, `prompt_version`.
 - `NoTargetRecord`: 정리 대상 없음 기록. 청소 세션이 아니라 계획·타이머·결과로 넘어가지 않습니다.
-- `CleanSession`: 위에 더해 `plan_snapshot`, `state`(ready / in_progress / paused / finished), `started_at`(최초 1회), `current_step_id`, `step_states`(pending / completed / excluded / deferred), `activity_intervals`, `active_elapsed_seconds`, `finish_type`(completed / finished_early / no_applicable_steps), `finished_at`, `completion_rate`, 청소 후 사진(`after_photo_uri`, `after_photo_status` captured / skipped), `result_saved_at`.
+- `CleanSession`: 위에 더해 `plan_snapshot`, `state`(ready / in_progress / paused / finished), `started_at`(최초 1회), `current_step_id`, `step_states`(pending / completed / excluded / deferred), `activity_intervals`, `active_elapsed_seconds`, `finish_type`(completed / finished_early / no_applicable_steps), `finished_at`, 기본 미션 집계(`original`·`excluded`·`effective`·`completed_core_step_count`, `completed`·`excluded`·`deferred_step_ids` — 종료 때 확정), `completion_rate`, `c_stage`(after_photo / comparison / result / closed — C 진행 복구 위치), 청소 후 사진(`after_photo_uri`, `after_captured_at`, `after_photo_status` pending / captured / skipped), `result_saved_at`(최초 저장 시각 고정).
 - **완료율 = 완료한 기본 미션 ÷ 유효 기본 미션(원본 − 대상 제외) × 100.** 보류는 분모에 남습니다. 전부 대상 제외면 null. 청결도 점수가 아닙니다.
 - 활동 시간은 화면 잠금·앱 전환 중에도 쌓이고, 명시적 일시정지와 기본 종료에서만 멈춥니다.
 

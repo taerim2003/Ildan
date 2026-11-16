@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AnalyzeError, analyzePhoto } from "../lib/ai/analyzePhoto";
+import { devLog } from "../lib/dev/devLog";
 import { cancelCurrentRequest, runGuarded } from "../lib/ai/requestGuard";
 import { ANALYSIS_COPY, ANALYZE_ERROR_COPY } from "../lib/plan/analysisCopy";
 import { buildPlan } from "../lib/plan/buildPlan";
@@ -38,10 +39,20 @@ export default function CameraScreen() {
 		if (!photoUri || analyzing) return;
 		setAnalyzing(true);
 		setProblem(null);
+		const startedAt = Date.now();
+		devLog("analysis_requested");
 		try {
 			const run = await runGuarded(() => analyzePhoto(photoUri));
-			if (run.status === "stale") return;
+			if (run.status === "stale") {
+				devLog("analysis_stale", { elapsed_ms: Date.now() - startedAt });
+				return;
+			}
 			const analysis = run.value;
+			devLog("analysis_result", {
+				request_id: run.requestId,
+				elapsed_ms: Date.now() - startedAt,
+				analysis,
+			});
 			if (analysis.status === "unreadable") {
 				setProblem({ message: ANALYSIS_COPY.unreadable, canRetry: false });
 				return;
@@ -58,6 +69,7 @@ export default function CameraScreen() {
 				analysis_request_id: run.requestId,
 			});
 			if (!built.ok) {
+				devLog("plan_failed", { error: built.error });
 				console.error("계획 생성 실패:", built.error);
 				setProblem({
 					message:
@@ -68,6 +80,7 @@ export default function CameraScreen() {
 				});
 				return;
 			}
+			devLog("plan_built", { plan: built.plan });
 			router.replace({
 				pathname: "/guide",
 				params: {
@@ -78,6 +91,7 @@ export default function CameraScreen() {
 		} catch (error) {
 			console.error(error);
 			const reason = error instanceof AnalyzeError ? error.reason : "server";
+			devLog("analysis_error", { reason, elapsed_ms: Date.now() - startedAt });
 			setProblem({
 				message: ANALYZE_ERROR_COPY[reason],
 				canRetry: reason !== "image",
@@ -88,6 +102,7 @@ export default function CameraScreen() {
 	};
 
 	const handleRetake = () => {
+		devLog("retake");
 		cancelCurrentRequest();
 		setAnalyzing(false);
 		setProblem(null);
@@ -113,8 +128,12 @@ export default function CameraScreen() {
 			const picture = await cameraRef.current.takePictureAsync({
 				quality: 0.85,
 			});
-			if (picture?.uri) setPhotoUri(picture.uri);
+			if (picture?.uri) {
+				setPhotoUri(picture.uri);
+				devLog("photo_captured", { width: picture.width, height: picture.height });
+			}
 		} catch {
+			devLog("photo_capture_failed");
 			setCaptureFailed(true);
 		} finally {
 			setIsTakingPicture(false);
