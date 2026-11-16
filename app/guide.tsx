@@ -111,17 +111,20 @@ export default function Guide() {
 			{!paused && currentStep?.items ? (
 				<View style={styles.stepArea}>
 					<Text style={styles.stepTitle}>{currentStep.title}</Text>
-					<ScrollView style={styles.itemList}>
-						{currentStep.items.map((item) => (
-							<View key={item.target_id} style={styles.item}>
-								<Text style={styles.itemName}>{item.name}</Text>
-								<Text style={styles.itemInstruction}>{item.instruction}</Text>
-								{item.hint ? (
-									<Text style={styles.itemHint}>{item.hint}</Text>
-								) : null}
-							</View>
-						))}
-					</ScrollView>
+					{currentStep.items.length === 1 ? (
+						// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
+						<Text style={styles.stepInstruction}>{currentStep.instruction}</Text>
+					) : (
+						// heavy 모드에서 합친 미션: 물체별 이름과 할 일
+						<ScrollView style={styles.itemList}>
+							{currentStep.items.map((item) => (
+								<View key={item.target_id} style={styles.item}>
+									<Text style={styles.itemName}>{item.name}</Text>
+									<Text style={styles.itemInstruction}>{item.instruction}</Text>
+								</View>
+							))}
+						</ScrollView>
+					)}
 				</View>
 			) : (
 				<Text style={paused ? styles.pauseMessage : styles.step}>
@@ -225,6 +228,12 @@ const styles = StyleSheet.create({
 		textAlign: "center",
 		marginBottom: 16,
 	},
+	stepInstruction: {
+		fontSize: 17,
+		lineHeight: 25,
+		color: "#4A5A50",
+		textAlign: "center",
+	},
 	itemList: { maxHeight: 360 },
 	item: {
 		backgroundColor: "#FFFFFF",
@@ -239,12 +248,6 @@ const styles = StyleSheet.create({
 		lineHeight: 20,
 		color: "#4A5A50",
 		marginTop: 4,
-	},
-	itemHint: {
-		fontSize: 12,
-		lineHeight: 17,
-		color: "#8A968E",
-		marginTop: 3,
 	},
 	tips: { width: "100%", marginBottom: 24 },
 	tipsTitle: {

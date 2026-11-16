@@ -103,11 +103,10 @@ export const ACTIONS = [
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
-/** 물체 이름·목적지·문장·장소 힌트의 최대 길이 (앞뒤 공백 제거 후) */
+/** 물체 이름·목적지·문장의 최대 길이 (앞뒤 공백 제거 후) */
 export const NAME_MAX_LENGTH = 20;
 export const DESTINATION_MAX_LENGTH = 20;
 export const INSTRUCTION_MAX_LENGTH = 40;
-export const HINT_MAX_LENGTH = 30;
 
 /** visible: 실제로 보임 / not_visible: 충분히 보여 없음을 확인 / unknown: 확인 불가·비적용 */
 export const CONTENT_STATES = ["visible", "not_visible", "unknown"] as const;
@@ -137,8 +136,6 @@ export type Target = {
   destination: string | null;
   /** 이 물체를 치우는 방법, 해요체 한 문장. VLM 값이 틀리면 null이고 앱이 행동별 기본 문구를 쓴다 */
   instruction: string | null;
-  /** destination이 null일 때의 장소 힌트 (예: "자주 쓰면 손 닿는 곳, 아니면 서랍·상자"). 없으면 null */
-  hint: string | null;
 };
 
 /** 구역명 area의 길이 제한 (앞뒤 공백 제거 후) */

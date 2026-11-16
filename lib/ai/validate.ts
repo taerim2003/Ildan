@@ -16,7 +16,6 @@ import {
   CATEGORY_NAMES,
   CONTENT_STATES,
   DESTINATION_MAX_LENGTH,
-  HINT_MAX_LENGTH,
   INSTRUCTION_MAX_LENGTH,
   NAME_MAX_LENGTH,
   QUANTITIES,
@@ -70,7 +69,7 @@ function cleanBbox(value: unknown): Bbox | null {
 function parseTarget(value: unknown): Target | null {
   if (!isRecord(value)) return null;
   const { target_id, category_code, quantity, contents, bbox } = value;
-  const { name, action, destination, instruction, hint } = value;
+  const { name, action, destination, instruction } = value;
 
   if (typeof target_id !== "string" || target_id.trim() === "") return null;
   if (!isOneOf(CATEGORY_CODES, category_code)) return null;
@@ -92,7 +91,6 @@ function parseTarget(value: unknown): Target | null {
     action,
     destination: cleanText(destination, DESTINATION_MAX_LENGTH),
     instruction: cleanText(instruction, INSTRUCTION_MAX_LENGTH),
-    hint: cleanText(hint, HINT_MAX_LENGTH),
   };
 }
 
