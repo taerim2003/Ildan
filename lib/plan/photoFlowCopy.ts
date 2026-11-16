@@ -49,9 +49,9 @@ export const FLOW_COPY = {
 	confirmArea: "이대로 할게요",
 	todayArea: "오늘 정리할 구역",
 	difficulty: {
-		low: "가벼운 난이도",
-		medium: "중간 난이도",
-		high: "천천히 해도 좋아요",
+		low: "난이도 하",
+		medium: "난이도 중",
+		high: "난이도 상",
 	},
 	estimatedMinutes: {
 		low: "5–10분 예상",

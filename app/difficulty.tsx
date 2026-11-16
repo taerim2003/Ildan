@@ -42,16 +42,29 @@ export default function Difficulty() {
 			) : null}
 			<View style={styles.card}>
 				<View style={styles.headingRow}>
-					{before ? (
-						<Image source={{ uri: before }} style={styles.thumbnail} />
-					) : null}
 					<View style={styles.headingCopy}>
 						<Text style={styles.eyebrow}>{FLOW_COPY.todayArea}</Text>
 						<Text style={styles.areaName}>{areaName}</Text>
 					</View>
 				</View>
 				<View style={styles.metadata}>
-					<Text style={styles.badge}>▮ {difficulty}</Text>
+					<View style={styles.badge} accessible accessibilityLabel={difficulty}>
+						<View style={styles.difficultyBars} accessibilityElementsHidden>
+							{[8, 13, 18].map((height, index) => (
+								<View
+									key={height}
+									style={[
+										styles.difficultyBar,
+										{ height },
+										index < (amount === "low" ? 1 : amount === "high" ? 3 : 2)
+											? styles.difficultyBarActive
+											: styles.difficultyBarInactive,
+									]}
+								/>
+							))}
+						</View>
+						<Text style={styles.badgeText}>{difficulty}</Text>
+					</View>
 					<Text style={styles.estimate}>◷ {estimate}</Text>
 				</View>
 				<Pressable
@@ -85,8 +98,7 @@ const styles = StyleSheet.create({
 		padding: 20,
 		backgroundColor: "#EAF2EC",
 	},
-	headingRow: { flexDirection: "row", alignItems: "center", gap: 14 },
-	thumbnail: { width: 76, height: 76, borderRadius: 16 },
+	headingRow: { flexDirection: "row", alignItems: "center" },
 	headingCopy: { flex: 1 },
 	eyebrow: { color: "#697D70", fontSize: 13, marginBottom: 6 },
 	areaName: { color: "#116F50", fontSize: 21, fontWeight: "700" },
@@ -98,14 +110,24 @@ const styles = StyleSheet.create({
 		marginBottom: 16,
 	},
 	badge: {
-		color: "#116F50",
-		fontSize: 14,
-		fontWeight: "600",
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 8,
 		backgroundColor: "#D7E9DD",
 		paddingVertical: 8,
 		paddingHorizontal: 12,
 		borderRadius: 20,
 	},
+	difficultyBars: {
+		height: 18,
+		flexDirection: "row",
+		alignItems: "flex-end",
+		gap: 3,
+	},
+	difficultyBar: { width: 4, borderRadius: 2 },
+	difficultyBarActive: { backgroundColor: "#116F50" },
+	difficultyBarInactive: { backgroundColor: "#A8C5B3" },
+	badgeText: { color: "#116F50", fontSize: 14, fontWeight: "600" },
 	estimate: { color: "#697D70", fontSize: 13, flexShrink: 1 },
 	primaryButton: {
 		alignItems: "center",
