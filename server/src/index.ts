@@ -3,11 +3,14 @@
 
 import { parseAnalysisResult } from "../../lib/ai/validate";
 import type { AnalyzeResponse } from "../../types/analysis";
-import { analyzeImage } from "./vlm";
+import { type GeminiProxy, PROXY_NAME } from "./geminiProxy";
+
+export { GeminiProxy } from "./geminiProxy";
 
 interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL: string;
+  GEMINI_PROXY: DurableObjectNamespace<GeminiProxy>;
 }
 
 // 긴 변 1024px JPEG면 수백 KB. base64 약 2MB를 넘으면 거절한다.
@@ -53,7 +56,11 @@ export default {
     }
 
     try {
-      const raw = await analyzeImage(
+      // VLM 호출은 미국에 고정된 Durable Object에서 한다 (geminiProxy.ts 참고).
+      const proxy = env.GEMINI_PROXY.jurisdiction("us").getByName(PROXY_NAME, {
+        locationHint: "wnam",
+      });
+      const raw = await proxy.analyze(
         { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL },
         imageBase64,
       );
