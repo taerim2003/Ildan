@@ -145,12 +145,10 @@ export default function Guide() {
 							accessibilityRole="button"
 							accessibilityLabel={FLOW_COPY.pauseTitle}
 						>
-							<View style={styles.pauseIconBadge}>
-								<Text style={styles.pauseButtonGlyph}>Ⅱ</Text>
+							<View style={styles.pauseMark}>
+								<View style={styles.pauseBar} />
+								<View style={styles.pauseBar} />
 							</View>
-							<Text style={styles.pauseButtonText}>
-								{FLOW_COPY.pauseAction}
-							</Text>
 						</Pressable>
 					) : null}
 				</View>
@@ -310,40 +308,27 @@ const styles = StyleSheet.create({
 		backgroundColor: "#117354",
 	},
 	pauseButton: {
-		minWidth: 100,
+		width: 48,
 		height: 48,
-		paddingHorizontal: 10,
-		borderRadius: 16,
+		borderRadius: 24,
 		borderWidth: 1,
 		borderColor: "#D6E7DC",
 		backgroundColor: "rgba(255,255,255,0.96)",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	pauseMark: {
 		flexDirection: "row",
 		alignItems: "center",
-		justifyContent: "center",
-		gap: 6,
+		gap: 3,
 	},
-	pauseIconBadge: {
-		width: 26,
-		height: 26,
-		borderRadius: 13,
-		backgroundColor: "#EAF2EC",
-		alignItems: "center",
-		justifyContent: "center",
-	},
-	pauseButtonGlyph: {
-		color: "#117354",
-		fontFamily: "Arial",
-		fontSize: 13,
-		fontWeight: "700",
+	pauseBar: {
+		width: 3,
+		height: 14,
+		borderRadius: 2,
+		backgroundColor: "#117354",
 	},
 	pauseGlyph: { color: "#117354", fontSize: 20, fontWeight: "700" },
-	pauseButtonText: {
-		color: "#117354",
-		fontFamily: "Arial",
-		fontSize: 12,
-		fontWeight: "700",
-		letterSpacing: 0.1,
-	},
 	stepCard: {
 		width: "100%",
 		borderRadius: 24,

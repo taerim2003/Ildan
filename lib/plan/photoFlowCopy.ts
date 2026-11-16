@@ -60,7 +60,6 @@ export const FLOW_COPY = {
 	},
 	startNow: "지금 시작하기",
 	startLater: "단계별로 천천히 시작해요",
-	pauseAction: "잠시 멈춤",
 	pauseTitle: "잠시 멈출까요?",
 	pauseDescription: "지금까지도 충분히 잘하고 있어요.",
 	continueCleaning: "계속하기",
