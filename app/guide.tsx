@@ -9,6 +9,7 @@ import {
 	View,
 } from "react-native";
 
+import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import type { PlanSnapshot } from "../types/plan";
 
@@ -44,6 +45,16 @@ export default function Guide() {
 	const done = current >= STEPS.length;
 	const progress = useRef(new Animated.Value(0)).current;
 	const progressFraction = Math.min(current + 1, STEPS.length) / STEPS.length;
+
+	useEffect(() => {
+		devLog("guide_opened", {
+			area: params.area ?? null,
+			plan_id: plan?.plan_id ?? null,
+			step_count: STEPS.length,
+			sample: !plan,
+		});
+		// 화면을 처음 열 때 한 번만 남긴다.
+	}, []);
 
 	useEffect(() => {
 		const animation = Animated.timing(progress, {
@@ -104,10 +115,18 @@ export default function Guide() {
 				style={styles.button}
 				onPress={() => {
 					if (paused) {
+						devLog("resumed", { step_index: current });
 						setPaused(false);
 					} else if (done) {
+						devLog("guide_closed");
 						router.back();
 					} else {
+						devLog("step_completed", {
+							step_index: current,
+							step_id: plan?.core_steps[current]?.step_id ?? null,
+							instruction: STEPS[current],
+						});
+						if (current + 1 >= STEPS.length) devLog("all_steps_completed");
 						setCurrent((value) => value + 1);
 					}
 				}}
@@ -119,7 +138,10 @@ export default function Guide() {
 			{!paused && !done && (
 				<Pressable
 					style={[styles.button, styles.pauseButton]}
-					onPress={() => setPaused(true)}
+					onPress={() => {
+						devLog("paused", { step_index: current });
+						setPaused(true);
+					}}
 				>
 					<Text style={styles.pauseButtonText}>잠시 멈출래요</Text>
 				</Pressable>
