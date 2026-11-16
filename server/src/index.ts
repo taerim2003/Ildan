@@ -1,7 +1,7 @@
 // 사진 분석 중계 함수 (Cloudflare Worker). POST /analyze 하나만 처리한다.
 // API 키는 여기에만 있다. 사진은 저장하거나 로그에 남기지 않는다.
 
-import { isRoomType, parseAnalysisResult } from "../../lib/ai/validate";
+import { parseAnalysisResult } from "../../lib/ai/validate";
 import type { AnalyzeResponse } from "../../types/analysis";
 import { analyzeImage } from "./vlm";
 
@@ -38,9 +38,8 @@ export default {
     } catch {
       return reply({ ok: false, error: "invalid_input" }, 400);
     }
-    const { roomType, imageBase64 } = (body ?? {}) as Record<string, unknown>;
+    const { imageBase64 } = (body ?? {}) as Record<string, unknown>;
     if (
-      !isRoomType(roomType) ||
       typeof imageBase64 !== "string" ||
       imageBase64.length === 0 ||
       imageBase64.length > MAX_BASE64_LENGTH
@@ -56,12 +55,11 @@ export default {
     try {
       const raw = await analyzeImage(
         { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL },
-        roomType,
         imageBase64,
       );
-      const result = parseAnalysisResult(raw, roomType);
+      const result = parseAnalysisResult(raw);
       if (!result) {
-        console.error("VLM 출력이 선택지를 벗어남");
+        console.error("VLM 출력이 데이터 계약과 맞지 않음");
         return reply({ ok: false, error: "analysis_failed" }, 502);
       }
       return reply({ ok: true, result }, 200);

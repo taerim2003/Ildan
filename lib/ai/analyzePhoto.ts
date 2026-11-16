@@ -1,24 +1,22 @@
 // 사진 분석. 화면은 이 함수만 부른다. (중계 서버·VLM을 직접 부르지 않는다)
-// 실패하면 AnalyzeError를 던진다. 화면은 이를 잡아 "구역 직접 선택"으로 넘어간다.
+// 실패하면 AnalyzeError를 던진다. 화면은 이를 잡아 재시도·재촬영을 제공한다. (분석 성공 후에만 청소 진행)
+// 판독 불가(status: "unreadable")는 오류가 아니라 정상 결과로 돌려준다. 화면이 재촬영을 안내한다.
 
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import type {
-  AnalysisResult,
-  AnalyzeRequest,
-  RoomType,
-} from "../../types/analysis";
+import type { AnalysisResult, AnalyzeRequest } from "../../types/analysis";
 import { analyzePhotoMock } from "./analyzePhoto.mock";
 import { parseAnalysisResult } from "./validate";
 
 const MAX_SIDE_PX = 1024;
 const JPEG_QUALITY = 0.7;
-const TIMEOUT_MS = 20_000;
+// 분석 대기 제한 (A 명세 A-02): 요청 시작부터 응답 검증까지 15초
+const TIMEOUT_MS = 15_000;
 
 export type AnalyzeErrorReason =
   | "config" // 서버 주소가 설정되지 않음
   | "image" // 사진을 읽거나 줄이지 못함
   | "network" // 오프라인 등으로 서버에 닿지 못함
-  | "timeout" // 20초 안에 응답이 없음
+  | "timeout" // 15초 안에 응답이 없음
   | "server" // 서버가 실패 응답을 줌
   | "invalid_result"; // 응답이 데이터 계약과 맞지 않음
 
@@ -93,21 +91,17 @@ async function postToServer(body: AnalyzeRequest): Promise<unknown> {
 
 /**
  * 사진 한 장을 분석한다.
- * @param uri 촬영하거나 고른 사진의 로컬 URI
- * @param roomType 사용자가 촬영 전에 고른 방 종류
+ * @param uri 촬영한 사진의 로컬 URI
  */
-export async function analyzePhoto(
-  uri: string,
-  roomType: RoomType,
-): Promise<AnalysisResult> {
+export async function analyzePhoto(uri: string): Promise<AnalysisResult> {
   if (process.env.EXPO_PUBLIC_USE_MOCK_AI === "1") {
-    return analyzePhotoMock(uri, roomType);
+    return analyzePhotoMock(uri);
   }
 
   try {
     const imageBase64 = await toSmallJpegBase64(uri);
-    const raw = await postToServer({ roomType, imageBase64 });
-    const result = parseAnalysisResult(raw, roomType);
+    const raw = await postToServer({ imageBase64 });
+    const result = parseAnalysisResult(raw);
     if (!result) throw new AnalyzeError("invalid_result", { cause: raw });
     return result;
   } catch (error) {

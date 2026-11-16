@@ -28,7 +28,7 @@ app/ (화면)
  ├─ guide.tsx ──→ 단계 진행 막대, 일시 정지·다시 시작
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ server/src/vlm.ts ──→ VLM API (지금: Gemini)
  │        └─ AnalysisResult          (lib/ai/validate.ts로 검사)   (lib/ai/prompt.ts 사용)
- ├─ lib/plan/buildPlan(AnalysisResult) ──→ CleanPlan
+ ├─ lib/plan/buildPlan(PlanInput) ──→ PlanSnapshot   (아직 없음)
  └─ lib/db/ ──→ CleanSession 저장·조회
 ```
 
@@ -40,56 +40,64 @@ app/ (화면)
 
 ## 데이터 계약
 
-분업의 기준입니다. 타입은 `types/`에 있고, 바꾸려면 먼저 팀에 묻습니다.
+분업의 기준입니다. 노션 명세서 v0.3(MVP A·B·C, 2026-11-15)을 따릅니다. 타입은 `types/`에 있고, 바꾸려면 먼저 팀에 묻습니다. 필드 이름은 명세서 JSON과 같게 snake_case이고, 시각은 ISO 8601 문자열입니다.
 
 ### `AnalysisResult` — VLM이 돌려주는 분석 결과 (`types/analysis.ts`)
 
-| 필드 | 뜻 | 값 |
+| 필드 | 값 | 조건 |
 |---|---|---|
-| `area` | 사진 속 세부 구역 | 방 종류별 선택지 중 하나 (아래 표) |
-| `objects` | 치워야 할 물체 목록 | `{ name, nameKo }`의 배열. `name`은 영어, `nameKo`는 화면에 보여줄 한국어 짧은 명사 (예: `{ "name": "poker chips", "nameKo": "포커 칩" }`). 종류당 하나, 개수는 받지 않음. 최대 20개, 이름 최대 40자, 빈 배열 허용 |
-| `amount` | 물건의 양 | `low`(적음) / `medium`(보통) / `high`(많음) |
+| `status` | `ok` / `no_target` / `unreadable` | ok: 정리 대상 1개 이상. no_target: 판독은 되나 대상 없음(제외 품목만 있어도 포함). unreadable: 어둡거나 흐려 판독 불가 |
+| `area` | 한국어 구역명 또는 `null` | ok·no_target은 1~30자(예: "책상 위"). unreadable은 null. 사용자가 확인 화면에서 고칠 수 있음 |
+| `targets` | `Target[]` | ok는 1개 이상, 나머지는 빈 배열 |
 
-물체는 고정 선택지로 분류하지 않고 VLM이 이름을 자유롭게 붙입니다. 같은 "기타 물건"이라도 청소 방법이 다르기 때문입니다(예: 포커 칩은 버리지 않고 모아서 쌓음). 물체별 청소 방법은 아직 정하지 않았습니다.
+`Target` — 정리 대상 하나(개별 물건 또는 같은 세부 품목의 가까운 묶음)
 
-방 종류(`roomType`)는 사용자가 촬영 전에 고릅니다. 구역 선택지는 **임시 초안**이며 바뀔 수 있습니다.
-
-| `roomType` | `area` 선택지 |
+| 필드 | 값 |
 |---|---|
-| `bedroom`(침실) | `bed`(침대 위) / `floor_by_bed`(침대 옆 바닥) / `desk`(책상 위) / `wardrobe_front`(옷장 앞) |
-| `living_room`(거실) | `sofa`(소파 위) / `coffee_table`(거실 테이블 위) / `floor`(바닥) / `tv_area`(TV 주변) |
-| `kitchen`(주방) | `sink`(싱크대) / `countertop`(조리대) / `dining_table`(식탁 위) / `floor`(바닥) |
-| `workspace`(작업 공간) | `desk_surface`(책상 위) / `under_desk`(책상 아래) / `shelf`(선반) / `chair`(의자 위) |
+| `target_id` | 응답 안에서 유일한 ID (`t1`, `t2` …) |
+| `category_code` | 세부 품목 코드 30종 (`A-1` 일반 쓰레기 … `H-4` 생활 잡화). 목록과 이름은 `types/analysis.ts`·`lib/ai/prompt.ts` |
+| `quantity` | `low` / `medium` / `high` (대상 묶음마다) |
+| `contents` | `{ liquid, food }` 각각 `visible` / `not_visible` / `unknown` |
+| `bbox` | 방향 보정 원본 사진 기준 정규화 좌표 `[x1, y1, x2, y2]`(0~1) 또는 `null` |
 
-- 선택지는 `types/analysis.ts`의 `as const` 배열 하나에서 타입·검사·VLM 출력 스키마를 모두 만듭니다. 앱과 중계 서버가 같은 파일을 씁니다.
-- 앱 ↔ 중계 서버: `AnalyzeRequest { roomType, imageBase64 }` → `AnalyzeResponse` (`{ ok: true, result }` 또는 `{ ok: false, error: "invalid_input" | "analysis_failed" }`).
-- `area`, `amount`는 영어 키로 받고, 한국어 문구는 앱이 설정 파일의 변환표로 바꿉니다. 물체 이름만 예외로 VLM에게 한국어(`nameKo`)를 함께 받습니다.
-- 출력은 파싱한 뒤 정해진 키·선택지인지 검사하고(`lib/ai/validate.ts`), 벗어난 값은 버립니다. 물체는 이름이 비었거나 40자를 넘으면 버리고, 영어 이름이 겹치면 하나만 남깁니다.
+- 코드 `A-5`(액체류)·`C-2`(세탁물)는 파생 안내, `I-1`(대형 가구·가전)은 제외 품목이라 VLM이 출력하지 않습니다.
+- 사용자는 촬영 전에 방 종류나 구역을 고르지 않습니다. 사진만 보내고 VLM이 구역명을 붙입니다.
+- 앱 ↔ 중계 서버: `AnalyzeRequest { imageBase64 }` → `AnalyzeResponse` (`{ ok: true, result }` 또는 `{ ok: false, error: "invalid_input" | "analysis_failed" }`). unreadable도 `ok: true`로 옵니다.
+- 프롬프트는 명세서 원문 그대로이며 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.3`)입니다. 기록에 함께 저장합니다.
+- 출력 검사(`lib/ai/validate.ts`): 필수 키·코드·선택지, `target_id` 중복, status와 targets의 일관성을 확인하고 하나라도 틀리면 응답 전체를 무효로 봅니다. 무효 응답을 no_target으로 바꾸지 않습니다. bbox만 틀리면 그 대상의 bbox를 null로 둡니다.
+- Gemini는 bbox를 0~1000 좌표로 돌려줍니다. `server/src/vlm.ts`의 `normalizeBboxes`가 검사 전에 0~1로 바꿉니다(네 값이 모두 0~1000이고 하나라도 1보다 클 때 ÷1000). 제공자를 바꾸면 이 변환도 다시 확인합니다.
 
-### `CleanPlan` / `Step` — 청소 계획
+### `PlanSnapshot` / `CoreStep` — 청소 계획 (`types/plan.ts`)
 
-- `CleanPlan`: 난이도, 예상 시간, 단계(`Step`) 목록
-- 계산 기준(카테고리 순서, 난이도·시간 계산표, 단계 템플릿 문구)은 코드가 아니라 `lib/plan/`의 규칙·문구 설정 파일에 있습니다.
+- `buildPlan(PlanInput)` → `PlanSnapshot`. 입력은 `session_id`, `confirmed_area_name`(표시용), `targets`, `analysis_request_id`.
+- `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`. A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다.
+- `CoreStep`: `step_id`(고정), `category_code`, `target_ids`, `instruction`. 1미션 = 행동과 목적지가 같은 대상 묶음.
+- `OptionalTask`: 일반 쓰레기 배출 / 분리수거 / 음식물 배출 / 설거지 / 폐의약품 처리. 결과 화면에서 조건부 안내만 하며 완료율·시간에 넣지 않습니다.
+- 미션 순서·문구 템플릿·시간과 난이도 규칙은 코드가 아니라 `lib/plan/`의 규칙·문구 설정 파일에 둡니다. 시간·난이도 수치는 B의 UT로 확정합니다(아직 없음).
 
-### `CleanSession` — 로컬 DB에 저장하는 청소 기록
+### `CleanSession` / `NoTargetRecord` — 기기에 저장하는 기록 (`types/session.ts`)
 
-- 청소 전후 사진 경로, 완료한 단계, 소요 시간
-- **완료율은 청결도 점수가 아니라, 제안한 단계 중 완료한 단계의 비율입니다.**
+- 공통(A-04 확정 시): `record_id`, `before_photo_uri`, `photo_width`/`height`, `ai_area_name`, `confirmed_area_name`, `captured_at`, `confirmed_at`, `analysis_request_id`, `prompt_version`.
+- `NoTargetRecord`: 정리 대상 없음 기록. 청소 세션이 아니라 계획·타이머·결과로 넘어가지 않습니다.
+- `CleanSession`: 위에 더해 `plan_snapshot`, `state`(ready / in_progress / paused / finished), `started_at`(최초 1회), `current_step_id`, `step_states`(pending / completed / excluded / deferred), `activity_intervals`, `active_elapsed_seconds`, `finish_type`(completed / finished_early / no_applicable_steps), `finished_at`, `completion_rate`, 청소 후 사진(`after_photo_uri`, `after_photo_status` captured / skipped), `result_saved_at`.
+- **완료율 = 완료한 기본 미션 ÷ 유효 기본 미션(원본 − 대상 제외) × 100.** 보류는 분모에 남습니다. 전부 대상 제외면 null. 청결도 점수가 아닙니다.
+- 활동 시간은 화면 잠금·앱 전환 중에도 쌓이고, 명시적 일시정지와 기본 종료에서만 멈춥니다.
 
 ### 함수
 
 | 함수 | 위치 | 입력 → 출력 |
 |---|---|---|
-| `analyzePhoto` | `lib/ai/` | 사진 → `AnalysisResult` |
-| `buildPlan` | `lib/plan/` | `AnalysisResult` → `CleanPlan` |
+| `analyzePhoto` | `lib/ai/` | 사진 URI → `AnalysisResult` |
+| `buildPlan` | `lib/plan/` (아직 없음) | `PlanInput` → `PlanSnapshot` |
 
-두 함수 모두 가짜 데이터(mock)를 돌려주는 버전을 함께 둡니다. 화면 담당은 API 없이도 바로 화면 작업을 할 수 있습니다.
+`analyzePhoto`는 `EXPO_PUBLIC_USE_MOCK_AI=1`이면 가짜 결과(명세서 성공 예시)를 돌려줍니다. 화면 담당은 API 없이도 바로 화면 작업을 할 수 있습니다.
 
 ## 오류 처리
 
 - 카메라 권한이 없으면 권한 안내를 보여주며, 촬영에 실패하면 다시 시도할 수 있게 합니다.
-- 사진 분석이 실패하면 "구역 직접 선택" 화면으로 넘어갑니다. 분석이 안 돼도 청소 흐름은 끝까지 이어집니다.
-- `analyzePhoto`는 실패하면 `AnalyzeError`를 던집니다. `reason`: `config`(서버 주소 미설정) / `image`(사진 읽기·축소 실패) / `network`(서버에 닿지 못함, 오프라인 포함) / `timeout`(20초 초과) / `server`(서버 실패 응답) / `invalid_result`(응답이 데이터 계약과 맞지 않음). 재시도는 하지 않고, 원본은 `console.error`로 남깁니다.
-- 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(방 종류가 선택지 밖, 사진 없음, base64 2MB 초과). VLM 호출 실패·15초 초과·출력이 선택지를 벗어나면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
+- **사진 분석이 실패하면 같은 사진으로 재시도하거나 다시 촬영합니다.** 분석에 성공한 뒤에만 청소를 진행합니다. 판독 불가(`unreadable`)는 재촬영을 안내합니다.
+- 분석 대기 제한은 **15초**입니다(요청 시작부터 응답 검증까지). 시간 초과·재촬영·취소 뒤에 도착한 이전 응답은 무시합니다.
+- `analyzePhoto`는 실패하면 `AnalyzeError`를 던집니다. `reason`: `config`(서버 주소 미설정) / `image`(사진 읽기·축소 실패) / `network`(서버에 닿지 못함, 오프라인 포함) / `timeout`(15초 초과) / `server`(서버 실패 응답) / `invalid_result`(응답이 데이터 계약과 맞지 않음). 재시도는 화면이 사용자 선택으로 하고, 원본은 `console.error`로 남깁니다.
+- 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(사진 없음, base64 2MB 초과). VLM 호출 실패·15초 초과·출력이 데이터 계약과 맞지 않으면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
 - 중계 서버는 사진과 VLM 응답 본문을 저장하거나 로그에 남기지 않습니다. 로그에는 오류 종류와 상태 코드만 남깁니다.
 - 오프라인이면 안내 문구를 보여줍니다. 문구는 설정 파일에 둡니다.
