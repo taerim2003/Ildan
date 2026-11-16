@@ -1,7 +1,8 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+	ActivityIndicator,
 	Image,
 	Linking,
 	Platform,
@@ -11,6 +12,13 @@ import {
 	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AnalyzeError, analyzePhoto } from "../lib/ai/analyzePhoto";
+import { cancelCurrentRequest, runGuarded } from "../lib/ai/requestGuard";
+import { ANALYSIS_COPY, ANALYZE_ERROR_COPY } from "../lib/plan/analysisCopy";
+import { buildPlan } from "../lib/plan/buildPlan";
+
+/** 분석 실패 안내. canRetry가 false면 같은 사진 재시도 없이 다시 촬영만 제공한다. */
+type AnalysisProblem = { message: string; canRetry: boolean };
 
 export default function CameraScreen() {
 	const cameraRef = useRef<CameraView | null>(null);
@@ -19,6 +27,73 @@ export default function CameraScreen() {
 	const [cameraReady, setCameraReady] = useState(false);
 	const [isTakingPicture, setIsTakingPicture] = useState(false);
 	const [captureFailed, setCaptureFailed] = useState(false);
+	const [analyzing, setAnalyzing] = useState(false);
+	const [problem, setProblem] = useState<AnalysisProblem | null>(null);
+
+	// 화면을 나가면 진행 중인 분석 요청을 무효로 한다 (늦게 온 결과로 이동하지 않게).
+	useEffect(() => () => cancelCurrentRequest(), []);
+
+	// 이 사진으로 분석 → 계획 생성 → 미션 화면. 늦게 온 이전 요청의 결과는 버린다.
+	const handleAnalyze = async () => {
+		if (!photoUri || analyzing) return;
+		setAnalyzing(true);
+		setProblem(null);
+		try {
+			const run = await runGuarded(() => analyzePhoto(photoUri));
+			if (run.status === "stale") return;
+			const analysis = run.value;
+			if (analysis.status === "unreadable") {
+				setProblem({ message: ANALYSIS_COPY.unreadable, canRetry: false });
+				return;
+			}
+			if (analysis.status === "no_target") {
+				setProblem({ message: ANALYSIS_COPY.noTarget, canRetry: false });
+				return;
+			}
+			const built = buildPlan({
+				session_id: run.requestId,
+				confirmed_area_name: analysis.area,
+				targets: analysis.targets,
+				analysis_request_id: run.requestId,
+			});
+			if (!built.ok) {
+				console.error("계획 생성 실패:", built.error);
+				setProblem({
+					message:
+						built.error === "no_applicable_targets"
+							? ANALYSIS_COPY.noTarget
+							: ANALYSIS_COPY.planFailed,
+					canRetry: built.error !== "no_applicable_targets",
+				});
+				return;
+			}
+			router.replace({
+				pathname: "/guide",
+				params: {
+					area: analysis.area,
+					plan: JSON.stringify(built.plan),
+				},
+			});
+		} catch (error) {
+			console.error(error);
+			const reason = error instanceof AnalyzeError ? error.reason : "server";
+			setProblem({
+				message: ANALYZE_ERROR_COPY[reason],
+				canRetry: reason !== "image",
+			});
+		} finally {
+			setAnalyzing(false);
+		}
+	};
+
+	const handleRetake = () => {
+		cancelCurrentRequest();
+		setAnalyzing(false);
+		setProblem(null);
+		setPhotoUri(null);
+		setCameraReady(false);
+		setCaptureFailed(false);
+	};
 
 	const handlePermissionAction = () => {
 		if (permission?.canAskAgain) {
@@ -132,21 +207,34 @@ export default function CameraScreen() {
 							? "사진이 흐리거나 구역이 잘리지 않았는지 확인해 주세요."
 							: "한 구역이 화면에 다 보이도록 촬영해 주세요."}
 					</Text>
-					{photoUri ? (
+					{photoUri && analyzing ? (
+						<View style={styles.previewActions}>
+							<ActivityIndicator color="#FFFFFF" size="large" />
+							<Text style={styles.hint}>{ANALYSIS_COPY.analyzing}</Text>
+						</View>
+					) : photoUri && problem ? (
+						<View style={styles.previewActions}>
+							<Text style={styles.errorText}>{problem.message}</Text>
+							{problem.canRetry && (
+								<Pressable style={styles.continueButton} onPress={handleAnalyze}>
+									<Text style={styles.continueButtonText}>{ANALYSIS_COPY.retry}</Text>
+								</Pressable>
+							)}
+							<Pressable style={styles.retakeButton} onPress={handleRetake}>
+								<Text style={styles.retakeButtonText}>{ANALYSIS_COPY.retake}</Text>
+							</Pressable>
+						</View>
+					) : photoUri ? (
 						<View style={styles.previewActions}>
 							<Pressable
 								style={styles.continueButton}
-								onPress={() => router.replace("/guide")}
+								onPress={handleAnalyze}
 							>
 								<Text style={styles.continueButtonText}>이 사진으로 진행</Text>
 							</Pressable>
 							<Pressable
 								style={styles.retakeButton}
-								onPress={() => {
-									setPhotoUri(null);
-									setCameraReady(false);
-									setCaptureFailed(false);
-								}}
+								onPress={handleRetake}
 							>
 								<Text style={styles.retakeButtonText}>다시 촬영</Text>
 							</Pressable>

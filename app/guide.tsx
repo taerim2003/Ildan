@@ -1,5 +1,5 @@
-import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	Animated,
 	Easing,
@@ -9,14 +9,36 @@ import {
 	View,
 } from "react-native";
 
-// 임시 화면: 개발 환경 확인용 가짜 단계
-const STEPS = [
+import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
+import type { PlanSnapshot } from "../types/plan";
+
+// 계획 없이 들어왔을 때(개발 확인용) 보여줄 예시 단계
+const SAMPLE_STEPS = [
 	"눈에 보이는 쓰레기를 봉투에 담기",
 	"컵과 그릇을 싱크대로 옮기기",
 	"옷을 빨래통에 넣기",
 ];
 
+/** 촬영 화면이 넘긴 계획(JSON). 없거나 읽지 못하면 null */
+function parsePlan(raw: string | string[] | undefined): PlanSnapshot | null {
+	if (typeof raw !== "string") return null;
+	try {
+		const plan = JSON.parse(raw) as PlanSnapshot;
+		return Array.isArray(plan.core_steps) && plan.core_steps.length > 0
+			? plan
+			: null;
+	} catch (error) {
+		console.error(error);
+		return null;
+	}
+}
+
 export default function Guide() {
+	const params = useLocalSearchParams<{ plan?: string; area?: string }>();
+	const plan = useMemo(() => parsePlan(params.plan), [params.plan]);
+	const STEPS = plan
+		? plan.core_steps.map((step) => step.instruction)
+		: SAMPLE_STEPS;
 	const [current, setCurrent] = useState(0);
 	const [paused, setPaused] = useState(false);
 	const done = current >= STEPS.length;
@@ -37,6 +59,15 @@ export default function Guide() {
 	return (
 		<View style={styles.container}>
 			<View style={styles.progressArea}>
+				{plan && typeof params.area === "string" && (
+					<Text style={styles.summary}>
+						{ANALYSIS_COPY.planSummary(
+							params.area,
+							plan.estimated_minutes_min,
+							plan.estimated_minutes_max,
+						)}
+					</Text>
+				)}
 				<Text style={styles.progress}>
 					{done ? "완료!" : `${current + 1} / ${STEPS.length} 단계`}
 				</Text>
@@ -106,6 +137,7 @@ const styles = StyleSheet.create({
 		padding: 24,
 	},
 	progressArea: { width: "100%" },
+	summary: { fontSize: 14, color: "#4A5A50", marginBottom: 8 },
 	progress: {
 		fontSize: 15,
 		color: "#2E9E5B",

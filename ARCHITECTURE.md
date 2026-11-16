@@ -10,7 +10,7 @@
 | `assets/` | 앱 아이콘·스플래시 이미지·로고 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
-| `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 품목별 안내 문구·순서·시간표·난이도), 시작 화면 문구(`homeCopy.ts`) |
+| `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 품목별 안내 문구·순서·시간표·난이도), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간. 화면·저장과 무관한 순수 함수 |
 | `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`) |
 | `types/` | 데이터 계약 타입 |
@@ -25,8 +25,9 @@ app/ (화면)
  │        └─ lib/plan/homeCopy.ts (시작 화면 문구)
  │        └─ 시작 시 워드마크 3초 → 로고 3초 → 닉네임 설정 → 인사말·시작 버튼
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
- │        └─ 이 사진으로 진행 → guide.tsx (현재 단계는 예시 데이터)
- ├─ guide.tsx ──→ 단계 진행 막대, 일시 정지·다시 시작
+ │        └─ 이 사진으로 진행 → runGuarded(analyzePhoto) → buildPlan → guide.tsx (계획을 JSON 파라미터로 넘김)
+ │        └─ 실패: 같은 화면에서 다시 시도·다시 촬영 (lib/plan/analysisCopy.ts 문구)
+ ├─ guide.tsx ──→ 넘겨받은 계획의 미션(core_steps)을 하나씩 표시, 단계 진행 막대, 일시 정지·다시 시작
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ GeminiProxy(Durable Object, 미국) ──→ server/src/vlm.ts ──→ VLM API (지금: Gemini)
  │        └─ AnalysisResult          (lib/ai/validate.ts로 검사)   (lib/ai/prompt.ts 사용)
  │        └─ lib/ai/requestGuard.runGuarded(...)로 감싸면 늦은 응답을 버림
@@ -39,7 +40,8 @@ app/ (화면)
 - 사진은 중계 서버로 보내기 전에 `expo-image-manipulator`로 줄입니다.
 - 화면에 보이는 문구는 모두 `lib/plan/`의 규칙·문구 설정 파일에서 가져옵니다.
 - 시작 화면의 닉네임은 `lib/db/nickname.ts`에서 AsyncStorage로 읽고 저장합니다. 사용자가 설정한 값은 앱을 다시 열어도 유지됩니다.
-- `app/camera.tsx`는 카메라 권한을 요청하고 촬영·미리보기를 제공합니다. 현재 사진은 `lib/ai/analyzePhoto`로 전달되지 않으며, `guide.tsx`는 예시 단계로 동작합니다.
+- `app/camera.tsx`는 카메라 권한을 요청하고 촬영·미리보기를 제공합니다. "이 사진으로 진행"을 누르면 `analyzePhoto`로 분석하고 `buildPlan`으로 계획을 만든 뒤 `guide.tsx`로 넘깁니다. `unreadable`·대상 없음은 다시 촬영만, 통신·서버·시간 초과·계획 오류는 다시 시도도 제공합니다. 화면을 나가면 진행 중인 요청을 무효로 합니다.
+- `guide.tsx`는 계획이 없으면(직접 들어온 경우) 예시 단계를 보여줍니다. 구역명 확인·수정(A-03), 기록 저장(A-04), 미션 완료·제외·보류(B-03), 결과 화면은 아직 화면에 연결되지 않았습니다.
 
 ## 데이터 계약
 
