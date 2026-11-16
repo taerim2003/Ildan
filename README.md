@@ -11,7 +11,7 @@
 | 영역 | 사용 |
 |---|---|
 | 앱 | Expo + TypeScript. Expo SDK는 Expo Go가 지원하는 버전으로 고정합니다. |
-| 사용 모듈 | `expo-camera`(촬영·미리보기), `@react-native-async-storage/async-storage`(닉네임 저장), `expo-image-manipulator`·`expo-sqlite`(추가 예정) |
+| 사용 모듈 | `expo-camera`(촬영·미리보기), `expo-image-manipulator`(분석용 사진 축소), `@react-native-async-storage/async-storage`(닉네임·청소 기록 저장), `expo-file-system`(확정 사진 보관), `expo-crypto`(기록·요청 ID) |
 | 사진 분석 | 외부 VLM API. 개발 중에는 Gemini 무료 티어를 씁니다(출시 전 다른 모델과 비교 예정). 앱은 중계 서버를 거쳐서만 호출합니다. |
 | 백엔드 | API 키를 숨기는 중계 함수 하나뿐입니다(Cloudflare Workers, `server/`). DB 서버는 없습니다. |
 
