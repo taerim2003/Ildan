@@ -223,9 +223,6 @@ export default function Guide() {
 			>
 				<View style={styles.modalBackdrop}>
 					<View style={styles.pauseModal}>
-						<View style={styles.pauseIcon}>
-							<Text style={styles.pauseGlyph}>Ⅱ</Text>
-						</View>
 						<Text style={styles.modalTitle}>{FLOW_COPY.pauseTitle}</Text>
 						<Text style={styles.modalDescription}>
 							{FLOW_COPY.pauseDescription}
@@ -245,12 +242,6 @@ export default function Guide() {
 							<Text style={styles.modalSecondaryText}>
 								{FLOW_COPY.finishHere}
 							</Text>
-						</Pressable>
-						<Pressable
-							style={styles.modalCancel}
-							onPress={() => setPaused(false)}
-						>
-							<Text style={styles.modalCancelText}>{FLOW_COPY.cancel}</Text>
 						</Pressable>
 					</View>
 				</View>
@@ -328,7 +319,6 @@ const styles = StyleSheet.create({
 		flexShrink: 0,
 		backgroundColor: "#117354",
 	},
-	pauseGlyph: { color: "#117354", fontSize: 20, fontWeight: "700" },
 	stepCard: {
 		width: "100%",
 		borderRadius: 24,
@@ -405,15 +395,6 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		backgroundColor: "#F7FAF7",
 	},
-	pauseIcon: {
-		width: 42,
-		height: 42,
-		borderRadius: 21,
-		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: "#EAF2EC",
-		marginBottom: 12,
-	},
 	modalTitle: { color: "#117354", fontSize: 20, fontWeight: "700" },
 	modalDescription: {
 		color: "#697D70",
@@ -439,6 +420,4 @@ const styles = StyleSheet.create({
 		marginTop: 10,
 	},
 	modalSecondaryText: { color: "#117354", fontSize: 15, fontWeight: "600" },
-	modalCancel: { padding: 12, marginTop: 2 },
-	modalCancelText: { color: "#117354", fontSize: 14 },
 });

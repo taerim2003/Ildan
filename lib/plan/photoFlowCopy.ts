@@ -64,7 +64,6 @@ export const FLOW_COPY = {
 	pauseDescription: "지금까지도 충분히 잘하고 있어요.",
 	continueCleaning: "계속하기",
 	finishHere: "여기서 마무리하기",
-	cancel: "취소",
 	afterCaptureTitle: "청소가 끝난 구역을 촬영해 주세요.",
 	afterCaptureDescription: "어떤 변화가 일어났는지 확인해 봐요.",
 	compareTitle: "달라진 공간을 확인해 보세요.",
