@@ -116,6 +116,9 @@ export default function Guide() {
 							<View key={item.target_id} style={styles.item}>
 								<Text style={styles.itemName}>{item.name}</Text>
 								<Text style={styles.itemInstruction}>{item.instruction}</Text>
+								{item.hint ? (
+									<Text style={styles.itemHint}>{item.hint}</Text>
+								) : null}
 							</View>
 						))}
 					</ScrollView>
@@ -236,6 +239,12 @@ const styles = StyleSheet.create({
 		lineHeight: 20,
 		color: "#4A5A50",
 		marginTop: 4,
+	},
+	itemHint: {
+		fontSize: 12,
+		lineHeight: 17,
+		color: "#8A968E",
+		marginTop: 3,
 	},
 	tips: { width: "100%", marginBottom: 24 },
 	tipsTitle: {

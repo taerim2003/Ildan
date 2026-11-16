@@ -19,8 +19,8 @@ export const ACTION_ORDER: Record<Action, number> = {
   straighten: 8,
 };
 
-/** 미션 제목. 목적지가 있으면 넣는다. */
-export function stepTitle(action: Action, destination: string | null): string {
+/** 미션 제목. 목적지가 있으면 넣고, 제자리를 모르는 정리 미션은 구역명으로 만든다. */
+export function stepTitle(action: Action, destination: string | null, area: string): string {
   switch (action) {
     case "discard":
       return "쓰레기봉투에 버리기";
@@ -33,7 +33,7 @@ export function stepTitle(action: Action, destination: string | null): string {
     case "to_laundry":
       return "빨래통에 넣기";
     case "put_away":
-      return destination ? `${destination}에 정리하기` : "제자리에 정리하기";
+      return destination ? `${destination}에 정리하기` : `${area}에서 치우기`;
     case "gather":
       return destination ? `${destination}에 모아 두기` : "한곳에 모아 쌓기";
     case "straighten":
@@ -48,7 +48,7 @@ export const ACTION_DEFAULT_INSTRUCTIONS: Record<Action, string> = {
   recycle: "분리배출할 것끼리 한곳에 모아요.",
   to_sink: "개수대로 가져가요.",
   to_laundry: "빨래통에 넣어요.",
-  put_away: "평소 두는 곳에 넣어요. 없으면 한곳에 모아도 돼요.",
+  put_away: "지금 자리에서 치워 한쪽에 모아 둬요.",
   gather: "흩어진 것을 한곳에 모아 쌓아요.",
   straighten: "그 자리에서 가지런히 정돈해요.",
 };

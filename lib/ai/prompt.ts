@@ -5,7 +5,7 @@
 
 import { CATEGORY_CODES, CATEGORY_NAMES } from "../../types/analysis";
 
-export const PROMPT_VERSION = "A-photo-v0.4-draft";
+export const PROMPT_VERSION = "A-photo-v0.4-draft.2";
 
 const CODE_LIST = CATEGORY_CODES.map(
   (code) => `${code} ${CATEGORY_NAMES[code]}`,
@@ -35,21 +35,25 @@ ${CODE_LIST}
 quantity는 low, medium, high 중 하나다. low는 소수·좁은 범위·겹침 거의 없음, medium은 여러 대상·작은 묶음, high는 다수이며 퍼짐·겹침·쌓임을 종합한 상태다. 큰 물건 하나의 면적만으로 high를 주지 않는다. 사진 밖의 양·무게·시간을 추정하지 않는다.
 contents는 liquid와 food를 가지며 각각 visible, not_visible, unknown 중 하나다. 실제 보이면 visible, 용기 내부가 충분히 보여 없음을 확인할 수 있을 때만 not_visible이다. 불투명·닫힘·가림·관찰 불가·비적용은 unknown이다. unknown을 있음·없음으로 추정하지 않는다. 같은 묶음 안 상태가 다르면 대상을 나눈다.
 
-치우는 방법 name·action·destination·instruction
+치우는 방법 name·action·destination·instruction·hint
 각 target마다 그 물체에 맞는 치우는 방법을 쓴다.
 name은 사진 속 물체를 가리키는 짧은 한국어 이름이다(20자 이내). 예: 바나나 껍질, 포커 칩, 머그컵, 과자 봉지들.
 action은 다음 값 중 하나다. discard 일반 쓰레기봉투에 버리기; discard_food 음식물로 버리기; recycle 분리배출할 것 모으기; to_sink 개수대로 옮기기; to_laundry 빨래통에 넣기; put_away 제자리나 수납 공간에 넣기; gather 흩어진 것을 한곳에 모아 쌓기; straighten 그 자리에서 정돈하기.
-destination은 옮길 곳의 짧은 한국어 이름이다(20자 이내). 예: 책장, 개수대, 빨래통, 쓰레기봉투, 서랍. 사진에 없는 실제 수납 위치를 단정하지 말고 흔한 장소 이름을 쓴다. 옮길 곳이 없으면 null이다.
-instruction은 그 물체를 어떻게 치울지 알려 주는 해요체 한 문장이다(40자 이내). 예: 바나나 껍질은 음식물 봉투에 버려요. 흩어진 포커 칩은 한곳에 쌓아 두세요. 책은 책장에 꽂아요. 컵은 개수대로 가져가요.
+destination(옮길 곳)은 다음 순서로 정한다. 사용자의 집에 무엇이 있는지 모르므로 이 규칙을 지킨다.
+1. 사진에 실제로 보이고 그 물건을 두기에 알맞은 곳이면 그 이름을 쓴다. 예: 펜꽂이, 책장, 옷걸이.
+2. 다음 다섯 곳은 거의 모든 집에 있으므로 보이지 않아도 쓸 수 있다: 쓰레기봉투, 음식물 봉투, 분리배출함, 개수대, 빨래통.
+3. 그 외에는 destination을 null로 한다. 서랍·선반·옷장·책장·수납함처럼 사진에 보이지 않는 가구나 수납 공간을 destination이나 instruction에 쓰지 않는다.
+instruction(할 일)은 해요체 한 문장이다(40자 이내). destination이 있으면 그곳으로 안내한다. 예: 펜은 펜꽂이에 꽂아요. 바나나 껍질은 음식물 봉투에 버려요. 컵은 개수대로 가져가요. destination이 null이면 장소 이름 없이 지금 자리에서 치워 표면을 비우는 행동만 쓴다. 예: 계산기는 책상 위에서 치워 한쪽에 모아 둬요. 다 본 책은 덮어서 한쪽에 세워 둬요.
+hint(장소 힌트)는 destination이 null일 때만 쓰는 30자 이내의 짧은 구다. "○○면 장소, 아니면 장소" 형식이고 예시 장소는 최대 두 개다. 기준은 물건에 맞춘다. 예: 자주 쓰면 손 닿는 곳, 아니면 서랍·상자 / 읽는 중이면 책상 한쪽, 다 봤으면 책장·선반 / 입은 옷이면 빨래통, 아니면 옷걸이·옷장. destination이 있으면 hint는 null이다.
 식품·약의 기한이나 폐기 여부는 단정하지 않고 확인하도록 쓴다. 내용물이 unknown인 용기는 내용물을 확인하라고 쓴다. 사용 중인 기기와 연결된 전선은 옮기라고 하지 않는다. 날카롭거나 깨지기 쉬운 물건은 조심하라고 덧붙일 수 있다.
-severity가 heavy이면 분리배출을 요구하지 않는다. 버릴 것은 음식물·재활용 구분 없이 action을 discard로 하고 "일단 큰 봉투에 담아요"처럼 짧게 쓴다.
+severity가 heavy이면 분리배출을 요구하지 않는다. 버릴 것은 음식물·재활용 구분 없이 action을 discard로 하고 "일단 큰 봉투에 담아요"처럼 짧게 쓴다. heavy이면 hint는 모두 null이다.
 
 위치 bbox와 상태 status
 bbox는 방향 보정 원본 사진 좌상단 (0,0), 우하단 (1,1) 기준 [x1,y1,x2,y2]이며 0≤x1<x2≤1, 0≤y1<y2≤1이다. 분석용 사진은 원본과 같은 범위·비율이다. 대상 또는 묶음을 감싸는 위치를 반환하고 신뢰할 수 없거나 검출하지 못하면 null을 쓴다. 좌표만 실패했다고 전체 사진을 unreadable로 하지 않는다.
 ok는 사진 판독이 가능하고 제외 품목이 아닌 정리 대상이 1개 이상임, no_target은 사진 판독은 가능하나 실행할 정리 대상이 없음, unreadable은 어둠·흐림·가림 등으로 신뢰할 만한 판별이 어려움이다. 제외 품목만 있으면 no_target이다. 판독 불가를 no_target으로 바꾸지 않는다.
 
 출력 형식
-최상위 키는 status, area, severity, targets만 사용한다. 각 target은 target_id, category_code, quantity, contents, bbox, name, action, destination, instruction만 가진다. contents는 liquid, food만 가진다. 추가 설명·마크다운은 넣지 않는다.
+최상위 키는 status, area, severity, targets만 사용한다. 각 target은 target_id, category_code, quantity, contents, bbox, name, action, destination, instruction, hint만 가진다. contents는 liquid, food만 가진다. 추가 설명·마크다운은 넣지 않는다.
 ok이면 area는 한국어 문자열이고 targets는 1개 이상이다. no_target이면 area는 한국어 문자열이고 targets는 빈 배열이다. unreadable이면 area와 severity는 null이고 targets는 빈 배열이다.
-예시: {"status":"ok","area":"책상 위","severity":"light","targets":[{"target_id":"t1","category_code":"B-2","quantity":"low","contents":{"liquid":"unknown","food":"visible"},"bbox":[0.08,0.25,0.47,0.66],"name":"배달 용기","action":"discard_food","destination":"음식물 봉투","instruction":"남은 음식을 음식물 봉투에 비우고 용기는 헹궈 둬요"}]}`;
+예시: {"status":"ok","area":"책상 위","severity":"light","targets":[{"target_id":"t1","category_code":"B-2","quantity":"low","contents":{"liquid":"unknown","food":"visible"},"bbox":[0.08,0.25,0.47,0.66],"name":"배달 용기","action":"discard_food","destination":"음식물 봉투","instruction":"남은 음식을 음식물 봉투에 비우고 용기는 헹궈 둬요","hint":null},{"target_id":"t2","category_code":"E-1","quantity":"low","contents":{"liquid":"unknown","food":"unknown"},"bbox":null,"name":"계산기","action":"put_away","destination":null,"instruction":"계산기는 책상 위에서 치워 한쪽에 모아 둬요","hint":"자주 쓰면 손 닿는 곳, 아니면 서랍·상자"}]}`;
 }

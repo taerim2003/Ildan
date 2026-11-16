@@ -22,6 +22,7 @@ export async function analyzePhotoMock(_uri: string): Promise<AnalysisResult> {
         action: "discard_food",
         destination: "음식물 봉투",
         instruction: "남은 음식을 음식물 봉투에 비우고 용기는 헹궈 둬요",
+        hint: null,
       },
       {
         target_id: "t2",
@@ -31,8 +32,9 @@ export async function analyzePhotoMock(_uri: string): Promise<AnalysisResult> {
         bbox: null,
         name: "책 몇 권",
         action: "put_away",
-        destination: "책장",
-        instruction: "책은 책장에 꽂아요",
+        destination: null,
+        instruction: "다 본 책은 덮어서 한쪽에 세워 둬요",
+        hint: "읽는 중이면 책상 한쪽, 다 봤으면 책장·선반",
       },
     ],
   };

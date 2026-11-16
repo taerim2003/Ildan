@@ -75,10 +75,12 @@ function itemFor(target: Target, groupAction: Action, heavy: boolean): StepItem 
   const instruction = merged
     ? (HEAVY_ITEM_INSTRUCTIONS[groupAction] ?? ACTION_DEFAULT_INSTRUCTIONS[groupAction])
     : (target.instruction ?? ACTION_DEFAULT_INSTRUCTIONS[target.action]);
-  return { target_id: target.target_id, name: target.name, instruction };
+  // heavy에서는 장소 고민을 줄이려고 힌트를 보여주지 않는다.
+  const hint = heavy ? null : target.hint;
+  return { target_id: target.target_id, name: target.name, instruction, hint };
 }
 
-function stepFor(group: Group, index: number, heavy: boolean): CoreStep {
+function stepFor(group: Group, index: number, heavy: boolean, area: string): CoreStep {
   const items = group.targets.map((t) => itemFor(t, group.action, heavy));
   const heavyTitle = heavy ? HEAVY_TITLES[group.action] : undefined;
   const heavyInstruction = heavy ? HEAVY_INSTRUCTIONS[group.action] : undefined;
@@ -87,7 +89,7 @@ function stepFor(group: Group, index: number, heavy: boolean): CoreStep {
     category_code: group.targets[0].category_code,
     action: group.action,
     target_ids: group.targets.map((t) => t.target_id),
-    title: heavyTitle ?? stepTitle(group.action, group.destination),
+    title: heavyTitle ?? stepTitle(group.action, group.destination, area),
     items,
     instruction:
       items.length === 1
@@ -162,7 +164,7 @@ export function buildPlan(input: PlanInput): BuildPlanResult {
 
   const heavy = input.severity === "heavy";
   const steps = groupTargets(input.targets, heavy).map((group, index) =>
-    stepFor(group, index, heavy),
+    stepFor(group, index, heavy, input.confirmed_area_name),
   );
 
   // 예상 시간 = 대상마다 원래 행동 × 양의 시간 범위 합
