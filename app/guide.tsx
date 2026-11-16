@@ -117,34 +117,43 @@ export default function Guide() {
 						resizeMode="cover"
 					/>
 				) : null}
-				<View style={styles.progressArea}>
-					<Text style={styles.progress}>
-						{done ? FLOW_COPY.completed : `${current + 1}/${steps.length}단계`}
-					</Text>
-					<View style={styles.progressTrack}>
-						<Animated.View
-							style={[
-								styles.progressFill,
-								{
-									width: progress.interpolate({
-										inputRange: [0, 1],
-										outputRange: ["0%", "100%"],
-									}),
-								},
-							]}
-						/>
+				<View style={styles.photoControls}>
+					<View style={styles.progressArea}>
+						<Text style={styles.progress}>
+							{done
+								? FLOW_COPY.completed
+								: `${current + 1}/${steps.length}단계`}
+						</Text>
+						<View style={styles.progressTrack}>
+							<Animated.View
+								style={[
+									styles.progressFill,
+									{
+										width: progress.interpolate({
+											inputRange: [0, 1],
+											outputRange: ["0%", "100%"],
+										}),
+									},
+								]}
+							/>
+						</View>
 					</View>
+					{!done && hasPlan ? (
+						<Pressable
+							style={styles.pauseButton}
+							onPress={() => setPaused(true)}
+							accessibilityRole="button"
+							accessibilityLabel={FLOW_COPY.pauseTitle}
+						>
+							<View style={styles.pauseIconBadge}>
+								<Text style={styles.pauseButtonGlyph}>Ⅱ</Text>
+							</View>
+							<Text style={styles.pauseButtonText}>
+								{FLOW_COPY.pauseAction}
+							</Text>
+						</Pressable>
+					) : null}
 				</View>
-				{!done && hasPlan ? (
-					<Pressable
-						style={styles.pauseCircle}
-						onPress={() => setPaused(true)}
-						accessibilityRole="button"
-						accessibilityLabel={FLOW_COPY.pauseTitle}
-					>
-						<Text style={styles.pauseGlyph}>Ⅱ</Text>
-					</Pressable>
-				) : null}
 			</View>
 			<ScrollView
 				style={styles.detailsScroll}
@@ -265,24 +274,32 @@ const styles = StyleSheet.create({
 	detailsScroll: { flex: 1, width: "100%", minHeight: 0 },
 	detailsContent: { paddingBottom: 8 },
 	photo: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+	photoControls: {
+		position: "absolute",
+		top: 10,
+		left: 10,
+		right: 10,
+		flexDirection: "row",
+		alignItems: "flex-start",
+		gap: 8,
+	},
 	progressArea: {
-		alignSelf: "center",
-		width: "70%",
-		padding: 14,
-		borderRadius: 18,
+		flex: 1,
+		minWidth: 0,
+		padding: 12,
+		borderRadius: 16,
 		backgroundColor: "rgba(255,255,255,0.92)",
 		alignItems: "center",
-		marginTop: 10,
 	},
 	progress: {
-		fontSize: 13,
+		fontSize: 12,
 		color: "#117354",
 		fontWeight: "600",
 		marginBottom: 5,
 	},
 	progressTrack: {
 		height: 4,
-		width: "70%",
+		width: "72%",
 		borderRadius: 999,
 		overflow: "hidden",
 		backgroundColor: "#DDEBE1",
@@ -292,18 +309,41 @@ const styles = StyleSheet.create({
 		borderRadius: 999,
 		backgroundColor: "#117354",
 	},
-	pauseCircle: {
-		position: "absolute",
-		top: 10,
-		right: 10,
-		width: 44,
-		height: 44,
-		borderRadius: 22,
-		backgroundColor: "rgba(255,255,255,0.94)",
+	pauseButton: {
+		minWidth: 100,
+		height: 48,
+		paddingHorizontal: 10,
+		borderRadius: 16,
+		borderWidth: 1,
+		borderColor: "#D6E7DC",
+		backgroundColor: "rgba(255,255,255,0.96)",
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 6,
+	},
+	pauseIconBadge: {
+		width: 26,
+		height: 26,
+		borderRadius: 13,
+		backgroundColor: "#EAF2EC",
 		alignItems: "center",
 		justifyContent: "center",
 	},
+	pauseButtonGlyph: {
+		color: "#117354",
+		fontFamily: "Arial",
+		fontSize: 13,
+		fontWeight: "700",
+	},
 	pauseGlyph: { color: "#117354", fontSize: 20, fontWeight: "700" },
+	pauseButtonText: {
+		color: "#117354",
+		fontFamily: "Arial",
+		fontSize: 12,
+		fontWeight: "700",
+		letterSpacing: 0.1,
+	},
 	stepCard: {
 		width: "100%",
 		borderRadius: 24,
