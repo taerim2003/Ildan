@@ -14,7 +14,7 @@
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간. 화면·저장과 무관한 순수 함수 |
 | `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`) |
 | `types/` | 데이터 계약 타입 |
-| `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
+| `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/geminiProxy.ts`: 미국에 고정된 Durable Object에서 VLM 호출, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
 | `samples/` | 테스트용 방 사진과 정답 JSON |
 
 ## 호출 관계
@@ -27,7 +27,7 @@ app/ (화면)
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
  │        └─ 이 사진으로 진행 → guide.tsx (현재 단계는 예시 데이터)
  ├─ guide.tsx ──→ 단계 진행 막대, 일시 정지·다시 시작
- ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ server/src/vlm.ts ──→ VLM API (지금: Gemini)
+ ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ GeminiProxy(Durable Object, 미국) ──→ server/src/vlm.ts ──→ VLM API (지금: Gemini)
  │        └─ AnalysisResult          (lib/ai/validate.ts로 검사)   (lib/ai/prompt.ts 사용)
  │        └─ lib/ai/requestGuard.runGuarded(...)로 감싸면 늦은 응답을 버림
  ├─ lib/plan/buildPlan(PlanInput) ──→ PlanSnapshot   (lib/plan/rules.ts 사용)
@@ -109,6 +109,7 @@ app/ (화면)
 - `analyzePhoto`는 실패하면 `AnalyzeError`를 던집니다. `reason`: `config`(서버 주소 미설정) / `image`(사진 읽기·축소 실패) / `network`(서버에 닿지 못함, 오프라인 포함) / `timeout`(15초 초과) / `server`(서버 실패 응답) / `invalid_result`(응답이 데이터 계약과 맞지 않음). 재시도는 화면이 사용자 선택으로 하고, 원본은 `console.error`로 남깁니다.
 - 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(사진 없음, base64 2MB 초과). VLM 호출 실패·15초 초과·출력이 데이터 계약과 맞지 않으면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
 - 중계 서버는 사진과 VLM 응답 본문을 저장하거나 로그에 남기지 않습니다. 로그에는 오류 종류와 상태 코드만 남깁니다.
+- Gemini API는 일부 지역(예: 홍콩)에서 "User location is not supported"(400)로 막혀 있습니다. Worker는 사용자와 가까운 데이터센터(홍콩일 수 있음)에서 실행되므로, VLM 호출은 `jurisdiction("us")`로 미국 안에 고정한 Durable Object(`GeminiProxy`)에서 합니다. Durable Object 저장소는 쓰지 않습니다. 처음 만들어질 때 한 번은 10초 넘게 걸릴 수 있습니다.
 - 오프라인이면 안내 문구를 보여줍니다. 문구는 설정 파일에 둡니다.
 - `buildPlan` 오류: `no_applicable_targets`(적용할 대상 없음 → 미시작 안내, 재생성 반복 금지) / `invalid_input`(대상 ID 중복·알 수 없는 코드) / `rules_error`(규칙 설정 누락). 임의 시간·미션을 만들지 않습니다.
 - 진행 함수는 조건이 맞지 않는 입력(연속 클릭, 이미 처리한 미션, 이미 시작·종료한 세션)이면 세션을 그대로 돌려줍니다.

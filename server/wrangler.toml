@@ -9,3 +9,13 @@ GEMINI_MODEL = "gemini-3.1-flash-lite"
 
 # GEMINI_API_KEY는 여기에 쓰지 않는다.
 # 로컬: server/.dev.vars / 배포: npx wrangler secret put GEMINI_API_KEY
+
+# Gemini API는 일부 지역(예: 홍콩)에서 막혀 있다 ("User location is not supported").
+# VLM 호출은 미국에 고정된 Durable Object(src/geminiProxy.ts)에서 한다. (2026-11-16 확인)
+[[durable_objects.bindings]]
+name = "GEMINI_PROXY"
+class_name = "GeminiProxy"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GeminiProxy"]
