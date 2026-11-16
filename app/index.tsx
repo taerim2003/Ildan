@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { getNickname, saveNickname } from "../lib/db/nickname";
 import { HOME_COPY } from "../lib/plan/homeCopy";
+import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
 
 // 임시 화면: 개발 환경 확인용
 export default function Home() {
@@ -168,6 +169,11 @@ export default function Home() {
 					<Text style={styles.buttonText}>시작하기</Text>
 				</Pressable>
 			</Link>
+			<Link href="/records" asChild>
+				<Pressable style={styles.recordsButton}>
+					<Text style={styles.recordsButtonText}>{FLOW_COPY.openRecords}</Text>
+				</Pressable>
+			</Link>
 		</View>
 	);
 }
@@ -230,6 +236,8 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 48,
 		borderRadius: 14,
 	},
+	recordsButton: { paddingVertical: 14, paddingHorizontal: 24, marginTop: 10 },
+	recordsButtonText: { color: "#117354", fontSize: 14, fontWeight: "600" },
 	buttonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
 	nicknameInput: {
 		borderWidth: 1,

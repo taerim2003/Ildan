@@ -6,13 +6,13 @@
 
 | 폴더 | 책임 |
 |---|---|
-| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃, `index.tsx`는 인트로·시작 화면, `camera.tsx`는 촬영 화면) |
+| `app/` | 화면 (expo-router: 파일 하나 = 화면 하나, `_layout.tsx`는 공통 레이아웃, `index.tsx`는 인트로·시작 화면, `camera.tsx`는 촬영, `confirm.tsx`·`difficulty.tsx`는 확인·준비, `guide.tsx`는 진행, `compare.tsx`·`result.tsx`·`record.tsx`·`records.tsx`는 비교·성취·기록) |
 | `assets/` | 앱 아이콘·스플래시 이미지·로고 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock |
 | `lib/plan/` | 계획 생성(`buildPlan`), 규칙·문구 설정 파일, mock |
-| `lib/db/` | 로컬 저장(`nickname.ts`: AsyncStorage 닉네임 저장, 이후 SQLite) |
-| `types/` | 데이터 계약 타입 |
+| `lib/db/` | 로컬 저장(`nickname.ts`: 닉네임, `sessions.ts`: 청소 기록과 보관 사진) |
+| `types/` | 분석 데이터 계약과 `CleanSession` 저장 타입 |
 | `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
 | `samples/` | 테스트용 방 사진과 정답 JSON |
 
@@ -24,19 +24,22 @@ app/ (화면)
  │        └─ lib/plan/homeCopy.ts (시작 화면 문구)
  │        └─ 시작 시 워드마크 3초 → 로고 3초 → 닉네임 설정 → 인사말·시작 버튼
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
- │        └─ 분석 요청 → lib/ai/analyzePhoto(사진)
+ │        └─ 분석 요청 → lib/ai/analyzePhoto(사진) → confirm.tsx → difficulty.tsx
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ server/src/vlm.ts ──→ Gemini
  │        └─ AnalysisResult (lib/ai/validate.ts로 검사, lib/ai/prompt.ts 사용)
  ├─ lib/plan/buildPlan(AnalysisResult) ──→ 최대 4개 CleaningStep
- └─ guide.tsx ──→ 분석 구역·대상·단계 표시, 완료·일시 정지·다시 시작
- └─ lib/db/ ──→ CleanSession 저장·조회
+ └─ guide.tsx ──→ 분석 구역·대상·단계 표시, 완료·일시 정지 모달
+          └─ 청소 후 camera.tsx → compare.tsx → result.tsx
+                                      └─ lib/db/sessions.ts → AsyncStorage + 문서 보관함
+                                      └─ record.tsx → ViewShot → 사진 보관함/이미지 다운로드
+                                      └─ records.tsx → 저장한 기록 목록
 ```
 
 - 화면은 `lib/`의 함수만 부릅니다. VLM API, 중계 서버, SQLite를 화면에서 직접 부르지 않습니다.
 - 사진은 중계 서버로 보내기 전에 `expo-image-manipulator`로 줄입니다.
 - 화면에 보이는 문구는 모두 `lib/plan/`의 규칙·문구 설정 파일에서 가져옵니다.
 - 시작 화면의 닉네임은 `lib/db/nickname.ts`에서 AsyncStorage로 읽고 저장합니다. 사용자가 설정한 값은 앱을 다시 열어도 유지됩니다.
-- `app/camera.tsx`는 촬영 사진을 `lib/ai/analyzePhoto`에 전달합니다. 분석 결과는 `lib/plan/buildPlan`에서 최대 4개 작은 행동 단계로 바꾸고, `guide.tsx`에서 진행합니다.
+- `app/camera.tsx`는 촬영 사진을 `lib/ai/analyzePhoto`에 전달합니다. 분석 결과는 `lib/plan/buildPlan`에서 최대 4개 작은 행동 단계로 바꾸고, `confirm.tsx`와 `difficulty.tsx`에서 구역과 예상 난이도를 확인한 뒤 `guide.tsx`에서 진행합니다. 청소 후 사진은 `compare.tsx`, `result.tsx`로 전달합니다. 사용자가 기록을 저장하면 `lib/db/sessions.ts`가 사진을 축소해 앱 문서 보관함에 복사하고, 메타데이터와 사진 URI를 AsyncStorage에 최대 30건(웹 8건) 저장합니다. `record.tsx`는 `react-native-view-shot`으로 기록 카드를 PNG로 만들어 모바일 사진 보관함이나 웹 파일로 저장합니다. `records.tsx`는 저장한 기록 목록을 보여줍니다.
 
 ## 데이터 계약
 
@@ -61,9 +64,10 @@ app/ (화면)
 - `buildPlan`은 분석된 물체를 쓰레기·재활용품, 식기, 빨래, 보관 물건 순으로 묶습니다. 각 단계에 구체적인 지침과 안전한 행동 약속을 넣습니다.
 - 모델은 눈에 보이는 물체와 분류만 반환하고, 청소 행동은 `lib/plan/buildPlan.ts`의 안전 규칙으로 만듭니다.
 
-### `CleanSession` — 로컬 DB에 저장하는 청소 기록
+### `CleanSession` — 기기에 저장하는 청소 기록 (`types/cleanSession.ts`)
 
-- 청소 전후 사진 경로, 완료한 단계, 소요 시간
+- 청소 전후 사진 경로, 구역, 완료한 단계, 전체 단계 수, 소요 시간
+- 사진은 앱 문서 보관함에 복사하고, 기록 목록·단계 요약은 AsyncStorage에 저장합니다. 기록 이미지는 사용자가 저장을 눌렀을 때만 기기 사진 보관함에 추가합니다.
 - **완료율은 청결도 점수가 아니라, 제안한 단계 중 완료한 단계의 비율입니다.**
 
 ### 함수

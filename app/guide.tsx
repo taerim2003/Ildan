@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	Animated,
 	Easing,
+	Image,
+	Modal,
 	Pressable,
 	StyleSheet,
 	Text,
@@ -10,7 +12,7 @@ import {
 } from "react-native";
 import { getNickname } from "../lib/db/nickname";
 import { HOME_COPY } from "../lib/plan/homeCopy";
-import { GUIDE_COPY } from "../lib/plan/photoFlowCopy";
+import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
 import {
 	type Area,
 	type CleaningStep,
@@ -25,7 +27,6 @@ function parseSteps(value: string): CleaningStep[] {
 	try {
 		const parsed: unknown = JSON.parse(value);
 		if (!Array.isArray(parsed)) return [];
-
 		return parsed
 			.filter(
 				(step): step is CleaningStep =>
@@ -47,8 +48,12 @@ export default function Guide() {
 	const params = useLocalSearchParams<{
 		area?: string | string[];
 		steps?: string | string[];
+		before?: string | string[];
+		startedAt?: string | string[];
 	}>();
 	const areaKey = firstParam(params.area);
+	const before = firstParam(params.before);
+	const startedAt = Number(firstParam(params.startedAt));
 	const areaLabel = areaKey
 		? (GUIDE_COPY.areas[areaKey as Area] ?? GUIDE_COPY.areas.other)
 		: "";
@@ -83,102 +88,154 @@ export default function Guide() {
 		return () => animation.stop();
 	}, [progress, progressFraction]);
 
+	const finishCleaning = (completed: number) =>
+		router.replace({
+			pathname: "/camera",
+			params: {
+				mode: "after",
+				before,
+				area: areaKey,
+				steps: JSON.stringify(steps),
+				completed: String(completed),
+				elapsedSeconds: String(
+					startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0,
+				),
+			},
+		});
+
 	return (
 		<View style={styles.container}>
-			<View style={styles.progressArea}>
-				<Text style={styles.progress}>
-					{done
-						? "완료!"
-						: hasPlan
-							? `${current + 1} / ${steps.length} 단계`
-							: ""}
-				</Text>
-				<View
-					style={styles.progressTrack}
-					accessibilityRole="progressbar"
-					accessibilityValue={{
-						min: 0,
-						max: steps.length,
-						now: hasPlan ? Math.min(current + 1, steps.length) : 0,
-					}}
-				>
-					<Animated.View
-						style={[
-							styles.progressFill,
-							{
-								width: progress.interpolate({
-									inputRange: [0, 1],
-									outputRange: ["0%", "100%"],
-								}),
-							},
-						]}
+			<View style={styles.photoArea}>
+				{before ? (
+					<Image
+						source={{ uri: before }}
+						style={styles.photo}
+						resizeMode="cover"
 					/>
+				) : null}
+				<View style={styles.progressArea}>
+					<Text style={styles.progress}>
+						{done ? FLOW_COPY.completed : `${current + 1}/${steps.length}단계`}
+					</Text>
+					<View style={styles.progressTrack}>
+						<Animated.View
+							style={[
+								styles.progressFill,
+								{
+									width: progress.interpolate({
+										inputRange: [0, 1],
+										outputRange: ["0%", "100%"],
+									}),
+								},
+							]}
+						/>
+					</View>
 				</View>
+				{!done && hasPlan ? (
+					<Pressable
+						style={styles.pauseCircle}
+						onPress={() => setPaused(true)}
+						accessibilityRole="button"
+						accessibilityLabel={FLOW_COPY.pauseTitle}
+					>
+						<Text style={styles.pauseGlyph}>Ⅱ</Text>
+					</Pressable>
+				) : null}
 			</View>
-			{paused ? (
-				<Text style={styles.pauseMessage}>
-					천천히 해도 괜찮아요.
-					{"\n"}
-					서두르지 않아도 돼요.
-				</Text>
-			) : done ? (
-				<Text style={styles.completionMessage}>
-					{HOME_COPY.completionWithName(nickname)}
-				</Text>
+			{done ? (
+				<View style={styles.messageCard}>
+					<Text style={styles.completionMessage}>
+						{HOME_COPY.completionWithName(nickname)}
+					</Text>
+				</View>
 			) : hasPlan ? (
-				<View style={styles.stepContent}>
+				<View style={styles.stepCard}>
 					{areaLabel ? (
 						<View style={styles.areaGroup}>
 							<Text style={styles.areaLabel}>{GUIDE_COPY.areaLabel}</Text>
 							<Text style={styles.area}>{areaLabel}</Text>
 						</View>
 					) : null}
-					<Text style={styles.stepTitle}>{steps[current].title}</Text>
-					{steps[current].objects.length > 0 ? (
-						<View style={styles.objectsGroup}>
-							<Text style={styles.objectsLabel}>{GUIDE_COPY.objectsLabel}</Text>
-							<Text style={styles.stepObjects}>
-								{steps[current].objects.join(" · ")}
-							</Text>
-						</View>
+					<Text style={styles.stepTitle}>{steps[current]?.title}</Text>
+					{steps[current]?.objects.length ? (
+						<Text style={styles.stepObjects}>
+							{steps[current].objects.join(" · ")}
+						</Text>
 					) : null}
 					<Text style={styles.stepInstruction}>
-						{steps[current].instruction}
+						{steps[current]?.instruction}
 					</Text>
 					<View style={styles.ruleCard}>
 						<Text style={styles.ruleLabel}>{GUIDE_COPY.actionRuleLabel}</Text>
-						<Text style={styles.ruleText}>{steps[current].rule}</Text>
+						<Text style={styles.ruleText}>{steps[current]?.rule}</Text>
 					</View>
 				</View>
 			) : (
-				<Text style={styles.missingPlan}>{GUIDE_COPY.missingPlan}</Text>
+				<View style={styles.messageCard}>
+					<Text style={styles.completionMessage}>{GUIDE_COPY.missingPlan}</Text>
+				</View>
 			)}
-			<Pressable
-				style={styles.button}
-				onPress={() => {
-					if (!hasPlan) {
-						router.back();
-					} else if (paused) {
-						setPaused(false);
-					} else if (done) {
-						router.back();
-					} else {
-						setCurrent((value) => value + 1);
-					}
-				}}
-			>
-				<Text style={styles.buttonText}>
-					{paused ? "다시 시작" : done || !hasPlan ? "처음으로" : "완료했어요"}
-				</Text>
-			</Pressable>
-			{hasPlan && !paused && !done && (
+			{hasPlan ? (
 				<Pressable
-					style={[styles.button, styles.pauseButton]}
-					onPress={() => setPaused(true)}
+					style={styles.button}
+					onPress={() =>
+						done
+							? finishCleaning(steps.length)
+							: setCurrent((value) => value + 1)
+					}
 				>
-					<Text style={styles.pauseButtonText}>잠시 멈출래요</Text>
+					<Text style={styles.buttonText}>
+						{done ? FLOW_COPY.afterCaptureTitle : FLOW_COPY.doneButton}
+					</Text>
+				</Pressable>
+			) : (
+				<Pressable
+					style={styles.button}
+					onPress={() => router.replace("/camera")}
+				>
+					<Text style={styles.buttonText}>{FLOW_COPY.backHome}</Text>
 				</Pressable>
 			)}
+			<Modal
+				transparent
+				visible={paused}
+				animationType="fade"
+				onRequestClose={() => setPaused(false)}
+			>
+				<View style={styles.modalBackdrop}>
+					<View style={styles.pauseModal}>
+						<View style={styles.pauseIcon}>
+							<Text style={styles.pauseGlyph}>Ⅱ</Text>
+						</View>
+						<Text style={styles.modalTitle}>{FLOW_COPY.pauseTitle}</Text>
+						<Text style={styles.modalDescription}>
+							{FLOW_COPY.pauseDescription}
+						</Text>
+						<Pressable
+							style={styles.modalPrimary}
+							onPress={() => setPaused(false)}
+						>
+							<Text style={styles.modalPrimaryText}>
+								{FLOW_COPY.continueCleaning}
+							</Text>
+						</Pressable>
+						<Pressable
+							style={styles.modalSecondary}
+							onPress={() => finishCleaning(current)}
+						>
+							<Text style={styles.modalSecondaryText}>
+								{FLOW_COPY.finishHere}
+							</Text>
+						</Pressable>
+						<Pressable
+							style={styles.modalCancel}
+							onPress={() => setPaused(false)}
+						>
+							<Text style={styles.modalCancelText}>{FLOW_COPY.cancel}</Text>
+						</Pressable>
+					</View>
+				</View>
+			</Modal>
 		</View>
 	);
 }
@@ -187,20 +244,31 @@ const styles = StyleSheet.create({
 	container: {
 		flex: 1,
 		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: "#F4FAF6",
+		justifyContent: "flex-start",
+		backgroundColor: "#F7FAF7",
 		padding: 24,
+		paddingTop: 56,
 	},
-	progressArea: { width: "100%" },
+	photoArea: { width: "100%", height: 400, marginBottom: 24 },
+	photo: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+	progressArea: {
+		alignSelf: "center",
+		width: "70%",
+		padding: 14,
+		borderRadius: 18,
+		backgroundColor: "rgba(255,255,255,0.92)",
+		alignItems: "center",
+		marginTop: 10,
+	},
 	progress: {
-		fontSize: 15,
-		color: "#2E9E5B",
+		fontSize: 13,
+		color: "#117354",
 		fontWeight: "600",
-		marginBottom: 12,
+		marginBottom: 5,
 	},
 	progressTrack: {
-		height: 10,
-		width: "100%",
+		height: 4,
+		width: "70%",
 		borderRadius: 999,
 		overflow: "hidden",
 		backgroundColor: "#DDEBE1",
@@ -208,114 +276,129 @@ const styles = StyleSheet.create({
 	progressFill: {
 		height: "100%",
 		borderRadius: 999,
-		backgroundColor: "#2E9E5B",
+		backgroundColor: "#117354",
 	},
-	stepContent: {
-		width: "100%",
+	pauseCircle: {
+		position: "absolute",
+		top: 10,
+		right: 10,
+		width: 44,
+		height: 44,
+		borderRadius: 22,
+		backgroundColor: "rgba(255,255,255,0.94)",
 		alignItems: "center",
-		marginTop: 28,
-		marginBottom: 40,
+		justifyContent: "center",
 	},
-	areaGroup: { alignItems: "center", marginBottom: 14 },
-	areaLabel: {
-		fontSize: 12,
-		fontWeight: "600",
-		color: "#66766B",
-		marginBottom: 3,
+	pauseGlyph: { color: "#117354", fontSize: 20, fontWeight: "700" },
+	stepCard: {
+		width: "100%",
+		borderRadius: 24,
+		backgroundColor: "#EAF2EC",
+		padding: 20,
+		marginBottom: 18,
 	},
-	area: {
-		fontSize: 14,
-		fontWeight: "600",
-		color: "#2E9E5B",
-		textAlign: "center",
-	},
+	areaGroup: { marginBottom: 12 },
+	areaLabel: { fontSize: 12, color: "#697D70", marginBottom: 3 },
+	area: { fontSize: 14, fontWeight: "600", color: "#117354" },
 	stepTitle: {
-		fontSize: 23,
+		fontSize: 22,
+		lineHeight: 30,
 		fontWeight: "700",
-		color: "#1E2A22",
-		textAlign: "center",
+		color: "#117354",
 	},
 	stepObjects: {
-		fontSize: 15,
-		lineHeight: 22,
+		fontSize: 14,
 		fontWeight: "600",
-		color: "#1F7A45",
-		textAlign: "center",
-		marginTop: 3,
-	},
-	objectsGroup: { alignItems: "center", marginTop: 12 },
-	objectsLabel: {
-		fontSize: 12,
-		fontWeight: "600",
-		color: "#66766B",
+		color: "#117354",
+		marginTop: 8,
 	},
 	stepInstruction: {
-		fontSize: 17,
-		lineHeight: 25,
-		color: "#35453B",
-		textAlign: "center",
+		fontSize: 14,
+		lineHeight: 22,
+		color: "#687B6F",
 		marginTop: 14,
 	},
-	ruleCard: {
-		width: "100%",
-		borderRadius: 14,
-		padding: 16,
-		marginTop: 18,
-		backgroundColor: "#EAF5ED",
-	},
+	ruleCard: { width: "100%", marginTop: 12 },
 	ruleLabel: {
 		fontSize: 13,
 		fontWeight: "700",
-		color: "#1F7A45",
+		color: "#117354",
 		marginBottom: 6,
 	},
-	ruleText: {
-		fontSize: 15,
-		lineHeight: 22,
-		color: "#35453B",
-	},
-	missingPlan: {
-		maxWidth: 320,
-		fontSize: 18,
-		lineHeight: 28,
-		fontWeight: "700",
-		color: "#1F7A45",
-		textAlign: "center",
-		marginVertical: 28,
+	ruleText: { fontSize: 14, lineHeight: 21, color: "#687B6F" },
+	messageCard: {
+		width: "100%",
+		borderRadius: 24,
+		backgroundColor: "#EAF2EC",
+		padding: 20,
+		marginBottom: 18,
 	},
 	completionMessage: {
 		maxWidth: 330,
-		fontSize: 18,
-		lineHeight: 28,
+		fontSize: 19,
+		lineHeight: 29,
 		fontWeight: "700",
-		color: "#1F7A45",
+		color: "#117354",
 		textAlign: "center",
-		marginTop: 8,
-		marginBottom: 12,
-	},
-	pauseMessage: {
-		fontSize: 18,
-		lineHeight: 28,
-		fontWeight: "700",
-		color: "#1F7A45",
-		textAlign: "center",
-		marginTop: 28,
-		marginBottom: 40,
+		alignSelf: "center",
 	},
 	button: {
-		backgroundColor: "#2E9E5B",
+		width: "100%",
+		alignItems: "center",
+		backgroundColor: "#117354",
 		paddingVertical: 16,
-		paddingHorizontal: 48,
+		paddingHorizontal: 24,
+		borderRadius: 15,
+	},
+	buttonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
+	modalBackdrop: {
+		flex: 1,
+		justifyContent: "center",
+		alignItems: "center",
+		padding: 32,
+		backgroundColor: "rgba(24,39,30,0.3)",
+	},
+	pauseModal: {
+		width: "100%",
+		borderRadius: 24,
+		padding: 20,
+		alignItems: "center",
+		backgroundColor: "#F7FAF7",
+	},
+	pauseIcon: {
+		width: 42,
+		height: 42,
+		borderRadius: 21,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#EAF2EC",
+		marginBottom: 12,
+	},
+	modalTitle: { color: "#117354", fontSize: 20, fontWeight: "700" },
+	modalDescription: {
+		color: "#697D70",
+		fontSize: 14,
+		marginTop: 10,
+		marginBottom: 16,
+	},
+	modalPrimary: {
+		width: "100%",
+		alignItems: "center",
 		borderRadius: 14,
-	},
-	buttonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
-	pauseButton: {
-		marginTop: 12,
-		backgroundColor: "transparent",
-		borderWidth: 1,
-		borderColor: "#9CC5A7",
 		paddingVertical: 14,
-		paddingHorizontal: 32,
+		backgroundColor: "#117354",
 	},
-	pauseButtonText: { color: "#2E9E5B", fontSize: 16, fontWeight: "600" },
+	modalPrimaryText: { color: "white", fontSize: 15, fontWeight: "600" },
+	modalSecondary: {
+		width: "100%",
+		alignItems: "center",
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#117354",
+		paddingVertical: 13,
+		marginTop: 10,
+	},
+	modalSecondaryText: { color: "#117354", fontSize: 15, fontWeight: "600" },
+	modalCancel: { padding: 12, marginTop: 2 },
+	modalCancelText: { color: "#117354", fontSize: 14 },
 });

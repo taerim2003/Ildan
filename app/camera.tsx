@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import {
 	Image,
@@ -17,6 +17,16 @@ import { buildPlan } from "../lib/plan/buildPlan";
 import { PHOTO_FLOW_COPY } from "../lib/plan/photoFlowCopy";
 
 export default function CameraScreen() {
+	const params = useLocalSearchParams<{
+		mode?: string;
+		before?: string;
+		steps?: string;
+		completed?: string;
+		elapsedSeconds?: string;
+		area?: string;
+	}>();
+	const isAfterPhoto = params.mode === "after";
+	const beforePhoto = typeof params.before === "string" ? params.before : "";
 	const { width: screenWidth } = useWindowDimensions();
 	const cameraRef = useRef<CameraView | null>(null);
 	const [permission, requestPermission] = useCameraPermissions();
@@ -26,6 +36,12 @@ export default function CameraScreen() {
 	const [isAnalyzing, setIsAnalyzing] = useState(false);
 	const [analysisError, setAnalysisError] = useState<string | null>(null);
 	const [captureFailed, setCaptureFailed] = useState(false);
+	const stepsParam = typeof params.steps === "string" ? params.steps : "";
+	const completedParam =
+		typeof params.completed === "string" ? params.completed : "0";
+	const elapsedParam =
+		typeof params.elapsedSeconds === "string" ? params.elapsedSeconds : "0";
+	const areaParam = typeof params.area === "string" ? params.area : "";
 
 	const handlePermissionAction = () => {
 		if (permission?.canAskAgain) {
@@ -55,6 +71,20 @@ export default function CameraScreen() {
 
 	const handleAnalyzePhoto = async () => {
 		if (!photoUri || isAnalyzing) return;
+		if (isAfterPhoto) {
+			router.replace({
+				pathname: "/compare",
+				params: {
+					before: beforePhoto,
+					after: photoUri,
+					steps: stepsParam,
+					completed: completedParam,
+					elapsedSeconds: elapsedParam,
+					area: areaParam,
+				},
+			});
+			return;
+		}
 
 		setIsAnalyzing(true);
 		setAnalysisError(null);
@@ -62,10 +92,12 @@ export default function CameraScreen() {
 			const analysis = await analyzePhoto(photoUri);
 			const plan = buildPlan(analysis);
 			router.replace({
-				pathname: "/guide",
+				pathname: "/confirm",
 				params: {
 					area: plan.area,
 					steps: JSON.stringify(plan.steps),
+					amount: analysis.amount,
+					before: photoUri,
 				},
 			});
 		} catch (error) {
@@ -82,7 +114,9 @@ export default function CameraScreen() {
 	if (!permission) {
 		return (
 			<View style={styles.permissionScreen}>
-				<Text style={styles.permissionTitle}>카메라를 준비하고 있어요</Text>
+				<Text style={styles.permissionTitle}>
+					{PHOTO_FLOW_COPY.permissionLoading}
+				</Text>
 			</View>
 		);
 	}
@@ -90,11 +124,13 @@ export default function CameraScreen() {
 	if (!permission.granted) {
 		return (
 			<View style={styles.permissionScreen}>
-				<Text style={styles.permissionTitle}>카메라 권한이 필요해요</Text>
+				<Text style={styles.permissionTitle}>
+					{PHOTO_FLOW_COPY.permissionTitle}
+				</Text>
 				<Text style={styles.permissionDescription}>
-					치우고 싶은 구역을 촬영하려면 카메라 접근을 허용해 주세요.
+					{PHOTO_FLOW_COPY.permissionDescription}
 					{!permission.canAskAgain && Platform.OS === "web"
-						? " 브라우저 주소창의 사이트 설정에서 카메라를 허용한 뒤 다시 열어주세요."
+						? ` ${PHOTO_FLOW_COPY.webPermissionHint}`
 						: ""}
 				</Text>
 				{(permission.canAskAgain || Platform.OS !== "web") && (
@@ -103,12 +139,16 @@ export default function CameraScreen() {
 						onPress={handlePermissionAction}
 					>
 						<Text style={styles.permissionButtonText}>
-							{permission.canAskAgain ? "카메라 사용 허용" : "설정 열기"}
+							{permission.canAskAgain
+								? PHOTO_FLOW_COPY.permissionAction
+								: PHOTO_FLOW_COPY.permissionSettings}
 						</Text>
 					</Pressable>
 				)}
 				<Pressable style={styles.backButton} onPress={() => router.back()}>
-					<Text style={styles.backButtonText}>처음 화면으로</Text>
+					<Text style={styles.backButtonText}>
+						{PHOTO_FLOW_COPY.permissionBack}
+					</Text>
 				</Pressable>
 			</View>
 		);
@@ -116,49 +156,61 @@ export default function CameraScreen() {
 
 	return (
 		<View style={styles.cameraScreen}>
-			{photoUri ? (
-				<Image
-					source={{ uri: photoUri }}
-					style={StyleSheet.absoluteFill}
-					resizeMode="contain"
-				/>
-			) : (
-				<CameraView
-					ref={cameraRef}
-					style={StyleSheet.absoluteFill}
-					facing="back"
-					mode="picture"
-					onCameraReady={() => setCameraReady(true)}
-				/>
-			)}
-
 			<SafeAreaView style={styles.overlay} edges={["top", "bottom"]}>
 				<View style={styles.header}>
 					<Pressable
 						style={styles.backCircle}
 						onPress={() => router.back()}
 						accessibilityRole="button"
-						accessibilityLabel="처음 화면으로 돌아가기"
+						accessibilityLabel={PHOTO_FLOW_COPY.backAccessibilityLabel}
 					>
 						<Text style={styles.backArrow}>‹</Text>
 					</Pressable>
 					<View style={styles.headerText}>
 						<Text style={styles.title}>
-							{photoUri ? "사진 미리보기" : "구역 촬영"}
+							{photoUri
+								? isAfterPhoto
+									? PHOTO_FLOW_COPY.afterPreviewTitle
+									: PHOTO_FLOW_COPY.previewTitle
+								: isAfterPhoto
+									? PHOTO_FLOW_COPY.afterCaptureTitle
+									: PHOTO_FLOW_COPY.captureTitle}
 						</Text>
 						<Text style={styles.subtitle}>
 							{photoUri
-								? "촬영한 사진을 확인해 주세요"
-								: "치우고 싶은 곳이 잘 보이게 찍어주세요"}
+								? PHOTO_FLOW_COPY.previewSubtitle
+								: isAfterPhoto
+									? PHOTO_FLOW_COPY.afterPhotoSubtitle
+									: PHOTO_FLOW_COPY.captureSubtitle}
 						</Text>
 					</View>
 					<View style={styles.headerSpacer} />
+				</View>
+				<View style={styles.cameraViewport}>
+					{photoUri ? (
+						<Image
+							source={{ uri: photoUri }}
+							style={StyleSheet.absoluteFill}
+							resizeMode="cover"
+						/>
+					) : (
+						<CameraView
+							ref={cameraRef}
+							style={StyleSheet.absoluteFill}
+							facing="back"
+							mode="picture"
+							onCameraReady={() => setCameraReady(true)}
+						/>
+					)}
+					{!photoUri ? (
+						<View pointerEvents="none" style={styles.cameraFrame} />
+					) : null}
 				</View>
 
 				<View style={styles.bottomArea}>
 					{captureFailed && (
 						<Text style={styles.errorText}>
-							사진을 찍지 못했어요. 다시 시도해 주세요.
+							{PHOTO_FLOW_COPY.captureFailed}
 						</Text>
 					)}
 					{analysisError && (
@@ -179,8 +231,10 @@ export default function CameraScreen() {
 						{photoUri
 							? isAnalyzing
 								? PHOTO_FLOW_COPY.analyzingHint
-								: "사진이 흐리거나 구역이 잘리지 않았는지 확인해 주세요."
-							: "한 구역이 화면에 다 보이도록 촬영해 주세요."}
+								: PHOTO_FLOW_COPY.previewHint
+							: isAfterPhoto
+								? PHOTO_FLOW_COPY.afterCaptureHint
+								: PHOTO_FLOW_COPY.captureHint}
 					</Text>
 					{photoUri ? (
 						<View style={styles.previewActions}>
@@ -195,7 +249,9 @@ export default function CameraScreen() {
 								<Text style={styles.continueButtonText}>
 									{isAnalyzing
 										? PHOTO_FLOW_COPY.analyzingButton
-										: PHOTO_FLOW_COPY.continueButton}
+										: isAfterPhoto
+											? PHOTO_FLOW_COPY.afterPhotoContinueButton
+											: PHOTO_FLOW_COPY.continueButton}
 								</Text>
 							</Pressable>
 							<Pressable
@@ -211,7 +267,9 @@ export default function CameraScreen() {
 									setAnalysisError(null);
 								}}
 							>
-								<Text style={styles.retakeButtonText}>다시 촬영</Text>
+								<Text style={styles.retakeButtonText}>
+									{PHOTO_FLOW_COPY.retakeButton}
+								</Text>
 							</Pressable>
 						</View>
 					) : (
@@ -223,7 +281,7 @@ export default function CameraScreen() {
 							onPress={handleTakePicture}
 							disabled={!cameraReady || isTakingPicture}
 							accessibilityRole="button"
-							accessibilityLabel="사진 찍기"
+							accessibilityLabel={PHOTO_FLOW_COPY.captureAccessibilityLabel}
 						>
 							<View style={styles.shutterInner} />
 						</Pressable>
@@ -265,17 +323,18 @@ const styles = StyleSheet.create({
 	permissionButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
 	backButton: { padding: 14, marginTop: 8 },
 	backButtonText: { color: "#2E9E5B", fontSize: 15, fontWeight: "600" },
-	cameraScreen: { flex: 1, backgroundColor: "#101810" },
+	cameraScreen: { flex: 1, backgroundColor: "#F7FAF7" },
 	overlay: {
 		flex: 1,
 		justifyContent: "space-between",
-		paddingHorizontal: 20,
-		backgroundColor: "transparent",
+		paddingHorizontal: 24,
+		backgroundColor: "#F7FAF7",
 	},
 	header: {
 		flexDirection: "row",
 		alignItems: "center",
-		paddingTop: 8,
+		paddingTop: 4,
+		marginBottom: 24,
 	},
 	backCircle: {
 		width: 44,
@@ -283,28 +342,42 @@ const styles = StyleSheet.create({
 		borderRadius: 22,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: "rgba(0,0,0,0.42)",
+		backgroundColor: "#EAF2EC",
 	},
-	backArrow: { color: "#FFFFFF", fontSize: 36, lineHeight: 40, marginTop: -4 },
-	headerText: { flex: 1, alignItems: "center", marginHorizontal: 8 },
-	title: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
+	backArrow: { color: "#117354", fontSize: 36, lineHeight: 40, marginTop: -4 },
+	headerText: { flex: 1, alignItems: "flex-start", marginHorizontal: 8 },
+	title: { color: "#117354", fontSize: 23, lineHeight: 31, fontWeight: "700" },
 	subtitle: {
-		color: "#E6EEE8",
+		color: "#697D70",
 		fontSize: 13,
 		marginTop: 4,
-		textAlign: "center",
+		textAlign: "left",
 	},
 	headerSpacer: { width: 44 },
-	bottomArea: { alignItems: "center", paddingBottom: 12 },
+	cameraViewport: {
+		width: "100%",
+		flex: 1,
+		maxHeight: 440,
+		minHeight: 260,
+		backgroundColor: "#EAF2EC",
+		overflow: "hidden",
+	},
+	cameraFrame: {
+		...StyleSheet.absoluteFill,
+		borderWidth: 2,
+		borderColor: "rgba(255,255,255,0.88)",
+		margin: 24,
+	},
+	bottomArea: { alignItems: "center", paddingTop: 20, paddingBottom: 16 },
 	hint: {
-		color: "#FFFFFF",
+		color: "#697D70",
 		fontSize: 14,
 		textAlign: "center",
 		paddingVertical: 10,
 		paddingHorizontal: 16,
 		borderRadius: 12,
 		overflow: "hidden",
-		backgroundColor: "rgba(0,0,0,0.42)",
+		backgroundColor: "transparent",
 		marginBottom: 24,
 	},
 	previewHint: {
@@ -312,7 +385,7 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 0,
 	},
 	errorText: {
-		color: "#FFE0D8",
+		color: "#B54738",
 		fontSize: 14,
 		marginBottom: 12,
 		textAlign: "center",
@@ -322,7 +395,7 @@ const styles = StyleSheet.create({
 		height: 78,
 		borderRadius: 39,
 		borderWidth: 4,
-		borderColor: "#FFFFFF",
+		borderColor: "#117354",
 		alignItems: "center",
 		justifyContent: "center",
 	},
@@ -332,24 +405,24 @@ const styles = StyleSheet.create({
 		width: 62,
 		height: 62,
 		borderRadius: 31,
-		backgroundColor: "#FFFFFF",
+		backgroundColor: "#117354",
 	},
 	retakeButton: {
 		minWidth: 190,
 		alignItems: "center",
-		backgroundColor: "rgba(0,0,0,0.42)",
+		backgroundColor: "transparent",
 		borderWidth: 1,
-		borderColor: "rgba(255,255,255,0.8)",
+		borderColor: "#117354",
 		borderRadius: 14,
 		paddingVertical: 16,
 		paddingHorizontal: 28,
 	},
-	retakeButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+	retakeButtonText: { color: "#117354", fontSize: 16, fontWeight: "700" },
 	previewActions: { alignItems: "center", gap: 12 },
 	continueButton: {
 		minWidth: 220,
 		alignItems: "center",
-		backgroundColor: "#2E9E5B",
+		backgroundColor: "#117354",
 		borderRadius: 14,
 		paddingVertical: 16,
 		paddingHorizontal: 28,

@@ -11,7 +11,7 @@
 | 영역 | 사용 |
 |---|---|
 | 앱 | Expo + TypeScript. Expo SDK는 Expo Go가 지원하는 버전으로 고정합니다. |
-| 사용 모듈 | `expo-camera`(촬영·미리보기), `@react-native-async-storage/async-storage`(닉네임 저장), `expo-image-picker`·`expo-image-manipulator`·`expo-sqlite`(추가 예정) |
+| 사용 모듈 | `expo-camera`(촬영·미리보기), `expo-image-manipulator`(사진 축소), `expo-file-system`(기록 사진 보관), `expo-crypto`(기록 ID), `@react-native-async-storage/async-storage`(닉네임·청소 기록), `expo-media-library`(기록 이미지 저장), `react-native-view-shot`(기록 카드 PNG 생성), `html2canvas-pro`(웹 이미지 내보내기) |
 | 사진 분석 | 외부 VLM API. 개발 중에는 Gemini 무료 티어를 씁니다(출시 전 다른 모델과 비교 예정). 앱은 중계 서버를 거쳐서만 호출합니다. |
 | 백엔드 | API 키를 숨기는 중계 함수 하나뿐입니다(Cloudflare Workers, `server/`). DB 서버는 없습니다. |
 
@@ -19,7 +19,7 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 
 ## 카메라 사용
 
-시작 화면에서 **시작하기**를 누르면 카메라 권한을 요청하고 촬영 화면을 엽니다. 사진을 찍으면 미리보기에서 **사진으로 청소 단계 만들기** 또는 **다시 촬영**을 선택할 수 있습니다. 진행을 누르면 사진 분석기가 구역과 정리할 물건을 찾고, 앱이 종류별로 묶어 안전한 행동 지침이 포함된 최대 4단계를 만듭니다. 카메라 권한과 촬영은 Expo Go를 실행한 기기에서 확인합니다.
+시작 화면에서 **시작하기**를 누르면 카메라 권한을 요청하고 촬영 화면을 엽니다. 사진을 분석한 뒤 인식한 구역 확인, 예상 난이도, 최대 4개의 청소 단계, 일시정지 모달, 청소 후 재촬영과 전후 비교, 성취·기록 화면으로 이어집니다. 기록 저장을 누르면 청소 사진과 단계가 기기에 보관되고, 기록 카드는 PNG로 사진 보관함에 저장할 수 있습니다. 저장한 기록은 시작 화면의 **지난 청소 기록**에서 다시 볼 수 있습니다. 카메라와 사진 저장 권한은 기능을 사용할 때 요청합니다. Expo Go에서 카메라·사진 저장은 실제 휴대전화로 확인합니다.
 
 ## 닉네임 설정
 
