@@ -8,8 +8,8 @@ import { type GeminiProxy, PROXY_NAME } from "./geminiProxy";
 export { GeminiProxy } from "./geminiProxy";
 
 interface Env {
-  GEMINI_API_KEY?: string;
-  GEMINI_MODEL: string;
+  ANTHROPIC_API_KEY?: string;
+  ANTHROPIC_MODEL: string;
   GEMINI_PROXY: DurableObjectNamespace<GeminiProxy>;
 }
 
@@ -21,6 +21,21 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
+
+/**
+ * 미국 jurisdiction의 Durable Object 네임스페이스.
+ * 로컬 개발 서버(wrangler dev, workerd)는 jurisdiction을 지원하지 않아서, 그때는 지역 고정 없이 쓴다.
+ */
+function usNamespace(
+  ns: DurableObjectNamespace<GeminiProxy>,
+): DurableObjectNamespace<GeminiProxy> {
+  try {
+    return ns.jurisdiction("us");
+  } catch {
+    console.error("jurisdiction 미지원(로컬 개발): 지역 고정 없이 실행");
+    return ns;
+  }
+}
 
 function reply(body: AnalyzeResponse, status: number): Response {
   return Response.json(body, { status, headers: CORS_HEADERS });
@@ -50,18 +65,18 @@ export default {
       return reply({ ok: false, error: "invalid_input" }, 400);
     }
 
-    if (!env.GEMINI_API_KEY) {
-      console.error("GEMINI_API_KEY가 설정되지 않음");
+    if (!env.ANTHROPIC_API_KEY) {
+      console.error("ANTHROPIC_API_KEY가 설정되지 않음");
       return reply({ ok: false, error: "analysis_failed" }, 500);
     }
 
     try {
       // VLM 호출은 미국에 고정된 Durable Object에서 한다 (geminiProxy.ts 참고).
-      const proxy = env.GEMINI_PROXY.jurisdiction("us").getByName(PROXY_NAME, {
+      const proxy = usNamespace(env.GEMINI_PROXY).getByName(PROXY_NAME, {
         locationHint: "wnam",
       });
       const raw = await proxy.analyze(
-        { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL },
+        { apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL },
         imageBase64,
       );
       const result = parseAnalysisResult(raw);
