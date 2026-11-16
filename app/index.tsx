@@ -99,7 +99,7 @@ export default function Home() {
 
 		logoOpacity.setValue(0);
 		logoEntrance.setValue(0);
-		broomSweep.setValue(-1);
+		broomSweep.setValue(0);
 		revealProgress.setValue(0);
 		setGlyphFrame(0);
 		lowerWordmarkOpacity.setValue(0);
@@ -107,7 +107,7 @@ export default function Home() {
 			setGlyphFrame(
 				Math.min(
 					SYMBOL_REVEAL_FRAMES.length,
-					Math.floor(value * SYMBOL_REVEAL_FRAMES.length),
+					Math.ceil(value * SYMBOL_REVEAL_FRAMES.length),
 				),
 			);
 		});
@@ -129,23 +129,17 @@ export default function Home() {
 			Animated.parallel([
 				Animated.timing(revealProgress, {
 					toValue: 1,
-					duration: 1900,
-					easing: Easing.inOut(Easing.quad),
+					duration: 3000,
+					easing: Easing.linear,
 					useNativeDriver: false,
 				}),
 				Animated.timing(broomSweep, {
 					toValue: 1,
-					duration: 1900,
-					easing: Easing.inOut(Easing.quad),
+					duration: 3000,
+					easing: Easing.linear,
 					useNativeDriver,
 				}),
 			]),
-			Animated.spring(broomSweep, {
-				toValue: 0,
-				tension: 120,
-				friction: 8,
-				useNativeDriver,
-			}),
 			Animated.timing(lowerWordmarkOpacity, {
 				toValue: 1,
 				duration: 500,
@@ -214,16 +208,16 @@ export default function Home() {
 		const mascotTranslateX = Animated.add(
 			logoEntrance.interpolate({
 				inputRange: [0, 1],
-				outputRange: [-185, 0],
+				outputRange: [-280, -170],
 			}),
 			broomSweep.interpolate({
-				inputRange: [-1, 1],
-				outputRange: [-6, 18],
+				inputRange: [0, 1],
+				outputRange: [0, 170],
 			}),
 		);
 		const mascotRotation = broomSweep.interpolate({
-			inputRange: [-1, 0, 1],
-			outputRange: ["-3deg", "0deg", "3deg"],
+			inputRange: [0, 1],
+			outputRange: ["-3deg", "3deg"],
 		});
 
 		return (
