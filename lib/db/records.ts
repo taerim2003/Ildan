@@ -1,14 +1,20 @@
 // 청소 기록 로컬 저장 (MVP A-04~A-06, B, C-09). 화면은 이 파일의 함수로만 저장한다.
 // 기록은 AsyncStorage에 기록 하나당 JSON 하나로, 사진은 앱 문서 폴더에 보관한다.
+// 웹에는 문서 폴더가 없어서 사진을 줄인 data URL로 기록에 함께 저장한다 (브라우저 저장소 용량 때문).
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { Platform } from "react-native";
 import type { CleanRecord, CleanSession } from "../../types/session";
 
 const RECORD_KEY_PREFIX = "ildan.record.";
 const RECORD_TITLE_KEY = "ildan.record-titles";
 const PHOTO_DIR_NAME = "photos";
+// 웹에서 기록에 넣는 사진 크기. 브라우저 저장소(보통 5MB 안팎)에 기록이 여러 개 들어가도록 줄인다.
+const WEB_PHOTO_MAX_SIDE_PX = 1024;
+const WEB_PHOTO_QUALITY = 0.6;
 
 async function getRecordTitleMap(): Promise<Record<string, string>> {
 	const json = await AsyncStorage.getItem(RECORD_TITLE_KEY);
@@ -46,15 +52,32 @@ export function newRecordId(): string {
 	return randomUUID();
 }
 
+/** 웹: 사진을 줄여 data URL로 돌려준다. 기록 JSON에 그대로 들어가 새로고침해도 남는다. */
+async function toWebPhotoDataUrl(uri: string): Promise<string> {
+	const image = await ImageManipulator.manipulate(uri, {
+		maxWidth: WEB_PHOTO_MAX_SIDE_PX,
+		maxHeight: WEB_PHOTO_MAX_SIDE_PX,
+	}).renderAsync();
+	const saved = await image.saveAsync({
+		base64: true,
+		compress: WEB_PHOTO_QUALITY,
+		format: SaveFormat.JPEG,
+	});
+	if (!saved.base64) throw new Error("base64가 비어 있음");
+	return `data:image/jpeg;base64,${saved.base64}`;
+}
+
 /**
  * 임시 사진을 앱 문서 폴더로 복사해 영구 경로를 돌려준다.
  * 같은 기록·종류로 다시 부르면 덮어쓴다 (재시도해도 사진이 하나만 남는다).
+ * 웹은 문서 폴더가 없으므로 줄인 data URL을 돌려준다.
  */
 export async function keepPhoto(
 	tempUri: string,
 	recordId: string,
 	kind: "before" | "after",
 ): Promise<string> {
+	if (Platform.OS === "web") return toWebPhotoDataUrl(tempUri);
 	const dir = new Directory(Paths.document, PHOTO_DIR_NAME);
 	dir.create({ intermediates: true, idempotent: true });
 	const target = new File(dir, `${recordId}-${kind}.jpg`);
@@ -62,8 +85,9 @@ export async function keepPhoto(
 	return target.uri;
 }
 
-/** 보관한 사진 삭제. 없으면 무시한다. */
+/** 보관한 사진 삭제. 없으면 무시한다. 웹은 사진이 기록 안에 있어 지울 파일이 없다. */
 export function deletePhoto(uri: string): void {
+	if (Platform.OS === "web") return;
 	try {
 		const file = new File(uri);
 		if (file.exists) file.delete();
