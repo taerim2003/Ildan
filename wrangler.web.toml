@@ -1,0 +1,9 @@
+# 웹 앱(Expo 웹 빌드) 배포 설정. 사진 분석 서버(server/wrangler.toml)와는 별개다.
+# 배포: npx expo export --platform web  →  cd server && npx wrangler deploy -c ../wrangler.web.toml
+name = "ildan-app"
+compatibility_date = "2026-10-01"
+
+[assets]
+directory = "./dist"
+# 앱 화면 주소(/camera 등)는 모두 index.html로 보내 앱이 화면을 고르게 한다 (SPA)
+not_found_handling = "single-page-application"

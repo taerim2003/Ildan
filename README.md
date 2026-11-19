@@ -66,6 +66,19 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 - 비용: 분석 1회 약 $0.006(프롬프트 캐시 적중 시) ~ $0.014(캐시 첫 저장 시). 캐시는 마지막 사용 후 5분 유지됩니다.
 - 로컬 서버(`npm run dev`)는 Durable Object의 미국 고정(`jurisdiction`)을 지원하지 않아 지역 고정 없이 실행됩니다(로그에 안내가 찍힘). 배포 서버는 미국에 고정됩니다.
 
+## 웹 앱 배포 (유저 테스트용)
+
+설치 없이 아이폰·안드로이드 브라우저에서 바로 여는 웹 버전입니다: **https://ildan-app.ildan.workers.dev**
+
+- 주소를 아는 사람은 누구나 열 수 있고, 사진 분석 1회마다 비용이 듭니다. 유저 테스트 기간이 끝나면 내리는 것을 검토합니다.
+- 웹에서는 청소 전·후 사진을 줄여서 브라우저 저장소에 기록과 함께 저장합니다. 브라우저 데이터를 지우면 기록도 사라집니다.
+- 다시 배포할 때(Cloudflare 로그인 필요, 저장소 루트에서):
+  ```bash
+  npx expo export --platform web
+  cd server && npx wrangler deploy -c ../wrangler.web.toml
+  ```
+  `server/` 안에서 `-c` 없이 `wrangler deploy`를 실행하면 분석 서버가 배포되니 주의합니다.
+
 ## 환경 변수와 보안
 
 - `.env`는 없어도 됩니다. 앱은 기본으로 배포된 분석 서버(`https://ildan-analyze.ildan.workers.dev`)를 씁니다. 값을 바꿀 때만 `.env.example`을 복사해 `.env`를 만듭니다. `.env`는 커밋하지 않습니다.
