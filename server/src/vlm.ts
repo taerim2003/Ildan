@@ -91,10 +91,11 @@ export async function analyzeImage(
     // 안전 분류기가 거절하면 같은 요청을 다른 모델로 자동 재시도한다 (거절 사유별 기본 경로).
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    // 정해진 코드를 고르는 분류라 생각(thinking)을 끄고, 노력 수준도 낮게 둔다.
+    // 정해진 코드를 고르는 분류라 생각(thinking)은 끈다. 노력 수준은 low였으나 같은 장면에서도
+    // 매번 다른 물건 몇 개가 빠져서 medium으로 올렸다 (2026-11-19).
     thinking: { type: "between_tools" },
     output_config: {
-      effort: "low",
+      effort: "medium",
       format: { type: "json_schema", schema: RESULT_SCHEMA },
     },
     // 프롬프트는 모든 요청에 같으므로 system에 두고 캐시한다. 사진은 그 뒤(messages)에 둔다.
