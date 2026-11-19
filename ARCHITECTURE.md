@@ -12,11 +12,12 @@
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간. 화면·저장과 무관한 순수 함수 |
-| `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)·기록 목록·제목과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`) |
+| `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)·기록 목록·제목과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`. 웹은 문서 폴더가 없어 긴 변 1024px로 줄인 JPEG data URL을 기록에 함께 저장) |
 | `lib/dev/` | 개발용 도구. `devLog.ts`: 테스트용 행동 로그(개발 모드에서만 콘솔에 `[devlog] {JSON}` 출력) |
 | `types/` | 데이터 계약 타입 |
 | `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/geminiProxy.ts`: 미국에 고정된 Durable Object에서 VLM 호출, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
 | `samples/` | 테스트용 방 사진과 정답 JSON |
+| `wrangler.web.toml` | 웹 앱(Expo 웹 빌드 `dist/`)을 Cloudflare에 정적 사이트로 배포하는 설정. 분석 서버와 별개 |
 
 ## 호출 관계
 
