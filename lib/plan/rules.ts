@@ -54,9 +54,9 @@ export const ACTION_DEFAULT_INSTRUCTIONS: Record<Action, string> = {
   recycle: "분리배출할 수 있게 따로 빼 둬요.",
   to_sink: "개수대로 가져가요.",
   to_laundry: "빨래통에 넣어요.",
-  put_away: "지금 자리에서 치워 한쪽에 둬요.",
+  put_away: "제자리에 둬요.",
   gather: "흩어진 것을 한곳에 모아요.",
-  straighten: "그 자리에서 가지런히 정돈해요.",
+  straighten: "반듯하게 정리해요.",
 };
 
 // --- heavy 모드: 분리 없이 크게 묶어 미션 수를 줄인다 ---
