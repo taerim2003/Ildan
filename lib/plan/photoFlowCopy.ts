@@ -9,7 +9,7 @@ export const PHOTO_FLOW_COPY = {
 	captureTitle: "작은 구역 하나면 충분해요.",
 	captureSubtitle: "지금 정리하고 싶은 곳을 비춰주세요.",
 	continueButton: "청소 시작하기",
-	previewHint: "사진이 흐리거나 구역이 잘리지 않았는지 확인해 주세요.",
+	previewHint: "사진이 흐리거나 구역이 잘리지 않았는지 확인해주세요.",
 	previewTitle: "사진 미리보기",
 	previewSubtitle: "촬영한 사진을 확인해 주세요",
 	retakeButton: "다시 촬영",
@@ -80,7 +80,7 @@ export const FLOW_COPY = {
 	recordsTitle: "나의 청소 기록",
 	noRecords: "아직 저장된 청소 기록이 없어요.",
 	openRecords: "지난 청소 기록",
-	recordFinishToday: "오늘은 여기까지",
+	recordFinishToday: "돌아가기",
 	saveFailed: "청소 기록을 저장하지 못했어요. 다시 시도해 주세요.",
 } as const;
 

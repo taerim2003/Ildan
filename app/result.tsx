@@ -136,13 +136,10 @@ export default function Achievement() {
 									counts.effective,
 								)}
 					</Text>
-					<Text style={styles.caption}>
-						{counts.effective === 0
-							? FLOW_COPY.noApplicableMissions
-							: counts.completed === counts.effective
-								? FLOW_COPY.allStepsDone
-								: FLOW_COPY.completed}
-					</Text>
+					{counts.effective > 0 &&
+					counts.completed === counts.effective ? (
+						<Text style={styles.caption}>{FLOW_COPY.allStepsDone}</Text>
+					) : null}
 					<Text style={styles.elapsed}>
 						{FLOW_COPY.elapsedMinutes(minutes)}
 					</Text>

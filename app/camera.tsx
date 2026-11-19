@@ -244,7 +244,12 @@ export default function CameraScreen() {
 					{problem ? (
 						<Text style={styles.errorText}>{problem.message}</Text>
 					) : null}
-					<Text style={styles.hint}>
+					<Text
+						style={[styles.hint, photoUri && styles.previewHint]}
+						numberOfLines={1}
+						adjustsFontSizeToFit
+						minimumFontScale={0.8}
+					>
 						{photoUri
 							? PHOTO_FLOW_COPY.previewHint
 							: isAfterPhoto
@@ -260,7 +265,7 @@ export default function CameraScreen() {
 						<View style={styles.previewActions}>
 							{(!problem || problem.canRetry) && (
 								<Pressable
-									style={styles.continueButton}
+									style={[styles.previewButton, styles.continueButton]}
 									onPress={() => void handleAnalyze()}
 								>
 									<Text style={styles.continueButtonText}>
@@ -272,7 +277,10 @@ export default function CameraScreen() {
 									</Text>
 								</Pressable>
 							)}
-							<Pressable style={styles.retakeButton} onPress={handleRetake}>
+							<Pressable
+								style={[styles.previewButton, styles.retakeButton]}
+								onPress={handleRetake}
+							>
 								<Text style={styles.retakeButtonText}>
 									{PHOTO_FLOW_COPY.retakeButton}
 								</Text>
@@ -367,6 +375,11 @@ const styles = StyleSheet.create({
 		backgroundColor: "rgba(0,0,0,0.42)",
 		marginBottom: 24,
 	},
+	previewHint: {
+		alignSelf: "stretch",
+		fontSize: 11,
+		paddingHorizontal: 10,
+	},
 	errorText: {
 		color: "#FFE0D8",
 		fontSize: 14,
@@ -390,24 +403,21 @@ const styles = StyleSheet.create({
 		backgroundColor: "#FFFFFF",
 	},
 	retakeButton: {
-		minWidth: 190,
-		alignItems: "center",
 		backgroundColor: "rgba(0,0,0,0.42)",
 		borderWidth: 1,
 		borderColor: "rgba(255,255,255,0.8)",
+	},
+	retakeButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+	previewActions: { alignItems: "center", gap: 12 },
+	previewButton: {
+		width: 220,
+		alignItems: "center",
 		borderRadius: 14,
 		paddingVertical: 16,
 		paddingHorizontal: 28,
 	},
-	retakeButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
-	previewActions: { alignItems: "center", gap: 12 },
 	continueButton: {
-		minWidth: 220,
-		alignItems: "center",
 		backgroundColor: "#2E9E5B",
-		borderRadius: 14,
-		paddingVertical: 16,
-		paddingHorizontal: 28,
 	},
 	continueButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
 });

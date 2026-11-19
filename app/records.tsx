@@ -119,8 +119,13 @@ export default function SavedRecords() {
 					);
 				})
 			)}
-			<Pressable style={styles.backButton} onPress={() => router.replace("/")}>
-				<Text style={styles.backText}>{FLOW_COPY.finishToday}</Text>
+			<Pressable
+				style={styles.backButton}
+				onPress={() =>
+					router.replace({ pathname: "/", params: { skipIntro: "1" } })
+				}
+			>
+				<Text style={styles.backText}>{FLOW_COPY.recordFinishToday}</Text>
 			</Pressable>
 		</ScrollView>
 	);

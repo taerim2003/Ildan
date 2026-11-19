@@ -14,7 +14,7 @@ import {
 import ViewShot, { type ViewShotRef } from "react-native-view-shot";
 import { getRecord, getRecordTitle, saveRecordTitle } from "../lib/db/records";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
-import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
+import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
 import { countSteps, displayCompletionRate } from "../lib/session/progress";
 import type { CleanRecord, CleanSession } from "../types/session";
 
@@ -230,16 +230,16 @@ export default function CleaningRecord() {
 						<View style={styles.stepStats}>
 							<Text style={styles.stepCount}>
 								{counts?.effective
-									? FLOW_COPY.stepCount(counts.completed, counts.effective)
+									? GUIDE_COPY.finishedStepCount(
+											counts.completed,
+											counts.effective,
+										)
 									: FLOW_COPY.noApplicableMissions}
 							</Text>
-							<Text style={styles.caption}>
-								{counts?.effective === 0
-									? FLOW_COPY.noApplicableMissions
-									: counts?.completed === counts?.effective
-										? FLOW_COPY.allStepsDone
-										: FLOW_COPY.completed}
-							</Text>
+							{counts?.effective &&
+							counts.completed === counts.effective ? (
+								<Text style={styles.caption}>{FLOW_COPY.allStepsDone}</Text>
+							) : null}
 							{session ? (
 								<Text style={styles.elapsed}>
 									◷ {FLOW_COPY.elapsedMinutes(minutes)}
@@ -289,7 +289,9 @@ export default function CleaningRecord() {
 					styles.secondaryButton,
 					compact && styles.compactSecondaryButton,
 				]}
-				onPress={() => router.replace("/")}
+				onPress={() =>
+					router.replace({ pathname: "/", params: { skipIntro: "1" } })
+				}
 			>
 				<Text style={styles.secondaryText}>{FLOW_COPY.recordFinishToday}</Text>
 			</Pressable>

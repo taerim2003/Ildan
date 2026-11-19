@@ -1,4 +1,4 @@
-import { Link } from "expo-router";
+import { Link, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
 	Animated,
@@ -13,6 +13,10 @@ import {
 import { getNickname, saveNickname } from "../lib/db/nickname";
 import { HOME_COPY } from "../lib/plan/homeCopy";
 import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
+
+function param(value: string | string[] | undefined): string {
+	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
 
 const SYMBOL_REVEAL_FRAMES = [
 	require("../assets/ssukssak-intro-reveal-01.png"),
@@ -31,17 +35,19 @@ const SYMBOL_REVEAL_FRAMES = [
 
 const getSymbolRevealFrame = (progress: number) => {
 	if (progress <= 0) return 0;
-	if (progress <= 5 / 12) {
-		return Math.ceil((progress / (5 / 12)) * 5);
-	}
-	return Math.min(12, 5 + Math.ceil(((progress - 5 / 12) / (7 / 12)) * 7));
+	return Math.min(
+		SYMBOL_REVEAL_FRAMES.length,
+		Math.ceil(progress * SYMBOL_REVEAL_FRAMES.length),
+	);
 };
 
 // 임시 화면: 개발 환경 확인용
 export default function Home() {
+	const params = useLocalSearchParams<{ skipIntro?: string | string[] }>();
+	const skipIntro = param(params.skipIntro) === "1";
 	const [introStage, setIntroStage] = useState<
 		"wordmark" | "logo" | "nickname" | "home"
-	>("wordmark");
+	>(skipIntro ? "home" : "wordmark");
 	const [nickname, setNickname] = useState("");
 	const [nicknameDraft, setNicknameDraft] = useState("");
 	const [nicknameError, setNicknameError] = useState("");
@@ -69,6 +75,11 @@ export default function Home() {
 	}, []);
 
 	useEffect(() => {
+		if (skipIntro) {
+			setIntroStage("home");
+			return;
+		}
+
 		const useNativeDriver = Platform.OS !== "web";
 
 		if (introStage === "wordmark") {
@@ -188,6 +199,7 @@ export default function Home() {
 		logoOpacity,
 		lowerWordmarkOpacity,
 		revealProgress,
+		skipIntro,
 	]);
 
 	const handleSaveNickname = async () => {
@@ -245,18 +257,21 @@ export default function Home() {
 			inputRange: [-1, 1],
 			outputRange: ["-6deg", "6deg"],
 		});
-
 		return (
 			<View style={styles.logoIntroContainer}>
 				<View style={styles.logoMark}>
-					{glyphFrame > 0 ? (
+					{SYMBOL_REVEAL_FRAMES.map((frame, index) => (
 						<Animated.Image
-							source={SYMBOL_REVEAL_FRAMES[glyphFrame - 1]}
-							accessibilityLabel="빗자루질 자국처럼 나타나는 형광 연두색 쓱싹 심볼"
-							style={[styles.logoLayer, { opacity: logoOpacity }]}
+							key={index}
+							source={frame}
+							accessible={false}
+							style={[
+								styles.logoLayer,
+								{ opacity: glyphFrame > index ? logoOpacity : 0 },
+							]}
 							resizeMode="contain"
 						/>
-					) : null}
+					))}
 					<Animated.Image
 						source={require("../assets/ssukssak-intro-mascot.png")}
 						accessibilityLabel="빗자루를 쓸고 심볼 위에 안착하는 캐릭터"
