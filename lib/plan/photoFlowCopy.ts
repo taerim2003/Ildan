@@ -34,7 +34,7 @@ export const FLOW_COPY = {
 	confirmArea: "이대로 할게요",
 	areaInputLabel: "사진에서 찾은 구역",
 	areaInputHint: "구역 이름은 1~30자로 입력해 주세요.",
-	noTargetSaved: "사진에 정리할 대상이 없어 기록했어요.",
+	noTargetNotSaved: "사진에서 정리할 대상을 찾지 못했어요. 이번 활동은 기록에 저장하지 않았어요.",
 	todayArea: "오늘 정리할 구역",
 	startNow: "지금 시작하기",
 	startingCleaning: "청소 단계를 준비하고 있어요...",

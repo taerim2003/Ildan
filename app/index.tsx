@@ -589,14 +589,11 @@ export default function Home() {
 				{HOME_COPY.greetingWithName(nickname)}
 			</Text>
 			<Link href="/camera" asChild>
-				<Pressable style={styles.button}>
+				<Pressable style={[styles.button, styles.startButton]}>
 					<View style={styles.startButtonContent}>
-						<Image
-							source={require("../assets/ssukssak-cheering-mascot.png")}
-							style={styles.startButtonMascot}
-							resizeMode="contain"
-							accessible={false}
-						/>
+						<Text style={styles.startButtonDiamond} accessible={false}>
+							💎
+						</Text>
 						<Text style={styles.buttonText}>시작하기</Text>
 					</View>
 				</Pressable>
@@ -736,13 +733,13 @@ const styles = StyleSheet.create({
 		borderBottomWidth: 4,
 		borderBottomColor: "#388655",
 	},
+	startButton: { minWidth: 230, paddingHorizontal: 24 },
 	startButtonContent: {
-		flexDirection: "row",
+		width: "100%",
 		alignItems: "center",
 		justifyContent: "center",
-		gap: 8,
 	},
-	startButtonMascot: { width: 22, height: 26 },
+	startButtonDiamond: { position: "absolute", left: 0, fontSize: 17 },
 	recordsButton: {
 		paddingVertical: 14,
 		paddingHorizontal: 24,

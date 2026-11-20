@@ -15,7 +15,7 @@ import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { buildPlan } from "../lib/plan/buildPlan";
 import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
 import type { AnalysisResult } from "../types/analysis";
-import type { CleanSession, NoTargetRecord } from "../types/session";
+import type { CleanSession } from "../types/session";
 
 function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
@@ -50,11 +50,11 @@ export default function ConfirmArea() {
 	const [areaName, setAreaName] = useState(analysis?.area ?? "");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
-	const [savedNoTarget, setSavedNoTarget] = useState(false);
+	const [noTargetHandled, setNoTargetHandled] = useState(false);
 
 	const retake = () => router.replace("/camera");
 	const continueFlow = async () => {
-		if (busy || savedNoTarget) return;
+		if (busy || noTargetHandled) return;
 		const confirmedArea = areaName.trim();
 		if (!confirmedArea || confirmedArea.length > 30) {
 			setMessage(FLOW_COPY.areaInputHint);
@@ -66,35 +66,29 @@ export default function ConfirmArea() {
 		}
 		setBusy(true);
 		setMessage("");
-		const now = new Date().toISOString();
-		const common = {
-			record_id: recordId,
-			before_photo_uri: before,
-			photo_width: Number(param(params.photoWidth)) || 0,
-			photo_height: Number(param(params.photoHeight)) || 0,
-			ai_area_name: analysis.area ?? "",
-			confirmed_area_name: confirmedArea,
-			captured_at: param(params.capturedAt) || now,
-			confirmed_at: now,
-			analysis_request_id: param(params.analysisRequestId),
-			prompt_version: param(params.promptVersion),
-		};
 		try {
 			if (analysis.status === "no_target") {
-				const record: NoTargetRecord = {
-					...common,
-					analysis_status: "no_target",
-					targets: [],
-				};
-				await confirmRecord(record);
-				setSavedNoTarget(true);
-				setMessage(FLOW_COPY.noTargetSaved);
+				setNoTargetHandled(true);
+				setMessage(FLOW_COPY.noTargetNotSaved);
 				return;
 			}
 			if (analysis.status !== "ok") {
 				setMessage(ANALYSIS_COPY.unreadable);
 				return;
 			}
+			const now = new Date().toISOString();
+			const common = {
+				record_id: recordId,
+				before_photo_uri: before,
+				photo_width: Number(param(params.photoWidth)) || 0,
+				photo_height: Number(param(params.photoHeight)) || 0,
+				ai_area_name: analysis.area ?? "",
+				confirmed_area_name: confirmedArea,
+				captured_at: param(params.capturedAt) || now,
+				confirmed_at: now,
+				analysis_request_id: param(params.analysisRequestId),
+				prompt_version: param(params.promptVersion),
+			};
 			const built = buildPlan({
 				session_id: recordId,
 				confirmed_area_name: confirmedArea,
@@ -183,7 +177,7 @@ export default function ConfirmArea() {
 				<Text style={styles.prompt}>{FLOW_COPY.areaPrompt}</Text>
 				{message ? <Text style={styles.message}>{message}</Text> : null}
 				<View style={styles.actions}>
-					{savedNoTarget ? (
+					{noTargetHandled ? (
 						<Pressable
 							style={styles.primaryButton}
 							onPress={() => router.replace("/")}
