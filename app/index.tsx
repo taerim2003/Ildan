@@ -1,4 +1,4 @@
-import { Link, useLocalSearchParams } from "expo-router";
+import { Link, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
 	Animated,
@@ -67,8 +67,8 @@ export default function Home() {
 		skipIntro?: string | string[];
 		previewOnboarding?: string | string[];
 	}>();
-	const skipIntro = param(params.skipIntro) === "1";
 	const previewOnboarding = param(params.previewOnboarding) === "1";
+	const skipIntro = param(params.skipIntro) === "1" && !previewOnboarding;
 	const [introStage, setIntroStage] = useState<
 		"wordmark" | "logo" | "nickname" | "motivation" | "privacy" | "home"
 	>(skipIntro ? "home" : "wordmark");
@@ -130,6 +130,15 @@ export default function Home() {
 				console.error(error);
 				setNicknameError(HOME_COPY.loadFailed);
 			});
+	}, [previewOnboarding]);
+
+	useEffect(() => {
+		if (!previewOnboarding) return;
+		setNickname("");
+		setNicknameDraft("");
+		setMotivationAnswers([0, 0, 0]);
+		setMotivationQuestionIndex(0);
+		setIntroStage("wordmark");
 	}, [previewOnboarding]);
 
 	useEffect(() => {
@@ -293,13 +302,26 @@ export default function Home() {
 
 	const handleFinishOnboarding = async () => {
 		try {
-			await saveCleaningMotivation(motivationAnswers);
-			await saveNickname(nickname);
+			if (!previewOnboarding) {
+				await saveCleaningMotivation(motivationAnswers);
+				await saveNickname(nickname);
+			}
 			setIntroStage("home");
 		} catch (error) {
 			console.error(error);
 			setMotivationError(MOTIVATION_ONBOARDING_COPY.saveFailed);
 		}
+	};
+
+	const handlePreviewOnboarding = () => {
+		setNickname("");
+		setNicknameDraft("");
+		setNicknameError("");
+		setMotivationAnswers([0, 0, 0]);
+		setMotivationQuestionIndex(0);
+		setMotivationError("");
+		setIntroStage("wordmark");
+		router.replace({ pathname: "/", params: { previewOnboarding: "1" } });
 	};
 
 	if (introStage === "wordmark") {
@@ -608,6 +630,15 @@ export default function Home() {
 					<Text style={styles.recordsButtonText}>📒 {FLOW_COPY.openRecords}</Text>
 				</Pressable>
 			</Link>
+			{__DEV__ ? (
+				<Pressable
+					style={styles.previewOnboardingButton}
+					onPress={handlePreviewOnboarding}
+					accessibilityRole="button"
+				>
+					<Text style={styles.previewOnboardingText}>온보딩 다시 보기</Text>
+				</Pressable>
+			) : null}
 		</View>
 	);
 }
@@ -754,6 +785,8 @@ const styles = StyleSheet.create({
 		borderColor: "#E3EBD9",
 	},
 	recordsButtonText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
+	previewOnboardingButton: { alignSelf: "center", padding: 10, marginTop: 6 },
+	previewOnboardingText: { color: "#829087", fontSize: 12, fontWeight: "600" },
 	buttonText: {
 		color: "#FFFFFF",
 		fontFamily: APP_FONT_FAMILY,
