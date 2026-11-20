@@ -2,12 +2,14 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
 	Image,
+	Modal,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
 	View,
 } from "react-native";
+import { getNickname } from "../lib/db/nickname";
 import { getRecord, keepPhoto, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { FLOW_COPY, PHOTO_FLOW_COPY } from "../lib/plan/photoFlowCopy";
@@ -25,8 +27,13 @@ export default function ComparePhotos() {
 	const sessionId = param(params.sessionId);
 	const after = param(params.after);
 	const [session, setSession] = useState<CleanSession | null>(null);
+	const [nickname, setNickname] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
+	const [expandedPhoto, setExpandedPhoto] = useState<{
+		uri: string;
+		label: string;
+	} | null>(null);
 
 	useEffect(() => {
 		let active = true;
@@ -51,6 +58,11 @@ export default function ComparePhotos() {
 				console.error(error);
 				if (active) setMessage(FLOW_COPY.saveFailed);
 			});
+		getNickname()
+			.then((savedNickname) => {
+				if (active) setNickname(savedNickname ?? "");
+			})
+			.catch((error: unknown) => console.error(error));
 		return () => {
 			active = false;
 		};
@@ -83,26 +95,63 @@ export default function ComparePhotos() {
 	}
 
 	return (
+		<>
 		<ScrollView contentContainerStyle={styles.container}>
-			<Text style={styles.title}>{FLOW_COPY.compareTitle}</Text>
+			<Text style={styles.title}>
+				{FLOW_COPY.compareTitle(nickname)}
+			</Text>
 			<Text style={styles.description}>{FLOW_COPY.compareDescription}</Text>
 			<View style={styles.comparisonCard}>
 				<View style={styles.imageColumn}>
-					<Text style={styles.label}>{FLOW_COPY.before}</Text>
-					<Image
-						source={{ uri: session.before_photo_uri }}
-						style={styles.image}
-						resizeMode="cover"
-					/>
-				</View>
-				<View style={styles.imageColumn}>
-					<Text style={styles.label}>{FLOW_COPY.after}</Text>
-					{session.after_photo_uri ? (
+					<View style={[styles.labelPill, styles.beforePill]}>
+						<Text style={styles.label}>☁ {FLOW_COPY.before}</Text>
+					</View>
+					<Pressable
+						style={({ pressed }) => [
+							styles.imageButton,
+							pressed && styles.imagePressed,
+						]}
+						onPress={() =>
+							setExpandedPhoto({
+								uri: session.before_photo_uri,
+								label: FLOW_COPY.before,
+							})
+						}
+						accessibilityRole="button"
+						accessibilityLabel={`${FLOW_COPY.before} 사진 크게 보기`}
+					>
 						<Image
-							source={{ uri: session.after_photo_uri }}
+							source={{ uri: session.before_photo_uri }}
 							style={styles.image}
 							resizeMode="cover"
 						/>
+					</Pressable>
+				</View>
+				<View style={styles.imageColumn}>
+					<View style={[styles.labelPill, styles.afterPill]}>
+						<Text style={styles.label}>✨ {FLOW_COPY.after}</Text>
+					</View>
+					{session.after_photo_uri ? (
+						<Pressable
+							style={({ pressed }) => [
+								styles.imageButton,
+								pressed && styles.imagePressed,
+							]}
+							onPress={() =>
+								setExpandedPhoto({
+									uri: session.after_photo_uri ?? "",
+									label: FLOW_COPY.after,
+								})
+							}
+							accessibilityRole="button"
+							accessibilityLabel={`${FLOW_COPY.after} 사진 크게 보기`}
+						>
+							<Image
+								source={{ uri: session.after_photo_uri }}
+								style={styles.image}
+								resizeMode="cover"
+							/>
+						</Pressable>
 					) : (
 						<View style={styles.imagePlaceholder} />
 					)}
@@ -132,6 +181,34 @@ export default function ComparePhotos() {
 				</Text>
 			</Pressable>
 		</ScrollView>
+		<Modal
+			visible={expandedPhoto !== null}
+			transparent
+			animationType="fade"
+			statusBarTranslucent
+			onRequestClose={() => setExpandedPhoto(null)}
+		>
+			<Pressable
+				style={styles.photoModal}
+				onPress={() => setExpandedPhoto(null)}
+				accessibilityRole="button"
+				accessibilityLabel="확대 사진 닫기"
+			>
+				<Text style={styles.modalLabel}>{expandedPhoto?.label}</Text>
+				{expandedPhoto ? (
+					<Image
+						source={{ uri: expandedPhoto.uri }}
+						style={styles.expandedImage}
+						resizeMode="contain"
+						pointerEvents="none"
+					/>
+				) : null}
+				<View style={styles.closeButton} pointerEvents="none">
+					<Text style={styles.closeButtonText}>×</Text>
+				</View>
+			</Pressable>
+		</Modal>
+		</>
 	);
 }
 
@@ -140,19 +217,26 @@ const styles = StyleSheet.create({
 		flex: 1,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 		padding: 24,
 	},
 	container: {
 		flexGrow: 1,
 		padding: 24,
-		paddingTop: 76,
-		backgroundColor: "#F7FAF7",
+		paddingTop: 48,
+		backgroundColor: "#FFF9F0",
 	},
-	title: { fontSize: 24, lineHeight: 33, fontWeight: "700", color: "#117354" },
+	title: {
+		fontSize: 24,
+		lineHeight: 34,
+		fontWeight: "800",
+		color: "#246B49",
+		textAlign: "center",
+	},
 	description: {
 		fontSize: 14,
-		color: "#697D70",
+		color: "#718078",
+		textAlign: "center",
 		marginTop: 10,
 		marginBottom: 24,
 	},
@@ -160,18 +244,67 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 		gap: 12,
 		padding: 14,
-		borderRadius: 24,
-		backgroundColor: "#EAF2EC",
+		borderRadius: 28,
+		borderWidth: 1,
+		borderColor: "#E6EBDD",
+		backgroundColor: "#FFFFFF",
 	},
 	imageColumn: { flex: 1, alignItems: "center" },
+	labelPill: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, marginBottom: 8 },
+	beforePill: { backgroundColor: "#EEF3F4" },
+	afterPill: { backgroundColor: "#F0F8DF" },
 	label: {
 		fontSize: 15,
 		fontWeight: "700",
 		color: "#117354",
-		marginBottom: 10,
+		marginBottom: 2,
 	},
-	image: { width: "100%", height: 210 },
-	imagePlaceholder: { width: "100%", height: 210, backgroundColor: "#DDEBE1" },
+	imageButton: {
+		width: "100%",
+		height: 210,
+		overflow: "hidden",
+		borderRadius: 18,
+		borderWidth: 2,
+		borderColor: "#FFFFFF",
+		backgroundColor: "#F0F4EC",
+	},
+	imagePressed: { opacity: 0.82 },
+	image: { width: "100%", height: "100%" },
+	imagePlaceholder: {
+		width: "100%",
+		height: 210,
+		backgroundColor: "#F0F4EC",
+		borderRadius: 18,
+	},
+	photoModal: {
+		flex: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "rgba(0,0,0,0.94)",
+		paddingHorizontal: 16,
+		paddingVertical: 56,
+	},
+	modalLabel: {
+		position: "absolute",
+		top: 54,
+		left: 24,
+		color: "#FFFFFF",
+		fontSize: 16,
+		fontWeight: "700",
+	},
+	expandedImage: { width: "100%", height: "100%" },
+	closeButton: {
+		position: "absolute",
+		top: 42,
+		right: 18,
+		width: 44,
+		height: 44,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: 22,
+		backgroundColor: "rgba(255,255,255,0.16)",
+	},
+	closeButtonText: { color: "#FFFFFF", fontSize: 32, lineHeight: 36 },
 	message: {
 		color: "#B54738",
 		fontSize: 13,
@@ -180,8 +313,10 @@ const styles = StyleSheet.create({
 	},
 	primaryButton: {
 		alignItems: "center",
-		backgroundColor: "#117354",
-		borderRadius: 16,
+		backgroundColor: "#55A96D",
+		borderRadius: 24,
+		borderBottomWidth: 4,
+		borderBottomColor: "#388655",
 		paddingVertical: 15,
 		marginTop: 10,
 	},
@@ -189,10 +324,10 @@ const styles = StyleSheet.create({
 	secondaryButton: {
 		alignItems: "center",
 		borderWidth: 1,
-		borderColor: "#117354",
-		borderRadius: 16,
+		borderColor: "#D8E5CE",
+		borderRadius: 22,
 		paddingVertical: 14,
 		marginTop: 5,
 	},
-	secondaryText: { color: "#117354", fontSize: 14, fontWeight: "600" },
+	secondaryText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
 });

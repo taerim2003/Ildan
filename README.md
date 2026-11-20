@@ -105,4 +105,5 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 
 - `assets/ssukssak-logo.png`, `assets/ssukssak-wordmark.png`: 사용자가 제공한 로고 이미지에서 만든 심볼·워드마크.
 - `assets/ssukssak-intro-*.png`: 사용자가 제공한 마스코트 이미지를 바탕으로 만든 인트로 애니메이션과 프레임.
+- `assets/ssukssak-cheering-mascot.png`, `assets/ssukssak-completion-mascot*.png`: 사용자가 제공한 마스코트 참고 이미지를 바탕으로 생성한 온보딩·청소 완료 화면용 이미지.
 - `assets/`의 아이콘·스플래시 이미지: Expo 기본 템플릿 이미지(임시). 앱 전용 이미지로 바꿀 예정입니다.

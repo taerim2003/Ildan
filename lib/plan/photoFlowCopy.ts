@@ -42,7 +42,10 @@ export const FLOW_COPY = {
 	pauseDescription: "지금까지도 충분히 잘하고 있어요.",
 	continueCleaning: "계속하기",
 	finishHere: "여기서 마무리하기",
-	compareTitle: "달라진 공간을 확인해 보세요.",
+	compareTitle: (nickname: string) =>
+		nickname
+			? `오늘도 수고한 ${nickname}님, 정말 멋진걸요?`
+			: "오늘도 수고한 당신, 정말 멋진걸요?",
 	compareDescription: "정리 전후의 모습을 한눈에 확인해 봐요.",
 	before: "청소 전",
 	after: "청소 후",

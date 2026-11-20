@@ -5,18 +5,25 @@ import {
 	Easing,
 	Image,
 	Modal,
+	Platform,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
+	type TextStyle,
 	useWindowDimensions,
 	View,
 } from "react-native";
 import { getNickname } from "../lib/db/nickname";
+import {
+	getCleaningMotivation,
+	type MotivationLevel,
+} from "../lib/db/cleaningMotivation";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { HOME_COPY } from "../lib/plan/homeCopy";
+import { MOTIVATION_GUIDE_PROMPT } from "../lib/plan/motivationCopy";
 import {
 	FLOW_COPY,
 	GUIDE_COPY,
@@ -38,6 +45,10 @@ function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
+const KEEP_KOREAN_WORDS_TOGETHER = {
+	wordBreak: "keep-all",
+} as unknown as TextStyle;
+
 export default function Guide() {
 	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
 	const sessionId = param(params.sessionId);
@@ -49,10 +60,13 @@ export default function Guide() {
 	);
 	const [session, setSession] = useState<CleanSession | null>(null);
 	const [nickname, setNickname] = useState("");
+	const [motivationLevel, setMotivationLevel] = useState<MotivationLevel>("medium");
 	const [loading, setLoading] = useState(true);
 	const [pausedModal, setPausedModal] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [completionMascotForward, setCompletionMascotForward] = useState(false);
 	const progress = useRef(new Animated.Value(0)).current;
+	const completionMascotMotion = useRef(new Animated.Value(0)).current;
 
 	useEffect(() => {
 		let active = true;
@@ -72,6 +86,11 @@ export default function Guide() {
 			.finally(() => active && setLoading(false));
 		getNickname()
 			.then((savedNickname) => active && setNickname(savedNickname ?? ""))
+			.catch((error: unknown) => console.error(error));
+		getCleaningMotivation()
+			.then((motivation) => {
+				if (active && motivation) setMotivationLevel(motivation.level);
+			})
 			.catch((error: unknown) => console.error(error));
 		return () => {
 			active = false;
@@ -100,6 +119,36 @@ export default function Guide() {
 		animation.start();
 		return () => animation.stop();
 	}, [progress, progressFraction]);
+
+	useEffect(() => {
+		if (!done) return;
+		const useNativeDriver = Platform.OS !== "web";
+		const frameTimer = setInterval(() => {
+			setCompletionMascotForward((forward) => !forward);
+		}, 520);
+		const animation = Animated.loop(
+			Animated.sequence([
+				Animated.timing(completionMascotMotion, {
+					toValue: 1,
+					duration: 520,
+					easing: Easing.out(Easing.quad),
+					useNativeDriver,
+				}),
+				Animated.timing(completionMascotMotion, {
+					toValue: 0,
+					duration: 520,
+					easing: Easing.inOut(Easing.quad),
+					useNativeDriver,
+				}),
+			]),
+		);
+		animation.start();
+		return () => {
+			animation.stop();
+			clearInterval(frameTimer);
+			completionMascotMotion.setValue(0);
+		};
+	}, [completionMascotMotion, done]);
 
 	const openAfterPhoto = () => {
 		if (!session) return;
@@ -298,6 +347,36 @@ export default function Guide() {
 			)}
 			{done ? (
 				<View style={styles.doneContent}>
+					<Animated.Image
+						source={
+							completionMascotForward
+								? require("../assets/ssukssak-completion-mascot-forward.png")
+								: require("../assets/ssukssak-completion-mascot.png")
+						}
+						accessible
+						accessibilityLabel="엄지 척과 손 흔들기로 축하하는 쓱싹 마스코트"
+						resizeMode="contain"
+						style={[
+							styles.completionMascot,
+							compact && styles.compactCompletionMascot,
+							{
+								transform: [
+									{
+										translateY: completionMascotMotion.interpolate({
+											inputRange: [0, 1],
+											outputRange: [0, -6],
+										}),
+									},
+									{
+										scale: completionMascotMotion.interpolate({
+											inputRange: [0, 1],
+											outputRange: [0.98, 1.03],
+										}),
+									},
+								],
+							},
+						]}
+					/>
 					<Text
 						style={[
 							styles.completionMessage,
@@ -306,6 +385,7 @@ export default function Guide() {
 					>
 						{HOME_COPY.completionWithName(nickname)}
 					</Text>
+					<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
 					{plan.optional_tasks.length > 0 ? (
 						<View style={styles.tips}>
 							<Text style={styles.tipsTitle}>{ANALYSIS_COPY.tipsTitle}</Text>
@@ -319,19 +399,71 @@ export default function Guide() {
 				</View>
 			) : currentStep ? (
 				<View style={[styles.stepCard, compact && styles.compactStepCard]}>
-					<Text style={[styles.stepTitle, compact && styles.compactStepTitle]}>
+					<View style={styles.stepRibbon}>
+						<Text style={styles.stepRibbonText}>🧹 오늘의 미션</Text>
+					</View>
+					<Text
+						lineBreakStrategyIOS="hangul-word"
+						textBreakStrategy="highQuality"
+						style={[
+							styles.stepTitle,
+							compact && styles.compactStepTitle,
+							Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+						]}
+					>
 						{currentStep.title}
+					</Text>
+					<Text
+						lineBreakStrategyIOS="hangul-word"
+						textBreakStrategy="highQuality"
+						style={[
+							styles.motivationPrompt,
+							Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+						]}
+					>
+						{MOTIVATION_GUIDE_PROMPT[motivationLevel]}
 					</Text>
 					{currentStep.items.length === 1 ? (
 						// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
-						<Text style={styles.stepInstruction}>{currentStep.instruction}</Text>
+						<Text
+							lineBreakStrategyIOS="hangul-word"
+							textBreakStrategy="highQuality"
+							style={[
+								styles.stepInstruction,
+								Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+							]}
+						>
+							{currentStep.instruction}
+						</Text>
 					) : (
 						// heavy 모드에서 합친 미션: 물체별 이름과 할 일
 						<ScrollView style={styles.itemList}>
 							{currentStep.items.map((item) => (
 								<View key={item.target_id} style={styles.item}>
-									<Text style={styles.itemName}>{item.name}</Text>
-									<Text style={styles.itemInstruction}>{item.instruction}</Text>
+									<Text
+										lineBreakStrategyIOS="hangul-word"
+										textBreakStrategy="highQuality"
+										style={[
+											styles.itemName,
+											Platform.OS === "web"
+												? KEEP_KOREAN_WORDS_TOGETHER
+												: undefined,
+										]}
+									>
+										{item.name}
+									</Text>
+									<Text
+										lineBreakStrategyIOS="hangul-word"
+										textBreakStrategy="highQuality"
+										style={[
+											styles.itemInstruction,
+											Platform.OS === "web"
+												? KEEP_KOREAN_WORDS_TOGETHER
+												: undefined,
+										]}
+									>
+										{item.instruction}
+									</Text>
 								</View>
 							))}
 						</ScrollView>
@@ -409,7 +541,7 @@ const styles = StyleSheet.create({
 		flex: 1,
 		alignItems: "center",
 		justifyContent: "flex-start",
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 		paddingHorizontal: 20,
 		paddingTop: 48,
 		paddingBottom: 24,
@@ -421,7 +553,7 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		padding: 24,
 		gap: 16,
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 	},
 	errorText: { color: "#117354", fontSize: 15, textAlign: "center" },
 	photoArea: { width: "100%", marginBottom: 14 },
@@ -476,12 +608,23 @@ const styles = StyleSheet.create({
 		width: "100%",
 		flex: 1,
 		minHeight: 0,
-		borderRadius: 24,
-		backgroundColor: "#EAF2EC",
+		borderRadius: 28,
+		borderWidth: 1,
+		borderColor: "#E2EBD9",
+		backgroundColor: "#F2F8E8",
 		padding: 20,
 		marginBottom: 10,
 	},
 	compactStepCard: { padding: 16, marginBottom: 8 },
+	stepRibbon: {
+		alignSelf: "flex-start",
+		paddingHorizontal: 13,
+		paddingVertical: 7,
+		borderRadius: 999,
+		backgroundColor: "#FFF0C9",
+		marginBottom: 14,
+	},
+	stepRibbonText: { color: "#8C6B2E", fontSize: 13, fontWeight: "700" },
 	stepTitle: {
 		fontSize: 22,
 		lineHeight: 30,
@@ -489,8 +632,27 @@ const styles = StyleSheet.create({
 		color: "#117354",
 		marginBottom: 12,
 	},
+	motivationPrompt: {
+		color: "#82683B",
+		fontSize: 14,
+		lineHeight: 21,
+		fontWeight: "600",
+		backgroundColor: "#FFF5DF",
+		borderRadius: 17,
+		paddingHorizontal: 14,
+		paddingVertical: 11,
+		marginBottom: 14,
+	},
 	compactStepTitle: { fontSize: 20, lineHeight: 26, marginBottom: 8 },
-	stepInstruction: { color: "#44574B", fontSize: 16, lineHeight: 24 },
+	stepInstruction: {
+		color: "#44574B",
+		fontSize: 16,
+		lineHeight: 25,
+		backgroundColor: "#FFFFFF",
+		borderRadius: 18,
+		paddingHorizontal: 15,
+		paddingVertical: 13,
+	},
 	itemList: { flexGrow: 0 },
 	item: {
 		paddingVertical: 8,
@@ -504,6 +666,9 @@ const styles = StyleSheet.create({
 		lineHeight: 19,
 		marginTop: 3,
 	},
+	completionMascot: { width: 200, height: 240, marginBottom: 6 },
+	compactCompletionMascot: { width: 145, height: 174 },
+	completionConfetti: { color: "#E9A848", fontSize: 22, marginTop: 4 },
 	doneContent: {
 		flex: 1,
 		width: "100%",
@@ -514,7 +679,7 @@ const styles = StyleSheet.create({
 		width: "100%",
 		padding: 14,
 		borderRadius: 18,
-		backgroundColor: "#EAF2EC",
+		backgroundColor: "#FFF0D6",
 		alignItems: "center",
 		marginBottom: 12,
 	},
@@ -546,7 +711,7 @@ const styles = StyleSheet.create({
 		marginTop: 22,
 		padding: 16,
 		borderRadius: 18,
-		backgroundColor: "#EAF2EC",
+		backgroundColor: "#F2F8E8",
 	},
 	tipsTitle: {
 		color: "#117354",
@@ -559,10 +724,12 @@ const styles = StyleSheet.create({
 	button: {
 		width: "100%",
 		alignItems: "center",
-		backgroundColor: "#117354",
+		backgroundColor: "#55A96D",
 		paddingVertical: 15,
 		paddingHorizontal: 20,
-		borderRadius: 15,
+		borderRadius: 24,
+		borderBottomWidth: 4,
+		borderBottomColor: "#388655",
 		marginTop: 10,
 	},
 	raisedButton: { marginBottom: 24 },
@@ -577,13 +744,13 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		backgroundColor: "#FFFFFF",
 		borderWidth: 1,
-		borderColor: "#117354",
+		borderColor: "#D8E5CE",
 		paddingVertical: 13,
 		paddingHorizontal: 20,
-		borderRadius: 15,
+		borderRadius: 22,
 		marginTop: 8,
 	},
-	skipButtonText: { color: "#117354", fontSize: 15, fontWeight: "600" },
+	skipButtonText: { color: "#56805E", fontSize: 15, fontWeight: "600" },
 	disabled: { opacity: 0.6 },
 	modalBackdrop: {
 		flex: 1,
@@ -597,7 +764,7 @@ const styles = StyleSheet.create({
 		borderRadius: 24,
 		padding: 20,
 		alignItems: "center",
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 	},
 	modalTitle: { color: "#117354", fontSize: 20, fontWeight: "700" },
 	modalDescription: {

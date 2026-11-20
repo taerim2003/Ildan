@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
 		flexGrow: 1,
 		padding: 24,
 		paddingTop: 64,
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 	},
 	title: {
 		color: "#117354",
@@ -151,8 +151,10 @@ const styles = StyleSheet.create({
 		marginTop: 40,
 	},
 	card: {
-		borderRadius: 20,
-		backgroundColor: "#EAF2EC",
+		borderRadius: 26,
+		borderWidth: 1,
+		borderColor: "#E2EBD9",
+		backgroundColor: "#F2F8E8",
 		padding: 14,
 		marginBottom: 14,
 	},
