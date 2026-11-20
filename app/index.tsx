@@ -51,6 +51,12 @@ const getSymbolRevealFrame = (progress: number) => {
 	);
 };
 
+const APP_FONT_FAMILY = Platform.select({
+	android: "sans-serif",
+	ios: "System",
+	web: "system-ui",
+});
+
 const KEEP_KOREAN_WORDS_TOGETHER = {
 	wordBreak: "keep-all",
 } as unknown as TextStyle;
@@ -748,7 +754,12 @@ const styles = StyleSheet.create({
 		borderColor: "#E3EBD9",
 	},
 	recordsButtonText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
-	buttonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
+	buttonText: {
+		color: "#FFFFFF",
+		fontFamily: APP_FONT_FAMILY,
+		fontSize: 17,
+		fontWeight: "600",
+	},
 	nicknameInput: {
 		borderWidth: 1,
 		borderColor: "#DDE8D8",

@@ -195,6 +195,26 @@ export default function Guide() {
 		});
 	};
 
+	const skipAfterPhoto = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		try {
+			await updateSession(session.session_id, (current) => ({
+				...current,
+				after_photo_uri: null,
+				after_captured_at: null,
+				after_photo_status: "skipped",
+				c_stage: "result",
+			}));
+			devLog("after_photo_skipped", { session_id: session.session_id });
+			router.replace({ pathname: "/result", params: { sessionId } });
+		} catch (error) {
+			console.error(error);
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	const handleStepAction = async (action: StepAction) => {
 		if (!session || busy || !session.current_step_id) return;
 		setBusy(true);
@@ -523,14 +543,30 @@ export default function Guide() {
 				</View>
 			)}
 			{done ? (
-				<Pressable
-					style={[styles.button, styles.raisedButton]}
-					onPress={openAfterPhoto}
-				>
-					<Text style={styles.buttonText}>
-						{PHOTO_FLOW_COPY.afterCaptureTitle}
-					</Text>
-				</Pressable>
+				<View style={styles.doneActions}>
+					<Pressable
+						style={[styles.button, styles.raisedButton, busy && styles.disabled]}
+						onPress={openAfterPhoto}
+						disabled={busy}
+					>
+						<Text style={styles.buttonText}>
+							{PHOTO_FLOW_COPY.afterCaptureTitle}
+						</Text>
+					</Pressable>
+					<Pressable
+						style={[
+							styles.skipButton,
+							styles.skipAfterPhotoButton,
+							busy && styles.disabled,
+						]}
+						onPress={() => void skipAfterPhoto()}
+						disabled={busy}
+					>
+						<Text style={styles.skipButtonText}>
+							{PHOTO_FLOW_COPY.afterPhotoSkipButton}
+						</Text>
+					</Pressable>
+				</View>
 			) : (
 				<View style={styles.actions}>
 					<Pressable
@@ -595,6 +631,7 @@ const styles = StyleSheet.create({
 		paddingBottom: 24,
 	},
 	compactContainer: { paddingTop: 36, paddingBottom: 16 },
+	doneActions: { width: "100%" },
 	errorScreen: {
 		flex: 1,
 		justifyContent: "center",
@@ -783,7 +820,7 @@ const styles = StyleSheet.create({
 		borderBottomColor: "#388655",
 		marginTop: 10,
 	},
-	raisedButton: { marginBottom: 24 },
+	raisedButton: { marginBottom: 8 },
 	buttonText: {
 		color: "#FFFFFF",
 		fontSize: 16,
@@ -803,6 +840,7 @@ const styles = StyleSheet.create({
 		borderRadius: 22,
 		marginTop: 8,
 	},
+	skipAfterPhotoButton: { marginTop: 0 },
 	skipButtonText: { color: "#56805E", fontSize: 15, fontWeight: "600" },
 	disabled: { opacity: 0.6 },
 	modalBackdrop: {

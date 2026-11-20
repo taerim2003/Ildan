@@ -1,8 +1,9 @@
 export const PHOTO_FLOW_COPY = {
 	afterCaptureHint: "청소 전 사진과 비슷한 구도로 촬영해 주세요.",
-	afterCaptureTitle: "청소가 끝난 구역을 촬영해 주세요.",
+	afterCaptureTitle: "청소가 끝난 구역을 촬영해 주세요",
 	afterCaptureScreenTitle: "청소 완료 구역을 촬영해주세요.",
 	afterPhotoContinueButton: "전후 모습 비교하기",
+	afterPhotoSkipButton: "다음에 할게요",
 	retakeAfterButton: "다시 촬영하기",
 	afterPhotoSubtitle: "정리한 구역을 같은 위치에서 찍어주세요",
 	afterPreviewTitle: "청소 후 사진 확인",
@@ -77,9 +78,8 @@ export const FLOW_COPY = {
 	loadingRecord: "청소 기록을 불러오고 있어요...",
 	recordNotFound: "저장된 기록을 찾을 수 없어요.",
 	recordsTitle: "나의 청소 기록",
-	recordsTitleFor: (nickname: string) =>
-		nickname ? `${nickname}님의 청소 기록` : "나의 청소 기록",
-	recordsEyebrow: "🧺 차곡차곡 모인 순간",
+	recordsEyebrowFor: (nickname: string) =>
+		nickname ? `🧺 차곡차곡 모인 ${nickname}의 이야기` : "🧺 차곡차곡 모인 순간",
 	recordsDescription: "조금씩 해낸 순간들이 포근하게 모였어요.",
 	noRecords: "아직 저장된 청소 기록이 없어요.",
 	calendarView: "달력으로 보기",

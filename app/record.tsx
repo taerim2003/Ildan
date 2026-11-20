@@ -225,9 +225,7 @@ export default function CleaningRecord() {
 									styles.noAfterPhoto,
 									{ height: photoHeight },
 								]}
-							>
-								<Text style={styles.noAfterText}>{ANALYSIS_COPY.noTarget}</Text>
-							</View>
+							/>
 						)}
 					</View>
 					<View style={[styles.stats, compact && styles.compactStats]}>
@@ -409,7 +407,6 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		padding: 6,
 	},
-	noAfterText: { color: "#697D70", fontSize: 10, textAlign: "center" },
 	photoModal: {
 		flex: 1,
 		alignItems: "center",

@@ -1,16 +1,17 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
 	Image,
 	Modal,
+	Platform,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
-	TextInput,
+	type TextProps,
 	View,
 } from "react-native";
-import { getNickname } from "../lib/db/nickname";
 import {
 	getFavoriteRecordIds,
 	getRecords,
@@ -19,6 +20,7 @@ import {
 } from "../lib/db/records";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
+import { getNickname } from "../lib/db/nickname";
 import { countSteps, displayCompletionRate } from "../lib/session/progress";
 import type { CleanRecord, CleanSession } from "../types/session";
 
@@ -37,26 +39,52 @@ function recordDateKey(record: CleanRecord): string {
 	return dateKey(new Date(record.captured_at));
 }
 
+const ARCHIVE_FONT_FAMILY = Platform.select({
+	android: "sans-serif",
+	ios: "System",
+	web: "system-ui",
+});
+
+function ArchiveText(props: TextProps) {
+	return (
+		<Text
+			{...props}
+			style={[
+				{ fontFamily: ARCHIVE_FONT_FAMILY, fontWeight: "600" },
+				props.style,
+			]}
+		/>
+	);
+}
+
 export default function SavedRecords() {
+	const insets = useSafeAreaInsets();
 	const [records, setRecords] = useState<CleanRecord[]>([]);
 	const [titles, setTitles] = useState<Record<string, string>>({});
-	const [nickname, setNickname] = useState("");
 	const [favoriteRecordIds, setFavoriteRecordIds] = useState<string[]>([]);
+	const [nickname, setNickname] = useState("");
 	const [loading, setLoading] = useState(true);
 	const [viewMode, setViewMode] = useState<
 		"calendar" | "cards" | "favorites"
 	>("calendar");
 	const [monthPickerVisible, setMonthPickerVisible] = useState(false);
-	const [pickerYear, setPickerYear] = useState("");
+	const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
 	const [pickerMonth, setPickerMonth] = useState(1);
+	const [firstRecordYear, setFirstRecordYear] = useState(() =>
+		new Date().getFullYear(),
+	);
 	const [calendarMonth, setCalendarMonth] = useState(() => {
 		const now = new Date();
 		return new Date(now.getFullYear(), now.getMonth(), 1);
 	});
 	const [selectedDate, setSelectedDate] = useState<string | null>(null);
+	const contentTopPadding = Math.max(24, insets.top + 12);
 
 	useEffect(() => {
 		let active = true;
+		getNickname()
+			.then((savedNickname) => active && setNickname(savedNickname ?? ""))
+			.catch((error: unknown) => console.error(error));
 		getRecords()
 			.then(async (saved) => {
 				const archiveRecords = saved.filter(
@@ -82,6 +110,14 @@ export default function SavedRecords() {
 					setRecords(archiveRecords);
 					setTitles(Object.fromEntries(pairs));
 					setFavoriteRecordIds(favoriteIds);
+					if (saved.length > 0) {
+						const earliestYear = Math.min(
+							...saved.map((record) =>
+								new Date(record.captured_at).getFullYear(),
+							),
+						);
+						setFirstRecordYear(earliestYear);
+					}
 					if (archiveRecords.length > 0) {
 						const latestDate = new Date(archiveRecords[0].captured_at);
 						setCalendarMonth(
@@ -92,13 +128,19 @@ export default function SavedRecords() {
 			})
 			.catch((error: unknown) => console.error(error))
 			.finally(() => active && setLoading(false));
-		getNickname()
-			.then((savedNickname) => active && setNickname(savedNickname ?? ""))
-			.catch((error: unknown) => console.error(error));
 		return () => {
 			active = false;
 		};
 	}, []);
+
+	const yearOptions = useMemo(() => {
+		const currentYear = new Date().getFullYear();
+		const earliestYear = Math.min(firstRecordYear, currentYear);
+		return Array.from(
+			{ length: currentYear - earliestYear + 1 },
+			(_, index) => currentYear - index,
+		);
+	}, [firstRecordYear]);
 
 	const recordsByDate = useMemo(() => {
 		const grouped: Record<string, CleanRecord[]> = {};
@@ -135,15 +177,14 @@ export default function SavedRecords() {
 	};
 
 	const openMonthPicker = () => {
-		setPickerYear(String(calendarMonth.getFullYear()));
+		setPickerYear(calendarMonth.getFullYear());
 		setPickerMonth(calendarMonth.getMonth() + 1);
 		setMonthPickerVisible(true);
 	};
 
 	const applyMonthPicker = () => {
-		const year = Number.parseInt(pickerYear, 10);
-		if (!Number.isInteger(year) || year < 1900 || year > 2100) return;
-		setCalendarMonth(new Date(year, pickerMonth - 1, 1));
+		if (!yearOptions.includes(pickerYear)) return;
+		setCalendarMonth(new Date(pickerYear, pickerMonth - 1, 1));
 		setSelectedDate(null);
 		setMonthPickerVisible(false);
 	};
@@ -192,21 +233,21 @@ export default function SavedRecords() {
 					</View>
 					<View style={styles.summary}>
 						<View style={styles.copy}>
-							<Text style={styles.logTitle}>
+							<ArchiveText style={styles.logTitle}>
 								{titles[record.record_id] ?? FLOW_COPY.recordsTitle}
-							</Text>
-							<Text style={styles.area}>🧹 {record.confirmed_area_name}</Text>
-							<Text style={styles.date}>
+							</ArchiveText>
+							<ArchiveText style={styles.area}>🧹 {record.confirmed_area_name}</ArchiveText>
+							<ArchiveText style={styles.date}>
 								{new Date(record.captured_at).toLocaleDateString("ko-KR")}
-							</Text>
+							</ArchiveText>
 						</View>
-						<Text style={styles.percent}>
+						<ArchiveText style={styles.percent}>
 							{percent === null
 								? FLOW_COPY.noApplicableMissions
 								: `${percent}%`}
-						</Text>
+						</ArchiveText>
 					</View>
-					<Text style={styles.steps}>
+					<ArchiveText style={styles.steps}>
 						{counts?.effective === 0
 							? FLOW_COPY.noApplicableMissions
 							: counts
@@ -215,7 +256,7 @@ export default function SavedRecords() {
 										counts.effective,
 									)
 								: ANALYSIS_COPY.noTarget}
-					</Text>
+					</ArchiveText>
 				</Pressable>
 				<Pressable
 					style={styles.favoriteButton}
@@ -228,14 +269,14 @@ export default function SavedRecords() {
 					}
 					accessibilityState={{ selected: isFavorite }}
 				>
-					<Text
+					<ArchiveText
 						style={[
 							styles.favoriteHeart,
 							isFavorite && styles.favoriteHeartActive,
 						]}
 					>
 						{isFavorite ? "♥" : "♡"}
-					</Text>
+					</ArchiveText>
 				</Pressable>
 			</View>
 		);
@@ -243,7 +284,12 @@ export default function SavedRecords() {
 
 	return (
 		<>
-		<ScrollView contentContainerStyle={styles.container}>
+		<ScrollView
+			contentContainerStyle={[
+				styles.container,
+				{ paddingTop: contentTopPadding },
+			]}
+		>
 			<View style={styles.backRow}>
 				<Pressable
 					style={styles.backButton}
@@ -251,16 +297,15 @@ export default function SavedRecords() {
 					accessibilityRole="button"
 					accessibilityLabel={FLOW_COPY.recordFinishToday}
 				>
-					<Text style={styles.backText}>‹</Text>
+					<ArchiveText style={styles.backText}>‹</ArchiveText>
 				</Pressable>
 			</View>
 			<View style={styles.titleCard}>
 				<View style={styles.titleTopRow}>
-					<Text style={styles.eyebrow}>{FLOW_COPY.recordsEyebrow}</Text>
-					<Text style={styles.headerSparkle}>✦</Text>
+					<ArchiveText style={styles.eyebrow}>{FLOW_COPY.recordsEyebrowFor(nickname)}</ArchiveText>
+					<ArchiveText style={styles.headerSparkle}>✦</ArchiveText>
 				</View>
-				<Text style={styles.title}>{FLOW_COPY.recordsTitleFor(nickname)}</Text>
-				<Text style={styles.description}>{FLOW_COPY.recordsDescription}</Text>
+				<ArchiveText style={styles.description}>{FLOW_COPY.recordsDescription}</ArchiveText>
 			</View>
 			<View style={styles.viewToggle}>
 				<Pressable
@@ -273,7 +318,7 @@ export default function SavedRecords() {
 				accessibilityLabel={FLOW_COPY.calendarView}
 					accessibilityState={{ selected: viewMode === "calendar" }}
 				>
-					<Text
+					<ArchiveText
 						style={[
 						styles.viewToggleEmoji,
 						viewMode === "calendar" && styles.viewToggleEmojiActive,
@@ -281,7 +326,7 @@ export default function SavedRecords() {
 					accessible={false}
 					>
 					🗓️
-					</Text>
+					</ArchiveText>
 				</Pressable>
 				<Pressable
 					style={[
@@ -293,7 +338,7 @@ export default function SavedRecords() {
 					accessibilityLabel={FLOW_COPY.cardView}
 					accessibilityState={{ selected: viewMode === "cards" }}
 				>
-					<Text
+					<ArchiveText
 						style={[
 							styles.viewToggleEmoji,
 							viewMode === "cards" && styles.viewToggleEmojiActive,
@@ -301,7 +346,7 @@ export default function SavedRecords() {
 						accessible={false}
 					>
 						🗂️
-					</Text>
+					</ArchiveText>
 				</Pressable>
 				<Pressable
 					style={[
@@ -313,7 +358,7 @@ export default function SavedRecords() {
 					accessibilityLabel={FLOW_COPY.favoritesView}
 					accessibilityState={{ selected: viewMode === "favorites" }}
 				>
-					<Text
+					<ArchiveText
 						style={[
 							styles.viewToggleEmoji,
 							viewMode === "favorites" && styles.viewToggleEmojiActive,
@@ -321,23 +366,23 @@ export default function SavedRecords() {
 						accessible={false}
 					>
 						💖
-					</Text>
+					</ArchiveText>
 				</Pressable>
 			</View>
 			{loading ? (
-				<Text style={styles.emptyText}>{FLOW_COPY.loadingRecord}</Text>
+				<ArchiveText style={styles.emptyText}>{FLOW_COPY.loadingRecord}</ArchiveText>
 			) : records.length === 0 ? (
 				<View style={styles.emptyCard}>
-					<Text style={styles.emptyIcon}>🌱</Text>
-					<Text style={styles.emptyText}>{FLOW_COPY.noRecords}</Text>
+					<ArchiveText style={styles.emptyIcon}>🌱</ArchiveText>
+					<ArchiveText style={styles.emptyText}>{FLOW_COPY.noRecords}</ArchiveText>
 				</View>
 			) : viewMode === "favorites" ? (
 				favoriteRecords.length > 0 ? (
 					favoriteRecords.map(renderRecordCard)
 				) : (
 					<View style={styles.emptyCard}>
-						<Text style={styles.favoriteEmptyIcon}>♡</Text>
-						<Text style={styles.emptyText}>{FLOW_COPY.noFavoriteRecords}</Text>
+						<ArchiveText style={styles.favoriteEmptyIcon}>♡</ArchiveText>
+						<ArchiveText style={styles.emptyText}>{FLOW_COPY.noFavoriteRecords}</ArchiveText>
 					</View>
 				)
 			) : viewMode === "calendar" ? (
@@ -349,7 +394,7 @@ export default function SavedRecords() {
 							accessibilityRole="button"
 							accessibilityLabel="이전 달"
 						>
-							<Text style={styles.monthArrowText}>‹</Text>
+							<ArchiveText style={styles.monthArrowText}>‹</ArchiveText>
 						</Pressable>
 						<Pressable
 							style={styles.monthTitleButton}
@@ -357,9 +402,9 @@ export default function SavedRecords() {
 							accessibilityRole="button"
 							accessibilityLabel="연도와 월 선택"
 						>
-							<Text style={styles.monthTitle}>
+							<ArchiveText style={styles.monthTitle}>
 								{calendarMonth.getFullYear()}년 {calendarMonth.getMonth() + 1}월
-							</Text>
+							</ArchiveText>
 						</Pressable>
 						<Pressable
 							style={styles.monthArrow}
@@ -367,14 +412,14 @@ export default function SavedRecords() {
 							accessibilityRole="button"
 							accessibilityLabel="다음 달"
 						>
-							<Text style={styles.monthArrowText}>›</Text>
+							<ArchiveText style={styles.monthArrowText}>›</ArchiveText>
 						</Pressable>
 					</View>
 					<View style={styles.weekdays}>
 						{["일", "월", "화", "수", "목", "금", "토"].map((day) => (
-							<Text key={day} style={styles.weekday}>
+							<ArchiveText key={day} style={styles.weekday}>
 								{day}
-							</Text>
+							</ArchiveText>
 						))}
 					</View>
 					<View style={styles.calendarGrid}>
@@ -412,23 +457,23 @@ export default function SavedRecords() {
 											resizeMode="cover"
 										/>
 									) : null}
-									<Text
+									<ArchiveText
 										style={[
 											styles.calendarDay,
 											dayRecords.length > 0 && styles.calendarDayWithPhoto,
 										]}
 									>
 										{day}
-									</Text>
+									</ArchiveText>
 									{dayRecords.length > 1 ? (
 										<View style={styles.dayCount}>
-											<Text style={styles.dayCountText}>
+											<ArchiveText style={styles.dayCountText}>
 												+{dayRecords.length - 1}
-											</Text>
+											</ArchiveText>
 										</View>
 									) : null}
 									{hasFavorite ? (
-										<Text style={styles.calendarFavorite}>♥</Text>
+										<ArchiveText style={styles.calendarFavorite}>♥</ArchiveText>
 									) : null}
 								</Pressable>
 							);
@@ -437,24 +482,24 @@ export default function SavedRecords() {
 					<View style={styles.selectedDateSection}>
 						{selectedDate ? (
 							<>
-								<Text style={styles.selectedDateTitle}>
+								<ArchiveText style={styles.selectedDateTitle}>
 									{new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
 										"ko-KR",
 										{ month: "long", day: "numeric" },
 									)}
-								</Text>
+								</ArchiveText>
 								{selectedDateRecords.length > 0 ? (
 									selectedDateRecords.map(renderRecordCard)
 								) : (
-									<Text style={styles.selectedDateEmpty}>
+									<ArchiveText style={styles.selectedDateEmpty}>
 										선택한 날짜에 저장된 기록이 없어요.
-									</Text>
+									</ArchiveText>
 								)}
 							</>
 						) : (
-							<Text style={styles.selectedDatePrompt}>
+							<ArchiveText style={styles.selectedDatePrompt}>
 								날짜를 선택해 기록을 살펴보세요.
-							</Text>
+							</ArchiveText>
 						)}
 					</View>
 				</View>
@@ -476,20 +521,34 @@ export default function SavedRecords() {
 					accessibilityLabel="선택 창 닫기"
 				/>
 				<View style={styles.pickerCard}>
-					<Text style={styles.pickerTitle}>원하는 달로 이동</Text>
-					<View style={styles.yearPickerRow}>
-						<TextInput
-							value={pickerYear}
-							onChangeText={(value) =>
-								setPickerYear(value.replace(/[^0-9]/g, "").slice(0, 4))
-							}
-							keyboardType="number-pad"
-							maxLength={4}
-							accessibilityLabel="연도"
-							style={styles.yearInput}
-						/>
-						<Text style={styles.yearUnit}>년</Text>
-					</View>
+					<ScrollView
+						horizontal
+						showsHorizontalScrollIndicator={false}
+						contentContainerStyle={styles.yearPickerContent}
+						style={styles.yearPickerScroll}
+					>
+						{yearOptions.map((year) => (
+							<Pressable
+								key={year}
+								style={[
+									styles.yearChoice,
+									pickerYear === year && styles.yearChoiceSelected,
+								]}
+								onPress={() => setPickerYear(year)}
+								accessibilityRole="button"
+								accessibilityState={{ selected: pickerYear === year }}
+							>
+								<ArchiveText
+									style={[
+										styles.yearChoiceText,
+										pickerYear === year && styles.yearChoiceTextSelected,
+									]}
+								>
+									{year}년
+								</ArchiveText>
+							</Pressable>
+						))}
+					</ScrollView>
 					<View style={styles.monthPickerGrid}>
 						{Array.from({ length: 12 }, (_, index) => index + 1).map(
 							(month) => (
@@ -503,14 +562,14 @@ export default function SavedRecords() {
 									accessibilityRole="button"
 									accessibilityState={{ selected: pickerMonth === month }}
 								>
-									<Text
+									<ArchiveText
 										style={[
 											styles.monthChoiceText,
 											pickerMonth === month && styles.monthChoiceTextSelected,
 										]}
 									>
 										{month}월
-									</Text>
+									</ArchiveText>
 								</Pressable>
 							),
 						)}
@@ -520,13 +579,13 @@ export default function SavedRecords() {
 							style={styles.pickerCancel}
 							onPress={() => setMonthPickerVisible(false)}
 						>
-							<Text style={styles.pickerCancelText}>취소</Text>
+							<ArchiveText style={styles.pickerCancelText}>취소</ArchiveText>
 						</Pressable>
 						<Pressable
 							style={styles.pickerApply}
 							onPress={applyMonthPicker}
 						>
-							<Text style={styles.pickerApplyText}>이동</Text>
+							<ArchiveText style={styles.pickerApplyText}>이동</ArchiveText>
 						</Pressable>
 					</View>
 				</View>
@@ -570,16 +629,10 @@ const styles = StyleSheet.create({
 		borderRadius: 999,
 		backgroundColor: "#FFF0D6",
 		color: "#8C6B2E",
-		fontSize: 12,
+		fontSize: 17,
 		fontWeight: "700",
 	},
 	headerSparkle: { color: "#E5A94D", fontSize: 22, marginRight: 2 },
-	title: {
-		color: "#117354",
-		fontSize: 25,
-		lineHeight: 33,
-		fontWeight: "700",
-	},
 	description: {
 		color: "#6E806F",
 		fontSize: 13,
@@ -737,33 +790,22 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 		borderColor: "#E2EBD9",
 	},
-	pickerTitle: {
-		color: "#117354",
-		fontSize: 19,
-		fontWeight: "700",
-		textAlign: "center",
-		marginBottom: 18,
-	},
-	yearPickerRow: {
-		flexDirection: "row",
+	yearPickerScroll: { maxHeight: 52, marginBottom: 12 },
+	yearPickerContent: { alignItems: "center", gap: 8 },
+	yearChoice: {
+		minWidth: 76,
 		alignItems: "center",
 		justifyContent: "center",
-		marginBottom: 16,
-	},
-	yearInput: {
-		minWidth: 92,
 		paddingHorizontal: 12,
-		paddingVertical: 8,
-		borderRadius: 14,
+		paddingVertical: 10,
+		borderRadius: 15,
 		borderWidth: 1,
-		borderColor: "#D6E5D1",
+		borderColor: "#DDE8D8",
 		backgroundColor: "#FFFFFF",
-		color: "#117354",
-		fontSize: 20,
-		fontWeight: "700",
-		textAlign: "center",
 	},
-	yearUnit: { color: "#365344", fontSize: 16, fontWeight: "600", marginLeft: 7 },
+	yearChoiceSelected: { backgroundColor: "#E5F1DC", borderColor: "#BFD5B7" },
+	yearChoiceText: { color: "#687B6F", fontSize: 14, fontWeight: "600" },
+	yearChoiceTextSelected: { color: "#117354", fontWeight: "800" },
 	monthPickerGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 8 },
 	monthChoice: {
 		width: "25%",
