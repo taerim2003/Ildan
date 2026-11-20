@@ -589,11 +589,10 @@ export default function Home() {
 				{HOME_COPY.greetingWithName(nickname)}
 			</Text>
 			<Link href="/camera" asChild>
-				<Pressable style={[styles.button, styles.startButton]}>
+				<Pressable
+					style={StyleSheet.flatten([styles.button, styles.startButton])}
+				>
 					<View style={styles.startButtonContent}>
-						<Text style={styles.startButtonDiamond} accessible={false}>
-							💎
-						</Text>
 						<Text style={styles.buttonText}>시작하기</Text>
 					</View>
 				</Pressable>
@@ -733,13 +732,12 @@ const styles = StyleSheet.create({
 		borderBottomWidth: 4,
 		borderBottomColor: "#388655",
 	},
-	startButton: { minWidth: 230, paddingHorizontal: 24 },
+	startButton: { minWidth: 176, paddingHorizontal: 24 },
 	startButtonContent: {
 		width: "100%",
 		alignItems: "center",
 		justifyContent: "center",
 	},
-	startButtonDiamond: { position: "absolute", left: 0, fontSize: 17 },
 	recordsButton: {
 		paddingVertical: 14,
 		paddingHorizontal: 24,

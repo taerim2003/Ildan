@@ -11,6 +11,7 @@ import type { CleanRecord, CleanSession } from "../../types/session";
 
 const RECORD_KEY_PREFIX = "ildan.record.";
 const RECORD_TITLE_KEY = "ildan.record-titles";
+const FAVORITE_RECORDS_KEY = "ildan.favorite-records";
 const PHOTO_DIR_NAME = "photos";
 // 웹에서 기록에 넣는 사진 크기. 브라우저 저장소(보통 5MB 안팎)에 기록이 여러 개 들어가도록 줄인다.
 const WEB_PHOTO_MAX_SIDE_PX = 1024;
@@ -32,6 +33,38 @@ async function getRecordTitleMap(): Promise<Record<string, string>> {
 		console.error(error);
 		return {};
 	}
+}
+
+export async function getFavoriteRecordIds(): Promise<string[]> {
+	try {
+		const json = await AsyncStorage.getItem(FAVORITE_RECORDS_KEY);
+		if (!json) return [];
+		const value: unknown = JSON.parse(json);
+		return Array.isArray(value)
+			? [
+					...new Set(
+						value.filter(
+							(recordId): recordId is string => typeof recordId === "string",
+						),
+					),
+				]
+			: [];
+	} catch (error) {
+		console.error(error);
+		return [];
+	}
+}
+
+export async function setRecordFavorite(
+	recordId: string,
+	favorite: boolean,
+): Promise<string[]> {
+	const ids = new Set(await getFavoriteRecordIds());
+	if (favorite) ids.add(recordId);
+	else ids.delete(recordId);
+	const next = [...ids];
+	await AsyncStorage.setItem(FAVORITE_RECORDS_KEY, JSON.stringify(next));
+	return next;
 }
 
 export class RecordSaveError extends Error {

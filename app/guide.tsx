@@ -83,13 +83,10 @@ const KEEP_KOREAN_WORDS_TOGETHER = {
 export default function Guide() {
 	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
 	const sessionId = param(params.sessionId);
-	const { height: windowHeight } = useWindowDimensions();
+	const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 	const compact = windowHeight < 700;
-	const photoHeight = Math.min(
-		360,
-		Math.max(compact ? 140 : 190, windowHeight * (compact ? 0.3 : 0.38)),
-	);
 	const [session, setSession] = useState<CleanSession | null>(null);
+	const photoHeight = Math.max(1, Math.min(windowWidth, 390) - 40);
 	const [nickname, setNickname] = useState("");
 	const [motivationLevel, setMotivationLevel] = useState<MotivationLevel>("medium");
 	const [loading, setLoading] = useState(true);

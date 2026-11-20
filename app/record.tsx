@@ -48,6 +48,7 @@ export default function CleaningRecord() {
 	);
 	const [record, setRecord] = useState<CleanRecord | null>(null);
 	const [title, setTitle] = useState("");
+	const [titleInputWidth, setTitleInputWidth] = useState(0);
 	const [loading, setLoading] = useState(true);
 	const [message, setMessage] = useState("");
 	const [expandedPhoto, setExpandedPhoto] = useState<{
@@ -161,10 +162,17 @@ export default function CleaningRecord() {
 							accessibilityLabel={FLOW_COPY.logTitleAccessibility}
 							value={title}
 							onChangeText={setTitle}
+							onContentSizeChange={({ nativeEvent }) =>
+								setTitleInputWidth(nativeEvent.contentSize.width)
+							}
 							onEndEditing={({ nativeEvent }) =>
 								persistTitle(nativeEvent.text)
 							}
-							style={[styles.logTitle, compact && styles.compactLogTitle]}
+							style={[
+								styles.logTitle,
+								compact && styles.compactLogTitle,
+								titleInputWidth > 0 && { width: titleInputWidth },
+							]}
 							maxLength={40}
 							returnKeyType="done"
 							blurOnSubmit
@@ -371,14 +379,18 @@ const styles = StyleSheet.create({
 		marginBottom: 3,
 	},
 	logTitle: {
-		flex: 1,
+		flexShrink: 1,
 		color: "#117354",
 		fontSize: 19,
 		lineHeight: 25,
 		fontWeight: "700",
 		padding: 0,
 	},
-	editPencil: { fontSize: 13, lineHeight: 18 },
+	editPencil: {
+		fontSize: 13,
+		lineHeight: 18,
+		transform: [{ scaleX: -1 }],
+	},
 	compactLogTitle: {
 		fontSize: 17,
 		lineHeight: 22,

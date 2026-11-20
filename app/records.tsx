@@ -1,15 +1,22 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
 	Image,
+	Modal,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
+	TextInput,
 	View,
 } from "react-native";
 import { getNickname } from "../lib/db/nickname";
-import { getRecords, getRecordTitle } from "../lib/db/records";
+import {
+	getFavoriteRecordIds,
+	getRecords,
+	getRecordTitle,
+	setRecordFavorite,
+} from "../lib/db/records";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
 import { countSteps, displayCompletionRate } from "../lib/session/progress";
@@ -19,30 +26,68 @@ function isSession(record: CleanRecord): record is CleanSession {
 	return record.analysis_status === "ok";
 }
 
+function dateKey(date: Date): string {
+	const year = date.getFullYear();
+	const month = String(date.getMonth() + 1).padStart(2, "0");
+	const day = String(date.getDate()).padStart(2, "0");
+	return `${year}-${month}-${day}`;
+}
+
+function recordDateKey(record: CleanRecord): string {
+	return dateKey(new Date(record.captured_at));
+}
+
 export default function SavedRecords() {
 	const [records, setRecords] = useState<CleanRecord[]>([]);
 	const [titles, setTitles] = useState<Record<string, string>>({});
 	const [nickname, setNickname] = useState("");
+	const [favoriteRecordIds, setFavoriteRecordIds] = useState<string[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [viewMode, setViewMode] = useState<
+		"calendar" | "cards" | "favorites"
+	>("calendar");
+	const [monthPickerVisible, setMonthPickerVisible] = useState(false);
+	const [pickerYear, setPickerYear] = useState("");
+	const [pickerMonth, setPickerMonth] = useState(1);
+	const [calendarMonth, setCalendarMonth] = useState(() => {
+		const now = new Date();
+		return new Date(now.getFullYear(), now.getMonth(), 1);
+	});
+	const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
 	useEffect(() => {
 		let active = true;
 		getRecords()
 			.then(async (saved) => {
-				const pairs = await Promise.all(
-					saved.map(async (record) => [
-						record.record_id,
-						(await getRecordTitle(record.record_id)) ??
-							FLOW_COPY.logTitleForDate(
-								new Date(record.captured_at).getFullYear(),
-								new Date(record.captured_at).getMonth() + 1,
-								new Date(record.captured_at).getDate(),
-							),
-					]),
+				const archiveRecords = saved.filter(
+					(record) =>
+						record.analysis_status !== "ok" ||
+						record.finish_type !== "no_applicable_steps",
 				);
+				const [pairs, favoriteIds] = await Promise.all([
+					Promise.all(
+						archiveRecords.map(async (record) => [
+							record.record_id,
+							(await getRecordTitle(record.record_id)) ??
+								FLOW_COPY.logTitleForDate(
+									new Date(record.captured_at).getFullYear(),
+									new Date(record.captured_at).getMonth() + 1,
+									new Date(record.captured_at).getDate(),
+								),
+						]),
+					),
+					getFavoriteRecordIds(),
+				]);
 				if (active) {
-					setRecords(saved);
+					setRecords(archiveRecords);
 					setTitles(Object.fromEntries(pairs));
+					setFavoriteRecordIds(favoriteIds);
+					if (archiveRecords.length > 0) {
+						const latestDate = new Date(archiveRecords[0].captured_at);
+						setCalendarMonth(
+							new Date(latestDate.getFullYear(), latestDate.getMonth(), 1),
+						);
+					}
 				}
 			})
 			.catch((error: unknown) => console.error(error))
@@ -55,7 +100,149 @@ export default function SavedRecords() {
 		};
 	}, []);
 
+	const recordsByDate = useMemo(() => {
+		const grouped: Record<string, CleanRecord[]> = {};
+		for (const record of records) {
+			const key = recordDateKey(record);
+			(grouped[key] ??= []).push(record);
+		}
+		return grouped;
+	}, [records]);
+
+	const calendarCells = useMemo(() => {
+		const year = calendarMonth.getFullYear();
+		const month = calendarMonth.getMonth();
+		const leadingBlanks = new Date(year, month, 1).getDay();
+		const daysInMonth = new Date(year, month + 1, 0).getDate();
+		return [
+			...Array.from({ length: leadingBlanks }, () => null),
+			...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+		] as Array<number | null>;
+	}, [calendarMonth]);
+
+	const selectedDateRecords = selectedDate
+		? (recordsByDate[selectedDate] ?? [])
+		: [];
+	const favoriteRecords = records.filter((record) =>
+		favoriteRecordIds.includes(record.record_id),
+	);
+
+	const changeMonth = (offset: number) => {
+		setCalendarMonth(
+			(current) => new Date(current.getFullYear(), current.getMonth() + offset, 1),
+		);
+		setSelectedDate(null);
+	};
+
+	const openMonthPicker = () => {
+		setPickerYear(String(calendarMonth.getFullYear()));
+		setPickerMonth(calendarMonth.getMonth() + 1);
+		setMonthPickerVisible(true);
+	};
+
+	const applyMonthPicker = () => {
+		const year = Number.parseInt(pickerYear, 10);
+		if (!Number.isInteger(year) || year < 1900 || year > 2100) return;
+		setCalendarMonth(new Date(year, pickerMonth - 1, 1));
+		setSelectedDate(null);
+		setMonthPickerVisible(false);
+	};
+
+	const openRecord = (record: CleanRecord) =>
+		router.push({
+			pathname: "/record",
+			params: { sessionId: record.record_id, source: "archive" },
+		});
+
+	const toggleFavorite = async (recordId: string) => {
+		const favorite = !favoriteRecordIds.includes(recordId);
+		try {
+			setFavoriteRecordIds(await setRecordFavorite(recordId, favorite));
+		} catch (error) {
+			console.error(error);
+		}
+	};
+
+	const renderRecordCard = (record: CleanRecord) => {
+		const session = isSession(record) ? record : null;
+		const counts = session ? countSteps(session) : null;
+		const percent = counts ? displayCompletionRate(counts) : null;
+		const isFavorite = favoriteRecordIds.includes(record.record_id);
+		return (
+			<View
+				key={record.record_id}
+				style={styles.card}
+			>
+				<Pressable onPress={() => openRecord(record)}>
+					<View style={styles.photoPair}>
+						<Image
+							source={{ uri: record.before_photo_uri }}
+							style={styles.photo}
+							resizeMode="cover"
+						/>
+						{session?.after_photo_uri ? (
+							<Image
+								source={{ uri: session.after_photo_uri }}
+								style={styles.photo}
+								resizeMode="cover"
+							/>
+						) : (
+							<View style={[styles.photo, styles.noAfter]} />
+						)}
+					</View>
+					<View style={styles.summary}>
+						<View style={styles.copy}>
+							<Text style={styles.logTitle}>
+								{titles[record.record_id] ?? FLOW_COPY.recordsTitle}
+							</Text>
+							<Text style={styles.area}>🧹 {record.confirmed_area_name}</Text>
+							<Text style={styles.date}>
+								{new Date(record.captured_at).toLocaleDateString("ko-KR")}
+							</Text>
+						</View>
+						<Text style={styles.percent}>
+							{percent === null
+								? FLOW_COPY.noApplicableMissions
+								: `${percent}%`}
+						</Text>
+					</View>
+					<Text style={styles.steps}>
+						{counts?.effective === 0
+							? FLOW_COPY.noApplicableMissions
+							: counts
+								? GUIDE_COPY.finishedStepCount(
+										counts.completed,
+										counts.effective,
+									)
+								: ANALYSIS_COPY.noTarget}
+					</Text>
+				</Pressable>
+				<Pressable
+					style={styles.favoriteButton}
+					onPress={() => void toggleFavorite(record.record_id)}
+					accessibilityRole="button"
+					accessibilityLabel={
+						isFavorite
+							? FLOW_COPY.removeFavoriteRecord
+							: FLOW_COPY.addFavoriteRecord
+					}
+					accessibilityState={{ selected: isFavorite }}
+				>
+					<Text
+						style={[
+							styles.favoriteHeart,
+							isFavorite && styles.favoriteHeartActive,
+						]}
+					>
+						{isFavorite ? "♥" : "♡"}
+					</Text>
+				</Pressable>
+			</View>
+		);
+	};
+
 	return (
+		<>
 		<ScrollView contentContainerStyle={styles.container}>
 			<View style={styles.backRow}>
 				<Pressable
@@ -75,6 +262,68 @@ export default function SavedRecords() {
 				<Text style={styles.title}>{FLOW_COPY.recordsTitleFor(nickname)}</Text>
 				<Text style={styles.description}>{FLOW_COPY.recordsDescription}</Text>
 			</View>
+			<View style={styles.viewToggle}>
+				<Pressable
+					style={[
+						styles.viewToggleButton,
+						viewMode === "calendar" && styles.viewToggleButtonActive,
+					]}
+					onPress={() => setViewMode("calendar")}
+					accessibilityRole="button"
+				accessibilityLabel={FLOW_COPY.calendarView}
+					accessibilityState={{ selected: viewMode === "calendar" }}
+				>
+					<Text
+						style={[
+						styles.viewToggleEmoji,
+						viewMode === "calendar" && styles.viewToggleEmojiActive,
+						]}
+					accessible={false}
+					>
+					🗓️
+					</Text>
+				</Pressable>
+				<Pressable
+					style={[
+						styles.viewToggleButton,
+						viewMode === "cards" && styles.viewToggleButtonActive,
+					]}
+					onPress={() => setViewMode("cards")}
+					accessibilityRole="button"
+					accessibilityLabel={FLOW_COPY.cardView}
+					accessibilityState={{ selected: viewMode === "cards" }}
+				>
+					<Text
+						style={[
+							styles.viewToggleEmoji,
+							viewMode === "cards" && styles.viewToggleEmojiActive,
+						]}
+						accessible={false}
+					>
+						🗂️
+					</Text>
+				</Pressable>
+				<Pressable
+					style={[
+						styles.viewToggleButton,
+						viewMode === "favorites" && styles.viewToggleButtonActive,
+					]}
+					onPress={() => setViewMode("favorites")}
+					accessibilityRole="button"
+					accessibilityLabel={FLOW_COPY.favoritesView}
+					accessibilityState={{ selected: viewMode === "favorites" }}
+				>
+					<Text
+						style={[
+							styles.viewToggleEmoji,
+							viewMode === "favorites" && styles.viewToggleEmojiActive,
+						]}
+						accessible={false}
+					>
+						💖
+					</Text>
+				</Pressable>
+			</View>
 			{loading ? (
 				<Text style={styles.emptyText}>{FLOW_COPY.loadingRecord}</Text>
 			) : records.length === 0 ? (
@@ -82,71 +331,208 @@ export default function SavedRecords() {
 					<Text style={styles.emptyIcon}>🌱</Text>
 					<Text style={styles.emptyText}>{FLOW_COPY.noRecords}</Text>
 				</View>
-			) : (
-				records.map((record) => {
-					const session = isSession(record) ? record : null;
-					const counts = session ? countSteps(session) : null;
-					const percent = counts ? displayCompletionRate(counts) : null;
-					return (
+			) : viewMode === "favorites" ? (
+				favoriteRecords.length > 0 ? (
+					favoriteRecords.map(renderRecordCard)
+				) : (
+					<View style={styles.emptyCard}>
+						<Text style={styles.favoriteEmptyIcon}>♡</Text>
+						<Text style={styles.emptyText}>{FLOW_COPY.noFavoriteRecords}</Text>
+					</View>
+				)
+			) : viewMode === "calendar" ? (
+				<View style={styles.calendarCard}>
+					<View style={styles.monthHeader}>
 						<Pressable
-							key={record.record_id}
-							style={styles.card}
-							onPress={() =>
-								router.push({
-									pathname: "/record",
-									params: { sessionId: record.record_id, source: "archive" },
-								})
-							}
+							style={styles.monthArrow}
+							onPress={() => changeMonth(-1)}
+							accessibilityRole="button"
+							accessibilityLabel="이전 달"
 						>
-							<View style={styles.photoPair}>
-								<Image
-									source={{ uri: record.before_photo_uri }}
-									style={styles.photo}
-									resizeMode="cover"
-								/>
-								{session?.after_photo_uri ? (
-									<Image
-										source={{ uri: session.after_photo_uri }}
-										style={styles.photo}
-										resizeMode="cover"
-									/>
-								) : (
-									<View style={[styles.photo, styles.noAfter]} />
-								)}
-							</View>
-							<View style={styles.summary}>
-								<View style={styles.copy}>
-									<Text style={styles.logTitle}>
-										{titles[record.record_id] ?? FLOW_COPY.recordsTitle}
-									</Text>
-									<Text style={styles.area}>
-										🧹 {record.confirmed_area_name}
-									</Text>
-									<Text style={styles.date}>
-										{new Date(record.captured_at).toLocaleDateString("ko-KR")}
-									</Text>
-								</View>
-								<Text style={styles.percent}>
-									{percent === null
-										? FLOW_COPY.noApplicableMissions
-										: `${percent}%`}
-								</Text>
-							</View>
-							<Text style={styles.steps}>
-								{counts?.effective === 0
-									? FLOW_COPY.noApplicableMissions
-									: counts
-										? GUIDE_COPY.finishedStepCount(
-												counts.completed,
-												counts.effective,
-											)
-										: ANALYSIS_COPY.noTarget}
+							<Text style={styles.monthArrowText}>‹</Text>
+						</Pressable>
+						<Pressable
+							style={styles.monthTitleButton}
+							onPress={openMonthPicker}
+							accessibilityRole="button"
+							accessibilityLabel="연도와 월 선택"
+						>
+							<Text style={styles.monthTitle}>
+								{calendarMonth.getFullYear()}년 {calendarMonth.getMonth() + 1}월
 							</Text>
 						</Pressable>
-					);
-				})
+						<Pressable
+							style={styles.monthArrow}
+							onPress={() => changeMonth(1)}
+							accessibilityRole="button"
+							accessibilityLabel="다음 달"
+						>
+							<Text style={styles.monthArrowText}>›</Text>
+						</Pressable>
+					</View>
+					<View style={styles.weekdays}>
+						{["일", "월", "화", "수", "목", "금", "토"].map((day) => (
+							<Text key={day} style={styles.weekday}>
+								{day}
+							</Text>
+						))}
+					</View>
+					<View style={styles.calendarGrid}>
+						{calendarCells.map((day, index) => {
+							if (day === null) {
+								return <View key={`blank-${index}`} style={styles.calendarCell} />;
+							}
+							const key = dateKey(
+								new Date(
+									calendarMonth.getFullYear(),
+									calendarMonth.getMonth(),
+									day,
+								),
+							);
+							const dayRecords = recordsByDate[key] ?? [];
+							const selected = selectedDate === key;
+							const hasFavorite = dayRecords.some((record) =>
+								favoriteRecordIds.includes(record.record_id),
+							);
+							return (
+								<Pressable
+									key={key}
+									style={[
+										styles.calendarCell,
+										selected && styles.calendarCellSelected,
+									]}
+									onPress={() => setSelectedDate(key)}
+									accessibilityRole="button"
+									accessibilityLabel={`${calendarMonth.getMonth() + 1}월 ${day}일${dayRecords.length ? `, 기록 ${dayRecords.length}개` : ""}`}
+								>
+									{dayRecords[0] ? (
+										<Image
+											source={{ uri: dayRecords[0].before_photo_uri }}
+											style={styles.calendarPhoto}
+											resizeMode="cover"
+										/>
+									) : null}
+									<Text
+										style={[
+											styles.calendarDay,
+											dayRecords.length > 0 && styles.calendarDayWithPhoto,
+										]}
+									>
+										{day}
+									</Text>
+									{dayRecords.length > 1 ? (
+										<View style={styles.dayCount}>
+											<Text style={styles.dayCountText}>
+												+{dayRecords.length - 1}
+											</Text>
+										</View>
+									) : null}
+									{hasFavorite ? (
+										<Text style={styles.calendarFavorite}>♥</Text>
+									) : null}
+								</Pressable>
+							);
+						})}
+					</View>
+					<View style={styles.selectedDateSection}>
+						{selectedDate ? (
+							<>
+								<Text style={styles.selectedDateTitle}>
+									{new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
+										"ko-KR",
+										{ month: "long", day: "numeric" },
+									)}
+								</Text>
+								{selectedDateRecords.length > 0 ? (
+									selectedDateRecords.map(renderRecordCard)
+								) : (
+									<Text style={styles.selectedDateEmpty}>
+										선택한 날짜에 저장된 기록이 없어요.
+									</Text>
+								)}
+							</>
+						) : (
+							<Text style={styles.selectedDatePrompt}>
+								날짜를 선택해 기록을 살펴보세요.
+							</Text>
+						)}
+					</View>
+				</View>
+			) : (
+				records.map(renderRecordCard)
 			)}
 		</ScrollView>
+		<Modal
+			visible={monthPickerVisible}
+			transparent
+			animationType="fade"
+			onRequestClose={() => setMonthPickerVisible(false)}
+		>
+			<View style={styles.pickerOverlay}>
+				<Pressable
+					style={styles.pickerBackdrop}
+					onPress={() => setMonthPickerVisible(false)}
+					accessibilityRole="button"
+					accessibilityLabel="선택 창 닫기"
+				/>
+				<View style={styles.pickerCard}>
+					<Text style={styles.pickerTitle}>원하는 달로 이동</Text>
+					<View style={styles.yearPickerRow}>
+						<TextInput
+							value={pickerYear}
+							onChangeText={(value) =>
+								setPickerYear(value.replace(/[^0-9]/g, "").slice(0, 4))
+							}
+							keyboardType="number-pad"
+							maxLength={4}
+							accessibilityLabel="연도"
+							style={styles.yearInput}
+						/>
+						<Text style={styles.yearUnit}>년</Text>
+					</View>
+					<View style={styles.monthPickerGrid}>
+						{Array.from({ length: 12 }, (_, index) => index + 1).map(
+							(month) => (
+								<Pressable
+									key={month}
+									style={[
+										styles.monthChoice,
+										pickerMonth === month && styles.monthChoiceSelected,
+									]}
+									onPress={() => setPickerMonth(month)}
+									accessibilityRole="button"
+									accessibilityState={{ selected: pickerMonth === month }}
+								>
+									<Text
+										style={[
+											styles.monthChoiceText,
+											pickerMonth === month && styles.monthChoiceTextSelected,
+										]}
+									>
+										{month}월
+									</Text>
+								</Pressable>
+							),
+						)}
+					</View>
+					<View style={styles.pickerActions}>
+						<Pressable
+							style={styles.pickerCancel}
+							onPress={() => setMonthPickerVisible(false)}
+						>
+							<Text style={styles.pickerCancelText}>취소</Text>
+						</Pressable>
+						<Pressable
+							style={styles.pickerApply}
+							onPress={applyMonthPicker}
+						>
+							<Text style={styles.pickerApplyText}>이동</Text>
+						</Pressable>
+					</View>
+				</View>
+			</View>
+		</Modal>
+		</>
 	);
 }
 
@@ -200,6 +586,212 @@ const styles = StyleSheet.create({
 		lineHeight: 20,
 		marginTop: 4,
 	},
+	viewToggle: {
+		flexDirection: "row",
+		gap: 6,
+		padding: 5,
+		borderRadius: 999,
+		backgroundColor: "#E7F0E1",
+		marginBottom: 14,
+	},
+	viewToggleButton: {
+		flex: 1,
+		minHeight: 46,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: 999,
+	},
+	viewToggleButtonActive: {
+		backgroundColor: "#FFFFFF",
+		borderWidth: 1,
+		borderColor: "#D6E5D1",
+	},
+	viewToggleEmoji: { fontSize: 23, opacity: 0.7 },
+	viewToggleEmojiActive: { opacity: 1, transform: [{ scale: 1.08 }] },
+	calendarCard: {
+		padding: 14,
+		borderRadius: 26,
+		borderWidth: 1,
+		borderColor: "#E2EBD9",
+		backgroundColor: "#F2F8E8",
+		marginBottom: 14,
+	},
+	monthHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		marginBottom: 12,
+	},
+	monthArrow: {
+		width: 36,
+		height: 36,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: 18,
+		backgroundColor: "#FFFFFF",
+		borderWidth: 1,
+		borderColor: "#DDE8D8",
+	},
+	monthArrowText: { color: "#40805A", fontSize: 27, lineHeight: 31 },
+	monthTitleButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 5,
+		paddingHorizontal: 10,
+		paddingVertical: 6,
+		borderRadius: 16,
+	},
+	monthTitle: { color: "#117354", fontSize: 20, fontWeight: "700" },
+	weekdays: { flexDirection: "row", marginBottom: 4 },
+	weekday: {
+		width: "14.2857%",
+		color: "#718078",
+		fontSize: 13,
+		fontWeight: "700",
+		textAlign: "center",
+		paddingVertical: 7,
+	},
+	calendarGrid: { flexDirection: "row", flexWrap: "wrap" },
+	calendarCell: {
+		width: "14.2857%",
+		aspectRatio: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		position: "relative",
+		borderRadius: 999,
+		borderWidth: 2,
+		borderColor: "transparent",
+	},
+	calendarCellSelected: { borderColor: "#55A96D" },
+	calendarPhoto: {
+		position: "absolute",
+		width: "86%",
+		height: "86%",
+		borderRadius: 999,
+	},
+	calendarDay: { color: "#89968D", fontSize: 15, fontWeight: "700" },
+	calendarDayWithPhoto: {
+		color: "#FFFFFF",
+		fontSize: 17,
+		textShadowColor: "rgba(0,0,0,0.55)",
+		textShadowOffset: { width: 0, height: 1 },
+		textShadowRadius: 3,
+	},
+	dayCount: {
+		position: "absolute",
+		right: 0,
+		bottom: 0,
+		minWidth: 16,
+		height: 16,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: 8,
+		backgroundColor: "#55A96D",
+		paddingHorizontal: 3,
+	},
+	dayCountText: { color: "#FFFFFF", fontSize: 9, fontWeight: "700" },
+	calendarFavorite: {
+		position: "absolute",
+		left: 1,
+		bottom: 0,
+		color: "#E85B78",
+		fontSize: 12,
+		fontWeight: "800",
+		textShadowColor: "#FFFFFF",
+		textShadowRadius: 2,
+	},
+	selectedDateSection: {
+		marginTop: 14,
+		paddingTop: 14,
+		borderTopWidth: 1,
+		borderTopColor: "#DDE8D8",
+	},
+	selectedDateTitle: {
+		color: "#117354",
+		fontSize: 16,
+		fontWeight: "700",
+		marginBottom: 10,
+	},
+	selectedDateEmpty: { color: "#78877D", fontSize: 13, paddingVertical: 6 },
+	selectedDatePrompt: { color: "#78877D", fontSize: 13, paddingVertical: 6 },
+	pickerOverlay: {
+		flex: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		padding: 24,
+	},
+	pickerBackdrop: {
+		position: "absolute",
+		top: 0,
+		left: 0,
+		right: 0,
+		bottom: 0,
+		backgroundColor: "rgba(16,32,23,0.38)",
+	},
+	pickerCard: {
+		width: "100%",
+		maxWidth: 360,
+		padding: 20,
+		borderRadius: 28,
+		backgroundColor: "#FFF9F0",
+		borderWidth: 1,
+		borderColor: "#E2EBD9",
+	},
+	pickerTitle: {
+		color: "#117354",
+		fontSize: 19,
+		fontWeight: "700",
+		textAlign: "center",
+		marginBottom: 18,
+	},
+	yearPickerRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 16,
+	},
+	yearInput: {
+		minWidth: 92,
+		paddingHorizontal: 12,
+		paddingVertical: 8,
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#D6E5D1",
+		backgroundColor: "#FFFFFF",
+		color: "#117354",
+		fontSize: 20,
+		fontWeight: "700",
+		textAlign: "center",
+	},
+	yearUnit: { color: "#365344", fontSize: 16, fontWeight: "600", marginLeft: 7 },
+	monthPickerGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 8 },
+	monthChoice: {
+		width: "25%",
+		alignItems: "center",
+		justifyContent: "center",
+		paddingVertical: 10,
+		borderRadius: 14,
+	},
+	monthChoiceSelected: { backgroundColor: "#E5F1DC" },
+	monthChoiceText: { color: "#687B6F", fontSize: 14, fontWeight: "600" },
+	monthChoiceTextSelected: { color: "#117354", fontWeight: "800" },
+	pickerActions: { flexDirection: "row", gap: 10, marginTop: 20 },
+	pickerCancel: {
+		flex: 1,
+		alignItems: "center",
+		paddingVertical: 13,
+		borderRadius: 18,
+		backgroundColor: "#EDF2E9",
+	},
+	pickerCancelText: { color: "#617366", fontSize: 15, fontWeight: "700" },
+	pickerApply: {
+		flex: 1,
+		alignItems: "center",
+		paddingVertical: 13,
+		borderRadius: 18,
+		backgroundColor: "#55A96D",
+	},
+	pickerApplyText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
 	emptyCard: {
 		alignItems: "center",
 		paddingHorizontal: 20,
@@ -215,6 +807,7 @@ const styles = StyleSheet.create({
 		lineHeight: 23,
 	},
 	card: {
+		position: "relative",
 		borderRadius: 26,
 		borderWidth: 1,
 		borderColor: "#E2EBD9",
@@ -226,6 +819,27 @@ const styles = StyleSheet.create({
 		shadowOpacity: 0.1,
 		shadowRadius: 6,
 		elevation: 2,
+	},
+	favoriteButton: {
+		position: "absolute",
+		top: 20,
+		right: 20,
+		width: 40,
+		height: 40,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: 20,
+		backgroundColor: "rgba(255,255,255,0.94)",
+		borderWidth: 1,
+		borderColor: "#F2DCE0",
+		zIndex: 1,
+	},
+	favoriteHeart: { color: "#8D9A91", fontSize: 24, lineHeight: 29 },
+	favoriteHeartActive: { color: "#E85B78" },
+	favoriteEmptyIcon: {
+		color: "#E85B78",
+		fontSize: 34,
+		marginBottom: 8,
 	},
 	photoPair: {
 		flexDirection: "row",
