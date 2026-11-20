@@ -217,9 +217,11 @@ export default function CameraScreen() {
 					</Pressable>
 					<View style={styles.headerText}>
 						<Text
-							numberOfLines={1}
+							numberOfLines={isAfterPhoto && !photoUri ? 1 : 2}
 							adjustsFontSizeToFit
-							minimumFontScale={0.75}
+							minimumFontScale={0.7}
+							lineBreakStrategyIOS="hangul-word"
+							textBreakStrategy="highQuality"
 							style={styles.title}
 						>
 							{photoUri
@@ -227,7 +229,7 @@ export default function CameraScreen() {
 									? PHOTO_FLOW_COPY.afterPreviewTitle
 									: PHOTO_FLOW_COPY.previewTitle
 								: isAfterPhoto
-									? PHOTO_FLOW_COPY.afterCaptureTitle
+									? PHOTO_FLOW_COPY.afterCaptureScreenTitle
 									: PHOTO_FLOW_COPY.captureTitle}
 						</Text>
 						<Text style={styles.subtitle}>
@@ -344,7 +346,7 @@ const styles = StyleSheet.create({
 	backButtonText: { color: "#2E9E5B", fontSize: 15, fontWeight: "600" },
 	cameraScreen: { flex: 1, backgroundColor: "#101810" },
 	overlay: { flex: 1, justifyContent: "space-between", paddingHorizontal: 20 },
-	header: { flexDirection: "row", alignItems: "center", paddingTop: 8 },
+	header: { flexDirection: "row", alignItems: "center", paddingTop: 14 },
 	backCircle: {
 		width: 44,
 		height: 44,
@@ -357,9 +359,11 @@ const styles = StyleSheet.create({
 	headerText: {
 		flex: 1,
 		alignItems: "center",
+		justifyContent: "center",
 		marginHorizontal: 8,
-		paddingHorizontal: 12,
+		paddingHorizontal: 8,
 		paddingVertical: 10,
+		minHeight: 58,
 		borderRadius: 20,
 		borderWidth: 1,
 		borderColor: "rgba(255,255,255,0.22)",
@@ -367,7 +371,8 @@ const styles = StyleSheet.create({
 	},
 	title: {
 		color: "#FFFFFF",
-		fontSize: 18,
+		fontSize: 16,
+		lineHeight: 23,
 		fontWeight: "700",
 		textAlign: "center",
 	},

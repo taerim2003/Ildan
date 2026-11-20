@@ -1,6 +1,7 @@
 export const PHOTO_FLOW_COPY = {
 	afterCaptureHint: "청소 전 사진과 비슷한 구도로 촬영해 주세요.",
 	afterCaptureTitle: "청소가 끝난 구역을 촬영해 주세요.",
+	afterCaptureScreenTitle: "청소 완료 구역을 촬영해주세요.",
 	afterPhotoContinueButton: "전후 모습 비교하기",
 	retakeAfterButton: "다시 촬영하기",
 	afterPhotoSubtitle: "정리한 구역을 같은 위치에서 찍어주세요",
@@ -44,8 +45,8 @@ export const FLOW_COPY = {
 	finishHere: "여기서 마무리하기",
 	compareTitle: (nickname: string) =>
 		nickname
-			? `오늘도 수고한 ${nickname}님, 정말 멋진걸요?`
-			: "오늘도 수고한 당신, 정말 멋진걸요?",
+			? `오늘도 수고한 ${nickname}님,\n정말 멋진걸요?`
+			: "오늘도 수고한 당신,\n정말 멋진걸요?",
 	compareDescription: "정리 전후의 모습을 한눈에 확인해 봐요.",
 	before: "청소 전",
 	after: "청소 후",
@@ -72,18 +73,18 @@ export const FLOW_COPY = {
 	allStepsDone: "모두 해냈어요",
 	allDone: "오늘은 여기까지 해냈어요.",
 	noSteps: "오늘은 쉬어가기로 한 것도 괜찮아요.",
-	saveImage: "기록 저장하기",
-	imageSaved: "청소 기록을 저장했어요.",
-	imageSaveFailed: "기록을 저장하지 못했어요. 다시 시도해 주세요.",
-	imagePermissionDenied: "기록을 저장하려면 사진 저장을 허용해 주세요.",
-	savingImage: "기록을 저장하고 있어요...",
 	elapsedMinutes: (minutes: number) => `${minutes}분`,
 	loadingRecord: "청소 기록을 불러오고 있어요...",
 	recordNotFound: "저장된 기록을 찾을 수 없어요.",
 	recordsTitle: "나의 청소 기록",
+	recordsTitleFor: (nickname: string) =>
+		nickname ? `${nickname}님의 청소 기록` : "나의 청소 기록",
+	recordsEyebrow: "🧺 차곡차곡 모인 순간",
+	recordsDescription: "조금씩 해낸 순간들이 포근하게 모였어요.",
 	noRecords: "아직 저장된 청소 기록이 없어요.",
 	openRecords: "지난 청소 기록",
 	recordFinishToday: "돌아가기",
+	recordReturnHome: "처음으로",
 	saveFailed: "청소 기록을 저장하지 못했어요. 다시 시도해 주세요.",
 } as const;
 

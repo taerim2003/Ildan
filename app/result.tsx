@@ -73,7 +73,10 @@ export default function Achievement() {
 				result_saved_at: current.result_saved_at ?? new Date().toISOString(),
 			}));
 			devLog("result_saved", { session_id: saved.session_id });
-			router.replace({ pathname: "/record", params: { sessionId } });
+			router.replace({
+				pathname: "/record",
+				params: { sessionId, source: "completion" },
+			});
 		} catch (error) {
 			console.error(error);
 			setMessage(FLOW_COPY.saveFailed);
@@ -248,10 +251,13 @@ const styles = StyleSheet.create({
 	primaryText: { color: "white", fontSize: 15, fontWeight: "600" },
 	secondaryButton: {
 		alignItems: "center",
+		backgroundColor: "#FFFFFF",
 		borderWidth: 1,
 		borderColor: "#D8E5CE",
 		borderRadius: 22,
-		paddingVertical: 14,
+		borderBottomWidth: 4,
+		borderBottomColor: "#C7DACB",
+		paddingVertical: 15,
 	},
 	secondaryText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
 	errorText: {

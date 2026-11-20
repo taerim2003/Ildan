@@ -89,7 +89,17 @@ export default function ComparePhotos() {
 	if (!session) {
 		return (
 			<View style={styles.loading}>
-				<Text style={styles.message}>{message || FLOW_COPY.loadingRecord}</Text>
+				<View style={styles.loadingContent}>
+					<Image
+						source={require("../assets/ssukssak-cheering-mascot.png")}
+						style={styles.loadingMascot}
+						resizeMode="contain"
+						accessible={false}
+					/>
+					<Text style={styles.loadingMessage}>
+						{message || FLOW_COPY.loadingRecord}
+					</Text>
+				</View>
 			</View>
 		);
 	}
@@ -220,6 +230,21 @@ const styles = StyleSheet.create({
 		backgroundColor: "#FFF9F0",
 		padding: 24,
 	},
+	loadingContent: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 10,
+		maxWidth: 320,
+	},
+	loadingMascot: { width: 42, height: 52 },
+	loadingMessage: {
+		flexShrink: 1,
+		color: "#117354",
+		fontSize: 15,
+		lineHeight: 22,
+		fontWeight: "600",
+	},
 	container: {
 		flexGrow: 1,
 		padding: 24,
@@ -323,10 +348,13 @@ const styles = StyleSheet.create({
 	primaryText: { color: "white", fontSize: 15, fontWeight: "600" },
 	secondaryButton: {
 		alignItems: "center",
+		backgroundColor: "#FFFFFF",
 		borderWidth: 1,
 		borderColor: "#D8E5CE",
 		borderRadius: 22,
-		paddingVertical: 14,
+		borderBottomWidth: 4,
+		borderBottomColor: "#C7DACB",
+		paddingVertical: 15,
 		marginTop: 5,
 	},
 	secondaryText: { color: "#56805E", fontSize: 14, fontWeight: "600" },

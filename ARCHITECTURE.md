@@ -138,4 +138,4 @@ app/ (화면)
 - `lib/db/cleaningMotivation.ts` stores the three answers and their majority level (`low`, `medium`, `high`) in AsyncStorage. A three-way tie defaults to `medium`.
 - `lib/plan/motivationCopy.ts` owns the questions, choices, and level-specific guidance. `app/guide.tsx` reads the saved level and displays its guidance with each cleaning step.
 - `assets/ssukssak-cheering-mascot.png` is the single-character transparent illustration used on the privacy reassurance screen; `app/index.tsx` gives it a small cheering bounce.
-- `assets/ssukssak-completion-mascot.png` and `assets/ssukssak-completion-mascot-forward.png` are alternating frames of the larger thumbs-up/waving mascot on the cleaning completion screen. `app/guide.tsx` animates the hand moving forward and back, and keeps guide text at Korean word boundaries.
+- `assets/ssukssak-completion-pose-*.png` are flat-vector cheering poses for the cleaning completion screen. `app/guide.tsx` selects a different pose on each visit and gives it a gentle bounce; the natural-sized thumbs-up hand moves subtly between two frames.

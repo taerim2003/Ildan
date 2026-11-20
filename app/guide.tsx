@@ -45,6 +45,37 @@ function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
+const COMPLETION_MASCOT_POSES = [
+	{
+		still: require("../assets/ssukssak-completion-pose-thumbs.png"),
+		gesture: require("../assets/ssukssak-completion-pose-thumbs-forward.png"),
+	},
+	{
+		still: require("../assets/ssukssak-completion-pose-wave.png"),
+		gesture: require("../assets/ssukssak-completion-pose-wave.png"),
+	},
+	{
+		still: require("../assets/ssukssak-completion-pose-cheer.png"),
+		gesture: require("../assets/ssukssak-completion-pose-cheer.png"),
+	},
+] as const;
+
+let previousCompletionMascotPoseIndex: number | null = null;
+
+function nextCompletionMascotPoseIndex(): number {
+	const count = COMPLETION_MASCOT_POSES.length;
+	const offset =
+		previousCompletionMascotPoseIndex === null
+			? Math.floor(Math.random() * count)
+			: 1 + Math.floor(Math.random() * (count - 1));
+	const nextIndex =
+		previousCompletionMascotPoseIndex === null
+			? offset
+			: (previousCompletionMascotPoseIndex + offset) % count;
+	previousCompletionMascotPoseIndex = nextIndex;
+	return nextIndex;
+}
+
 const KEEP_KOREAN_WORDS_TOGETHER = {
 	wordBreak: "keep-all",
 } as unknown as TextStyle;
@@ -64,7 +95,9 @@ export default function Guide() {
 	const [loading, setLoading] = useState(true);
 	const [pausedModal, setPausedModal] = useState(false);
 	const [busy, setBusy] = useState(false);
-	const [completionMascotForward, setCompletionMascotForward] = useState(false);
+	const [completionMascotIndex, setCompletionMascotIndex] = useState(0);
+	const [completionMascotGestureFrame, setCompletionMascotGestureFrame] =
+		useState(false);
 	const progress = useRef(new Animated.Value(0)).current;
 	const completionMascotMotion = useRef(new Animated.Value(0)).current;
 
@@ -122,10 +155,16 @@ export default function Guide() {
 
 	useEffect(() => {
 		if (!done) return;
+		const poseIndex = nextCompletionMascotPoseIndex();
+		setCompletionMascotIndex(poseIndex);
+		setCompletionMascotGestureFrame(false);
 		const useNativeDriver = Platform.OS !== "web";
-		const frameTimer = setInterval(() => {
-			setCompletionMascotForward((forward) => !forward);
-		}, 520);
+		const frameTimer =
+			poseIndex === 0
+				? setInterval(() => {
+						setCompletionMascotGestureFrame((forward) => !forward);
+					}, 520)
+				: null;
 		const animation = Animated.loop(
 			Animated.sequence([
 				Animated.timing(completionMascotMotion, {
@@ -145,10 +184,10 @@ export default function Guide() {
 		animation.start();
 		return () => {
 			animation.stop();
-			clearInterval(frameTimer);
+			if (frameTimer) clearInterval(frameTimer);
 			completionMascotMotion.setValue(0);
 		};
-	}, [completionMascotMotion, done]);
+	}, [completionMascotMotion, done, session?.session_id]);
 
 	const openAfterPhoto = () => {
 		if (!session) return;
@@ -349,12 +388,12 @@ export default function Guide() {
 				<View style={styles.doneContent}>
 					<Animated.Image
 						source={
-							completionMascotForward
-								? require("../assets/ssukssak-completion-mascot-forward.png")
-								: require("../assets/ssukssak-completion-mascot.png")
+							completionMascotGestureFrame
+								? COMPLETION_MASCOT_POSES[completionMascotIndex].gesture
+								: COMPLETION_MASCOT_POSES[completionMascotIndex].still
 						}
 						accessible
-						accessibilityLabel="엄지 척과 손 흔들기로 축하하는 쓱싹 마스코트"
+						accessibilityLabel="응원하는 쓱싹 마스코트"
 						resizeMode="contain"
 						style={[
 							styles.completionMascot,
@@ -413,16 +452,28 @@ export default function Guide() {
 					>
 						{currentStep.title}
 					</Text>
-					<Text
-						lineBreakStrategyIOS="hangul-word"
-						textBreakStrategy="highQuality"
-						style={[
-							styles.motivationPrompt,
-							Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
-						]}
-					>
-						{MOTIVATION_GUIDE_PROMPT[motivationLevel]}
-					</Text>
+					<View style={styles.motivationPrompt}>
+						{MOTIVATION_GUIDE_PROMPT[motivationLevel]
+							.split("\n")
+							.map((sentence, index) => (
+								<Text
+									key={`${motivationLevel}-${index}`}
+									numberOfLines={1}
+									adjustsFontSizeToFit
+									minimumFontScale={0.8}
+									lineBreakStrategyIOS="hangul-word"
+									textBreakStrategy="highQuality"
+									style={[
+										styles.motivationPromptText,
+										Platform.OS === "web"
+											? KEEP_KOREAN_WORDS_TOGETHER
+											: undefined,
+									]}
+								>
+									{sentence}
+								</Text>
+							))}
+					</View>
 					{currentStep.items.length === 1 ? (
 						// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
 						<Text
@@ -633,15 +684,18 @@ const styles = StyleSheet.create({
 		marginBottom: 12,
 	},
 	motivationPrompt: {
-		color: "#82683B",
-		fontSize: 14,
-		lineHeight: 21,
-		fontWeight: "600",
 		backgroundColor: "#FFF5DF",
 		borderRadius: 17,
 		paddingHorizontal: 14,
 		paddingVertical: 11,
 		marginBottom: 14,
+	},
+	motivationPromptText: {
+		color: "#82683B",
+		fontSize: 14,
+		lineHeight: 21,
+		fontWeight: "600",
+		textAlign: "left",
 	},
 	compactStepTitle: { fontSize: 20, lineHeight: 26, marginBottom: 8 },
 	stepInstruction: {
@@ -662,8 +716,8 @@ const styles = StyleSheet.create({
 	itemName: { color: "#117354", fontSize: 15, fontWeight: "700" },
 	itemInstruction: {
 		color: "#44574B",
-		fontSize: 13,
-		lineHeight: 19,
+		fontSize: 16,
+		lineHeight: 25,
 		marginTop: 3,
 	},
 	completionMascot: { width: 200, height: 240, marginBottom: 6 },
@@ -745,6 +799,8 @@ const styles = StyleSheet.create({
 		backgroundColor: "#FFFFFF",
 		borderWidth: 1,
 		borderColor: "#D8E5CE",
+		borderBottomWidth: 4,
+		borderBottomColor: "#C7DACB",
 		paddingVertical: 13,
 		paddingHorizontal: 20,
 		borderRadius: 22,
@@ -785,6 +841,7 @@ const styles = StyleSheet.create({
 	modalSecondary: {
 		width: "100%",
 		alignItems: "center",
+		backgroundColor: "#FFFFFF",
 		borderRadius: 14,
 		borderWidth: 1,
 		borderColor: "#117354",

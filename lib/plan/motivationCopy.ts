@@ -28,9 +28,10 @@ export const MOTIVATION_QUESTIONS = [
 ] as const;
 
 export const MOTIVATION_GUIDE_PROMPT: Record<MotivationLevel, string> = {
-	low: "지금은 이 작은 행동 하나면 충분해요. 부담 없이 시작해봐요.",
-	medium: "미루지 않도록 이 단계만 차근차근 해봐요. 필요한 행동을 구체적으로 안내할게요.",
-	high: "공간의 변화를 떠올리며 이 단계를 마치고, 다음 단계도 이어가봐요.",
+	low: "지금은 이 작은 행동 하나면 충분해요.\n부담 없이 시작해봐요.",
+	medium:
+		"미루지 않도록 이 단계만 차근차근 해봐요.\n필요한 행동을 구체적으로 안내할게요.",
+	high: "공간의 변화를 떠올리며 이 단계를 마쳐봐요.\n다음 단계도 이어가봐요.",
 };
 
 export const MOTIVATION_ONBOARDING_COPY = {

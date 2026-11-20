@@ -11,7 +11,7 @@
 | 영역      | 사용                                                                                                                                                                                                                                                                                                                      |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 앱        | Expo + TypeScript. Expo SDK는 Expo Go가 지원하는 버전으로 고정합니다.                                                                                                                                                                                                                                                     |
-| 사용 모듈 | `expo-camera`(촬영·미리보기), `expo-image-manipulator`(분석용 사진 축소), `@react-native-async-storage/async-storage`(닉네임·청소 기록·수정한 로그 제목), `expo-file-system`(확정 사진 보관), `expo-crypto`(기록·요청 ID), `expo-media-library`(기록 사진 보관함 저장), `react-native-view-shot`(기록 카드 이미지 만들기) |
+| 사용 모듈 | `expo-camera`(촬영·미리보기), `expo-image-manipulator`(분석용 사진 축소), `@react-native-async-storage/async-storage`(닉네임·청소 기록·수정한 로그 제목), `expo-file-system`(확정 사진 보관), `expo-crypto`(기록·요청 ID) |
 | 사진 분석 | 외부 VLM API. Claude Sonnet 5.5(Anthropic API, 유료)를 씁니다. 앱은 중계 서버를 거쳐서만 호출합니다.                                                                                                                                                                                                                      |
 | 백엔드    | API 키를 숨기는 중계 함수 하나뿐입니다(Cloudflare Workers, `server/`). DB 서버는 없습니다.                                                                                                                                                                                                                                |
 
@@ -106,4 +106,5 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 - `assets/ssukssak-logo.png`, `assets/ssukssak-wordmark.png`: 사용자가 제공한 로고 이미지에서 만든 심볼·워드마크.
 - `assets/ssukssak-intro-*.png`: 사용자가 제공한 마스코트 이미지를 바탕으로 만든 인트로 애니메이션과 프레임.
 - `assets/ssukssak-cheering-mascot.png`, `assets/ssukssak-completion-mascot*.png`: 사용자가 제공한 마스코트 참고 이미지를 바탕으로 생성한 온보딩·청소 완료 화면용 이미지.
+- `assets/ssukssak-completion-pose-*.png`: 사용자가 제공한 마스코트의 원래 평면 벡터 스타일을 바탕으로 만든 청소 완료 화면용 응원 포즈.
 - `assets/`의 아이콘·스플래시 이미지: Expo 기본 템플릿 이미지(임시). 앱 전용 이미지로 바꿀 예정입니다.

@@ -1,9 +1,8 @@
-import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
 	Image,
-	Platform,
+	Modal,
 	Pressable,
 	StyleSheet,
 	Text,
@@ -11,7 +10,6 @@ import {
 	useWindowDimensions,
 	View,
 } from "react-native";
-import ViewShot, { type ViewShotRef } from "react-native-view-shot";
 import { getRecord, getRecordTitle, saveRecordTitle } from "../lib/db/records";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
@@ -36,9 +34,12 @@ function isSession(record: CleanRecord): record is CleanSession {
 }
 
 export default function CleaningRecord() {
-	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
+	const params = useLocalSearchParams<{
+		sessionId?: string | string[];
+		source?: string | string[];
+	}>();
 	const recordId = param(params.sessionId);
-	const imageRef = useRef<ViewShotRef>(null);
+	const archiveRecord = param(params.source) === "archive";
 	const { height } = useWindowDimensions();
 	const compact = height < 760;
 	const photoHeight = Math.max(
@@ -48,9 +49,11 @@ export default function CleaningRecord() {
 	const [record, setRecord] = useState<CleanRecord | null>(null);
 	const [title, setTitle] = useState("");
 	const [loading, setLoading] = useState(true);
-	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState("");
-	const [loadedPhotos, setLoadedPhotos] = useState(0);
+	const [expandedPhoto, setExpandedPhoto] = useState<{
+		uri: string;
+		label: string;
+	} | null>(null);
 
 	useEffect(() => {
 		let active = true;
@@ -94,35 +97,9 @@ export default function CleaningRecord() {
 		);
 	};
 
-	const saveImage = async () => {
-		if (!record || saving || !imageRef.current) return;
-		setSaving(true);
-		setMessage("");
-		try {
-			const recordTitle = title.trim() || defaultTitle(record);
-			setTitle(recordTitle);
-			await saveRecordTitle(record.record_id, recordTitle);
-			const uri = await imageRef.current.capture();
-			if (Platform.OS === "web") {
-				const link = document.createElement("a");
-				link.href = uri;
-				link.download = `ssukssak-record-${record.captured_at.slice(0, 10)}.png`;
-				link.click();
-			} else {
-				const permission = await requestPermissionsAsync(true, ["photo"]);
-				if (permission.status !== "granted") {
-					setMessage(FLOW_COPY.imagePermissionDenied);
-					return;
-				}
-				await Asset.create(uri);
-			}
-			setMessage(FLOW_COPY.imageSaved);
-		} catch (error) {
-			console.error(error);
-			setMessage(FLOW_COPY.imageSaveFailed);
-		} finally {
-			setSaving(false);
-		}
+	const returnFromRecord = () => {
+		if (archiveRecord) router.back();
+		else router.replace({ pathname: "/", params: { skipIntro: "1" } });
 	};
 
 	if (loading) {
@@ -139,16 +116,21 @@ export default function CleaningRecord() {
 					{message || FLOW_COPY.recordNotFound}
 				</Text>
 				<Pressable
-					style={styles.primaryButton}
-					onPress={() => router.replace("/")}
+					style={styles.secondaryButton}
+					onPress={returnFromRecord}
 				>
-					<Text style={styles.primaryText}>{FLOW_COPY.finishToday}</Text>
+					<Text style={styles.secondaryText}>
+						{archiveRecord
+							? FLOW_COPY.recordFinishToday
+							: FLOW_COPY.recordReturnHome}
+					</Text>
 				</Pressable>
 			</View>
 		);
 	}
 
 	return (
+		<>
 		<View
 			style={[
 				styles.container,
@@ -159,50 +141,79 @@ export default function CleaningRecord() {
 				},
 			]}
 		>
-			<View style={styles.heading}>
-				<Text
-					style={[styles.titleHeading, compact && styles.compactTitleHeading]}
-				>
-					{FLOW_COPY.recordTitle}
-				</Text>
-				<Text style={styles.description}>{FLOW_COPY.recordDescription}</Text>
-			</View>
-			<ViewShot
-				ref={imageRef}
-				options={{ format: "png", quality: 1 }}
-				style={styles.captureArea}
-			>
+			{!archiveRecord ? (
+				<View style={styles.heading}>
+					<Text
+						style={[styles.titleHeading, compact && styles.compactTitleHeading]}
+					>
+						{FLOW_COPY.recordTitle}
+					</Text>
+					<Text style={styles.description}>{FLOW_COPY.recordDescription}</Text>
+				</View>
+			) : null}
+			<View style={styles.captureArea}>
 				<View style={[styles.recordCard, compact && styles.compactRecordCard]}>
-					<Text style={styles.eyebrow}>{FLOW_COPY.myRecord}</Text>
-					<TextInput
-						accessibilityLabel={FLOW_COPY.logTitleAccessibility}
-						value={title}
-						onChangeText={setTitle}
-						onEndEditing={({ nativeEvent }) => persistTitle(nativeEvent.text)}
-						style={[styles.logTitle, compact && styles.compactLogTitle]}
-						maxLength={40}
-						returnKeyType="done"
-						blurOnSubmit
-					/>
+					{!archiveRecord ? (
+						<Text style={styles.eyebrow}>{FLOW_COPY.myRecord}</Text>
+					) : null}
+					<View style={styles.logTitleRow}>
+						<TextInput
+							accessibilityLabel={FLOW_COPY.logTitleAccessibility}
+							value={title}
+							onChangeText={setTitle}
+							onEndEditing={({ nativeEvent }) =>
+								persistTitle(nativeEvent.text)
+							}
+							style={[styles.logTitle, compact && styles.compactLogTitle]}
+							maxLength={40}
+							returnKeyType="done"
+							blurOnSubmit
+						/>
+						<Text style={styles.editPencil} accessible={false}>
+							✏️
+						</Text>
+					</View>
 					<Text style={styles.areaName}>{record.confirmed_area_name}</Text>
 					<View style={styles.photoRow}>
-						<Image
-							source={{ uri: record.before_photo_uri }}
-							style={[styles.photo, { height: photoHeight }]}
-							resizeMode="cover"
-							onLoadEnd={() => setLoadedPhotos((n) => n + 1)}
-						/>
-						{record.analysis_status === "ok" && record.after_photo_uri ? (
+						<Pressable
+							style={[styles.photoButton, { height: photoHeight }]}
+							onPress={() =>
+								setExpandedPhoto({
+									uri: record.before_photo_uri,
+									label: FLOW_COPY.before,
+								})
+							}
+							accessibilityRole="button"
+							accessibilityLabel={`${FLOW_COPY.before} 사진 크게 보기`}
+						>
 							<Image
-								source={{ uri: record.after_photo_uri }}
-								style={[styles.photo, { height: photoHeight }]}
+								source={{ uri: record.before_photo_uri }}
+								style={styles.photoImage}
 								resizeMode="cover"
-								onLoadEnd={() => setLoadedPhotos((n) => n + 1)}
 							/>
+						</Pressable>
+						{record.analysis_status === "ok" && record.after_photo_uri ? (
+							<Pressable
+								style={[styles.photoButton, { height: photoHeight }]}
+								onPress={() =>
+									setExpandedPhoto({
+										uri: record.after_photo_uri ?? "",
+										label: FLOW_COPY.after,
+									})
+								}
+								accessibilityRole="button"
+								accessibilityLabel={`${FLOW_COPY.after} 사진 크게 보기`}
+							>
+								<Image
+									source={{ uri: record.after_photo_uri }}
+									style={styles.photoImage}
+									resizeMode="cover"
+								/>
+							</Pressable>
 						) : (
 							<View
 								style={[
-									styles.photo,
+									styles.photoButton,
 									styles.noAfterPhoto,
 									{ height: photoHeight },
 								]}
@@ -269,33 +280,50 @@ export default function CleaningRecord() {
 						<Text style={styles.footerText}>{FLOW_COPY.allDone}</Text>
 					</View>
 				</View>
-			</ViewShot>
+			</View>
 			{message ? <Text style={styles.message}>{message}</Text> : null}
-			<Pressable
-				style={[
-					styles.primaryButton,
-					compact && styles.compactButton,
-					(saving || loadedPhotos < 1) && styles.disabled,
-				]}
-				onPress={() => void saveImage()}
-				disabled={saving || loadedPhotos < 1}
-			>
-				<Text style={styles.primaryText}>
-					{saving ? FLOW_COPY.savingImage : FLOW_COPY.saveImage}
-				</Text>
-			</Pressable>
 			<Pressable
 				style={[
 					styles.secondaryButton,
 					compact && styles.compactSecondaryButton,
 				]}
-				onPress={() =>
-					router.replace({ pathname: "/", params: { skipIntro: "1" } })
-				}
+				onPress={returnFromRecord}
 			>
-				<Text style={styles.secondaryText}>{FLOW_COPY.recordFinishToday}</Text>
+				<Text style={styles.secondaryText}>
+					{archiveRecord
+						? FLOW_COPY.recordFinishToday
+						: FLOW_COPY.recordReturnHome}
+				</Text>
 			</Pressable>
 		</View>
+		<Modal
+			visible={expandedPhoto !== null}
+			transparent
+			animationType="fade"
+			statusBarTranslucent
+			onRequestClose={() => setExpandedPhoto(null)}
+		>
+			<Pressable
+				style={styles.photoModal}
+				onPress={() => setExpandedPhoto(null)}
+				accessibilityRole="button"
+				accessibilityLabel="확대 사진 닫기"
+			>
+				<Text style={styles.modalLabel}>{expandedPhoto?.label}</Text>
+				{expandedPhoto ? (
+					<Image
+						source={{ uri: expandedPhoto.uri }}
+						style={styles.expandedImage}
+						resizeMode="contain"
+						pointerEvents="none"
+					/>
+				) : null}
+				<View style={styles.closeButton} pointerEvents="none">
+					<Text style={styles.closeButtonText}>×</Text>
+				</View>
+			</Pressable>
+		</Modal>
+		</>
 	);
 }
 
@@ -335,24 +363,34 @@ const styles = StyleSheet.create({
 		paddingTop: 10,
 	},
 	eyebrow: { color: "#697D70", fontSize: 11 },
+	logTitleRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 6,
+		marginTop: 3,
+		marginBottom: 3,
+	},
 	logTitle: {
+		flex: 1,
 		color: "#117354",
 		fontSize: 19,
 		lineHeight: 25,
 		fontWeight: "700",
 		padding: 0,
-		marginTop: 3,
-		marginBottom: 3,
 	},
+	editPencil: { fontSize: 13, lineHeight: 18 },
 	compactLogTitle: {
 		fontSize: 17,
 		lineHeight: 22,
-		marginTop: 1,
-		marginBottom: 1,
 	},
 	areaName: { color: "#697D70", fontSize: 12, marginBottom: 8 },
 	photoRow: { flexDirection: "row", gap: 8 },
-	photo: { flex: 1 },
+	photoButton: {
+		flex: 1,
+		borderRadius: 14,
+		overflow: "hidden",
+	},
+	photoImage: { width: "100%", height: "100%" },
 	noAfterPhoto: {
 		backgroundColor: "#F0F8DF",
 		alignItems: "center",
@@ -360,6 +398,35 @@ const styles = StyleSheet.create({
 		padding: 6,
 	},
 	noAfterText: { color: "#697D70", fontSize: 10, textAlign: "center" },
+	photoModal: {
+		flex: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "rgba(0,0,0,0.94)",
+		paddingHorizontal: 16,
+		paddingVertical: 56,
+	},
+	modalLabel: {
+		position: "absolute",
+		top: 54,
+		left: 24,
+		color: "#FFFFFF",
+		fontSize: 16,
+		fontWeight: "700",
+	},
+	expandedImage: { width: "100%", height: "100%" },
+	closeButton: {
+		position: "absolute",
+		top: 42,
+		right: 18,
+		width: 44,
+		height: 44,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: 22,
+		backgroundColor: "rgba(255,255,255,0.16)",
+	},
+	closeButtonText: { color: "#FFFFFF", fontSize: 32, lineHeight: 36 },
 	stats: {
 		flexDirection: "row",
 		alignItems: "center",
@@ -434,26 +501,17 @@ const styles = StyleSheet.create({
 		fontSize: 11,
 		marginTop: 3,
 	},
-	primaryButton: {
-		alignItems: "center",
-		backgroundColor: "#55A96D",
-		borderRadius: 22,
-		borderBottomWidth: 4,
-		borderBottomColor: "#388655",
-		paddingVertical: 12,
-		marginTop: 8,
-	},
-	compactButton: { paddingVertical: 10, marginTop: 6 },
-	primaryText: { color: "white", fontSize: 14, fontWeight: "600" },
 	secondaryButton: {
 		alignItems: "center",
+		backgroundColor: "#FFFFFF",
 		borderWidth: 1,
 		borderColor: "#D8E5CE",
 		borderRadius: 22,
+		borderBottomWidth: 4,
+		borderBottomColor: "#C7DACB",
 		paddingVertical: 11,
 		marginTop: 6,
 	},
 	compactSecondaryButton: { paddingVertical: 8, marginTop: 5 },
 	secondaryText: { color: "#56805E", fontSize: 13, fontWeight: "600" },
-	disabled: { opacity: 0.65 },
 });

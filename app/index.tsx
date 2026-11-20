@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
 	Animated,
 	Easing,
+	Image,
 	Platform,
 	Pressable,
 	StyleSheet,
@@ -589,9 +590,15 @@ export default function Home() {
 			</Text>
 			<Link href="/camera" asChild>
 				<Pressable style={styles.button}>
-					<Text style={styles.buttonText}>
-						시작하기 <Text style={styles.buttonSparkle}>✦</Text>
-					</Text>
+					<View style={styles.startButtonContent}>
+						<Image
+							source={require("../assets/ssukssak-cheering-mascot.png")}
+							style={styles.startButtonMascot}
+							resizeMode="contain"
+							accessible={false}
+						/>
+						<Text style={styles.buttonText}>시작하기</Text>
+					</View>
 				</Pressable>
 			</Link>
 			<Link href="/records" asChild>
@@ -722,13 +729,20 @@ const styles = StyleSheet.create({
 	},
 	button: {
 		backgroundColor: "#55A96D",
+		alignItems: "center",
 		paddingVertical: 16,
 		paddingHorizontal: 48,
 		borderRadius: 24,
 		borderBottomWidth: 4,
 		borderBottomColor: "#388655",
 	},
-	buttonSparkle: { color: "#FFF0A8", fontSize: 18 },
+	startButtonContent: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 8,
+	},
+	startButtonMascot: { width: 22, height: 26 },
 	recordsButton: {
 		paddingVertical: 14,
 		paddingHorizontal: 24,
