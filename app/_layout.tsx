@@ -29,11 +29,11 @@ const styles = StyleSheet.create({
 		flex: 1,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: "#E5E7E6",
+				backgroundColor: "#E6EFD9",
 	},
 	webPhone: {
 		overflow: "hidden",
-		backgroundColor: "#F4FAF6",
+		backgroundColor: "#FFF9F0",
 	},
 	desktopPhone: {
 		borderRadius: 28,

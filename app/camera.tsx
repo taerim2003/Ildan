@@ -194,7 +194,7 @@ export default function CameraScreen() {
 				<Image
 					source={{ uri: photoUri }}
 					style={StyleSheet.absoluteFill}
-					resizeMode="contain"
+					resizeMode="cover"
 				/>
 			) : (
 				<CameraView
@@ -216,7 +216,12 @@ export default function CameraScreen() {
 						<Text style={styles.backArrow}>‹</Text>
 					</Pressable>
 					<View style={styles.headerText}>
-						<Text style={styles.title}>
+						<Text
+							numberOfLines={1}
+							adjustsFontSizeToFit
+							minimumFontScale={0.75}
+							style={styles.title}
+						>
 							{photoUri
 								? isAfterPhoto
 									? PHOTO_FLOW_COPY.afterPreviewTitle
@@ -349,7 +354,17 @@ const styles = StyleSheet.create({
 		backgroundColor: "rgba(0,0,0,0.42)",
 	},
 	backArrow: { color: "#FFFFFF", fontSize: 36, lineHeight: 40, marginTop: -4 },
-	headerText: { flex: 1, alignItems: "center", marginHorizontal: 8 },
+	headerText: {
+		flex: 1,
+		alignItems: "center",
+		marginHorizontal: 8,
+		paddingHorizontal: 12,
+		paddingVertical: 10,
+		borderRadius: 20,
+		borderWidth: 1,
+		borderColor: "rgba(255,255,255,0.22)",
+		backgroundColor: "rgba(22,48,34,0.62)",
+	},
 	title: {
 		color: "#FFFFFF",
 		fontSize: 18,
@@ -370,7 +385,9 @@ const styles = StyleSheet.create({
 		textAlign: "center",
 		paddingVertical: 10,
 		paddingHorizontal: 16,
-		borderRadius: 12,
+		borderRadius: 20,
+		borderWidth: 1,
+		borderColor: "rgba(255,255,255,0.2)",
 		overflow: "hidden",
 		backgroundColor: "rgba(0,0,0,0.42)",
 		marginBottom: 24,
@@ -387,23 +404,24 @@ const styles = StyleSheet.create({
 		textAlign: "center",
 	},
 	shutterButton: {
-		width: 78,
-		height: 78,
-		borderRadius: 39,
-		borderWidth: 4,
+		width: 86,
+		height: 86,
+		borderRadius: 43,
+		borderWidth: 5,
 		borderColor: "#FFFFFF",
+		backgroundColor: "rgba(255,255,255,0.18)",
 		alignItems: "center",
 		justifyContent: "center",
 	},
 	shutterDisabled: { opacity: 0.45 },
 	shutterInner: {
-		width: 62,
-		height: 62,
-		borderRadius: 31,
-		backgroundColor: "#FFFFFF",
+		width: 64,
+		height: 64,
+		borderRadius: 32,
+		backgroundColor: "#F4FFD7",
 	},
 	retakeButton: {
-		backgroundColor: "rgba(0,0,0,0.42)",
+		backgroundColor: "rgba(34,63,43,0.72)",
 		borderWidth: 1,
 		borderColor: "rgba(255,255,255,0.8)",
 	},
