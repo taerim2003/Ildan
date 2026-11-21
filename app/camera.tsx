@@ -66,6 +66,14 @@ export default function CameraScreen() {
 
 	useEffect(() => () => cancelCurrentRequest(), []);
 
+	const handleBack = () => {
+		if (isAfterPhoto && sessionId) {
+			router.replace({ pathname: "/guide", params: { sessionId } });
+			return;
+		}
+		router.back();
+	};
+
 	const handleAnalyze = async () => {
 		if (!photoUri || analyzing) return;
 		const selectedPhotoUri = framedPhotoUri ?? photoUri;
@@ -205,7 +213,7 @@ export default function CameraScreen() {
 						</Text>
 					</Pressable>
 				)}
-				<Pressable style={styles.backButton} onPress={() => router.back()}>
+				<Pressable style={styles.backButton} onPress={handleBack}>
 					<Text style={styles.backButtonText}>
 						{PHOTO_FLOW_COPY.permissionBack}
 					</Text>
@@ -235,7 +243,7 @@ export default function CameraScreen() {
 				<View style={styles.header}>
 					<Pressable
 						style={styles.backCircle}
-						onPress={() => router.back()}
+						onPress={handleBack}
 						accessibilityRole="button"
 						accessibilityLabel={PHOTO_FLOW_COPY.backAccessibilityLabel}
 					>
