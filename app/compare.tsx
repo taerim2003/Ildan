@@ -123,18 +123,24 @@ export default function ComparePhotos() {
 			</View>
 		);
 	}
+	const completionMessage = getCompletionMessage(
+		nickname,
+		motivationLevel,
+		completionRate,
+		session.session_id,
+		"compare",
+	);
 
 	return (
 		<>
 		<ScrollView contentContainerStyle={styles.container}>
-			<Text style={styles.title}>
-				{getCompletionMessage(
-					nickname,
-					motivationLevel,
-					completionRate,
-					session.session_id,
-					"compare",
-				)}
+			<Text
+				style={styles.title}
+				numberOfLines={completionMessage.split("\n").length}
+				adjustsFontSizeToFit
+				minimumFontScale={0.55}
+			>
+				{completionMessage}
 			</Text>
 			<Text style={styles.description}>{FLOW_COPY.compareDescription}</Text>
 			<View style={styles.comparisonCard}>

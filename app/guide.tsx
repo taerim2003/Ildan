@@ -187,6 +187,15 @@ export default function Guide() {
 	const completionRate = counts ? displayCompletionRate(counts) : null;
 	const completion = completionRate ?? 0;
 	const done = session?.state === "finished";
+	const completionMessage = session
+		? getCompletionMessage(
+				nickname,
+				motivationLevel,
+				completionRate,
+				session.session_id,
+				"afterPhoto",
+			)
+		: "";
 	const currentStep = plan?.core_steps.find(
 		(step) => step.step_id === session?.current_step_id,
 	);
@@ -571,14 +580,11 @@ export default function Guide() {
 							styles.completionMessage,
 							compact && styles.compactCompletionMessage,
 						]}
+						numberOfLines={completionMessage.split("\n").length}
+						adjustsFontSizeToFit
+						minimumFontScale={0.55}
 					>
-						{getCompletionMessage(
-							nickname,
-							motivationLevel,
-							completionRate,
-							session.session_id,
-							"afterPhoto",
-						)}
+						{completionMessage}
 					</Text>
 					<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
 					{plan.optional_tasks.length > 0 ? (

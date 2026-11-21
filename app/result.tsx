@@ -111,17 +111,23 @@ export default function Achievement() {
 			</View>
 		);
 	}
+	const completionMessage = getCompletionMessage(
+		nickname,
+		motivationLevel,
+		percent,
+		session.session_id,
+		"result",
+	);
 
 	return (
 		<ScrollView contentContainerStyle={styles.container}>
-			<Text style={styles.title}>
-				{getCompletionMessage(
-					nickname,
-					motivationLevel,
-					percent,
-					session.session_id,
-					"result",
-				)}
+			<Text
+				style={styles.title}
+				numberOfLines={completionMessage.split("\n").length}
+				adjustsFontSizeToFit
+				minimumFontScale={0.55}
+			>
+				{completionMessage}
 			</Text>
 			<Text style={styles.description}>{FLOW_COPY.achievementDescription}</Text>
 			<View style={styles.comparisonCard}>

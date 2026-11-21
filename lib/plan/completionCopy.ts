@@ -136,5 +136,5 @@ export function getCompletionMessage(
 				? selected[1]
 				: selected[2];
 	const message = messages[selectedIndex];
-	return message.replace(/([,.])\s+(?=\S)/g, "$1\n");
+	return message.replace(/([,.!?])\s+(?=\S)/g, "$1\n");
 }
