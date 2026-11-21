@@ -300,6 +300,15 @@ export default function Home() {
 		setIntroStage("privacy");
 	};
 
+	const handleMotivationBack = () => {
+		setMotivationError("");
+		if (motivationQuestionIndex > 0) {
+			setMotivationQuestionIndex((index) => index - 1);
+			return;
+		}
+		setIntroStage("nickname");
+	};
+
 	const handleFinishOnboarding = async () => {
 		try {
 			if (!previewOnboarding) {
@@ -552,6 +561,13 @@ export default function Home() {
 							: MOTIVATION_ONBOARDING_COPY.next}
 					</Text>
 				</Pressable>
+				<Pressable
+					accessibilityRole="button"
+					onPress={handleMotivationBack}
+					style={styles.previousButton}
+				>
+					<Text style={styles.previousButtonText}>이전으로</Text>
+				</Pressable>
 			</View>
 		);
 	}
@@ -788,6 +804,8 @@ const styles = StyleSheet.create({
 	recordsButtonText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
 	previewOnboardingButton: { alignSelf: "center", padding: 10, marginTop: 6 },
 	previewOnboardingText: { color: "#829087", fontSize: 12, fontWeight: "600" },
+	previousButton: { alignSelf: "center", padding: 10, marginTop: 6 },
+	previousButtonText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
 	buttonText: {
 		color: "#FFFFFF",
 		fontFamily: APP_FONT_FAMILY,
