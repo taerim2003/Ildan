@@ -98,16 +98,17 @@ export default function Home() {
 			Animated.sequence([
 				Animated.timing(privacyMascotMotion, {
 					toValue: 1,
-					duration: 480,
+					duration: 220,
 					easing: Easing.out(Easing.quad),
 					useNativeDriver,
 				}),
 				Animated.timing(privacyMascotMotion, {
 					toValue: 0,
-					duration: 480,
-					easing: Easing.inOut(Easing.quad),
+					duration: 260,
+					easing: Easing.in(Easing.quad),
 					useNativeDriver,
 				}),
+				Animated.delay(850),
 			]),
 		);
 		animation.start();
@@ -588,13 +589,19 @@ export default function Home() {
 								{
 									translateY: privacyMascotMotion.interpolate({
 										inputRange: [0, 1],
-										outputRange: [0, -10],
+										outputRange: [0, 5],
 									}),
 								},
 								{
 									rotate: privacyMascotMotion.interpolate({
 										inputRange: [0, 1],
-										outputRange: ["-2deg", "2deg"],
+										outputRange: ["0deg", "-7deg"],
+									}),
+								},
+								{
+									scaleY: privacyMascotMotion.interpolate({
+										inputRange: [0, 1],
+										outputRange: [1, 0.98],
 									}),
 								},
 							],

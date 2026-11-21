@@ -75,6 +75,7 @@ const STEP_CHEER_POSES = [
 
 let previousCompletionMascotPoseIndex: number | null = null;
 let previousStepCheerPoseIndex: number | null = null;
+let stepCheerPoseQueue: number[] = [];
 let previousStepCheerMessageIndex: number | null = null;
 
 function nextCompletionMascotPoseIndex(): number {
@@ -93,14 +94,19 @@ function nextCompletionMascotPoseIndex(): number {
 
 function nextStepCheerPoseIndex(): number {
 	const count = STEP_CHEER_POSES.length;
-	const offset =
-		previousStepCheerPoseIndex === null
-			? Math.floor(Math.random() * count)
-			: 1 + Math.floor(Math.random() * (count - 1));
-	const nextIndex =
-		previousStepCheerPoseIndex === null
-			? offset
-			: (previousStepCheerPoseIndex + offset) % count;
+	if (stepCheerPoseQueue.length === 0) {
+		stepCheerPoseQueue = Array.from({ length: count }, (_, index) => index).filter(
+			(index) => index !== previousStepCheerPoseIndex,
+		);
+		for (let index = stepCheerPoseQueue.length - 1; index > 0; index -= 1) {
+			const randomIndex = Math.floor(Math.random() * (index + 1));
+			[stepCheerPoseQueue[index], stepCheerPoseQueue[randomIndex]] = [
+				stepCheerPoseQueue[randomIndex],
+				stepCheerPoseQueue[index],
+			];
+		}
+	}
+	const nextIndex = stepCheerPoseQueue.shift() ?? 0;
 	previousStepCheerPoseIndex = nextIndex;
 	return nextIndex;
 }
