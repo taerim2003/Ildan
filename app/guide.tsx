@@ -22,7 +22,7 @@ import {
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
-import { HOME_COPY } from "../lib/plan/homeCopy";
+import { getCompletionMessage } from "../lib/plan/completionCopy";
 import { MOTIVATION_GUIDE_PROMPT } from "../lib/plan/motivationCopy";
 import {
 	FLOW_COPY,
@@ -184,7 +184,8 @@ export default function Guide() {
 		() => (session ? countSteps(session) : null),
 		[session],
 	);
-	const completion = counts ? (displayCompletionRate(counts) ?? 0) : 0;
+	const completionRate = counts ? displayCompletionRate(counts) : null;
+	const completion = completionRate ?? 0;
 	const done = session?.state === "finished";
 	const currentStep = plan?.core_steps.find(
 		(step) => step.step_id === session?.current_step_id,
@@ -571,7 +572,13 @@ export default function Guide() {
 							compact && styles.compactCompletionMessage,
 						]}
 					>
-						{HOME_COPY.completionWithName(nickname)}
+						{getCompletionMessage(
+							nickname,
+							motivationLevel,
+							completionRate,
+							session.session_id,
+							"afterPhoto",
+						)}
 					</Text>
 					<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
 					{plan.optional_tasks.length > 0 ? (

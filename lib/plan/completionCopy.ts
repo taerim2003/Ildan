@@ -80,7 +80,7 @@ export function getCompletionMessage(
 	motivationLevel: MotivationLevel,
 	completionRate: number | null,
 	sessionId: string,
-	screen: "compare" | "result",
+	screen: "afterPhoto" | "compare" | "result",
 ): string {
 	const bucket = (completionRate ?? 0) >= 80 ? "atLeast80" : "under80";
 	const messages =
@@ -98,32 +98,43 @@ export function getCompletionMessage(
 				.filter(Boolean),
 		);
 
-	let first = 0;
-	let second = messages.length > 1 ? 1 : 0;
+	let selected = [0, 1, 2];
 	let bestOverlap = Number.POSITIVE_INFINITY;
-	const tieStart = stableIndex(`${sessionId}:pair`, messages.length * messages.length);
+	const tripleCount =
+		(messages.length * (messages.length - 1) * (messages.length - 2)) / 6;
+	const tieStart = stableIndex(`${sessionId}:triple`, tripleCount);
 	let bestTieRank = Number.POSITIVE_INFINITY;
-	for (let left = 0; left < messages.length; left += 1) {
-		for (let right = left + 1; right < messages.length; right += 1) {
-			const leftWords = words(messages[left]);
-			const overlap = [...words(messages[right])].filter((word) =>
-				leftWords.has(word),
-			).length;
-			const pairIndex = left * messages.length + right;
-			const pairTieRank =
-				(pairIndex - tieStart + messages.length ** 2) % messages.length ** 2;
-			if (
-				overlap < bestOverlap ||
-				(overlap === bestOverlap && pairTieRank < bestTieRank)
-			) {
-				first = left;
-				second = right;
-				bestOverlap = overlap;
-				bestTieRank = pairTieRank;
+	let tripleIndex = 0;
+	for (let first = 0; first < messages.length; first += 1) {
+		for (let second = first + 1; second < messages.length; second += 1) {
+			for (let third = second + 1; third < messages.length; third += 1) {
+				const firstWords = words(messages[first]);
+				const secondWords = words(messages[second]);
+				const thirdWords = words(messages[third]);
+				const overlap =
+					[...secondWords].filter((word) => firstWords.has(word)).length +
+					[...thirdWords].filter((word) => firstWords.has(word)).length +
+					[...thirdWords].filter((word) => secondWords.has(word)).length;
+				const tieRank = (tripleIndex - tieStart + tripleCount) % tripleCount;
+				if (
+					overlap < bestOverlap ||
+					(overlap === bestOverlap && tieRank < bestTieRank)
+				) {
+					selected = [first, second, third];
+					bestOverlap = overlap;
+					bestTieRank = tieRank;
+				}
+				tripleIndex += 1;
 			}
 		}
 	}
 
-	const message = messages[screen === "compare" ? first : second];
+	const selectedIndex =
+		screen === "compare"
+			? selected[0]
+			: screen === "result"
+				? selected[1]
+				: selected[2];
+	const message = messages[selectedIndex];
 	return message.replace(/([,.])\s+(?=\S)/g, "$1\n");
 }
