@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
 	container: {
 		flexGrow: 1,
 		padding: 24,
-		paddingTop: 72,
+		paddingTop: 107,
 		backgroundColor: "#FFF9F0",
 	},
 	title: {
