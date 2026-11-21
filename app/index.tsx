@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import {
 	Animated,
 	Easing,
-	Image,
 	Platform,
 	Pressable,
 	StyleSheet,
@@ -43,14 +42,6 @@ const SYMBOL_REVEAL_FRAMES = [
 	require("../assets/ssukssak-intro-reveal-12.png"),
 ] as const;
 
-const getSymbolRevealFrame = (progress: number) => {
-	if (progress <= 0) return 0;
-	return Math.min(
-		SYMBOL_REVEAL_FRAMES.length,
-		Math.ceil(progress * SYMBOL_REVEAL_FRAMES.length),
-	);
-};
-
 const APP_FONT_FAMILY = Platform.select({
 	android: "sans-serif",
 	ios: "System",
@@ -80,7 +71,6 @@ export default function Home() {
 	]);
 	const [motivationQuestionIndex, setMotivationQuestionIndex] = useState(0);
 	const [motivationError, setMotivationError] = useState("");
-	const [glyphFrame, setGlyphFrame] = useState(0);
 	const introOpacity = useRef(new Animated.Value(0)).current;
 	const introScale = useRef(new Animated.Value(0.96)).current;
 	const logoOpacity = useRef(new Animated.Value(0)).current;
@@ -188,51 +178,47 @@ export default function Home() {
 		logoOpacity.setValue(0);
 		logoEntrance.setValue(0);
 		broomSweep.setValue(0);
-		broomTilt.setValue(-1);
+		broomTilt.setValue(0);
 		revealProgress.setValue(0);
-		setGlyphFrame(0);
 		lowerWordmarkOpacity.setValue(0);
-		const revealListener = revealProgress.addListener(({ value }) => {
-			setGlyphFrame(getSymbolRevealFrame(value));
-		});
 		const animation = Animated.sequence([
 			Animated.parallel([
 				Animated.timing(logoOpacity, {
 					toValue: 1,
-					duration: 300,
+					duration: 420,
 					easing: Easing.out(Easing.quad),
 					useNativeDriver,
 				}),
 				Animated.timing(logoEntrance, {
 					toValue: 1,
-					duration: 550,
-					easing: Easing.out(Easing.back(1.2)),
+					duration: 620,
+					easing: Easing.out(Easing.cubic),
 					useNativeDriver,
 				}),
 			]),
 			Animated.parallel([
 				Animated.timing(revealProgress, {
 					toValue: 1,
-					duration: 650,
-					easing: Easing.linear,
+					duration: 960,
+					easing: Easing.inOut(Easing.cubic),
 					useNativeDriver: false,
 				}),
 				Animated.timing(broomSweep, {
 					toValue: 1,
-					duration: 650,
-					easing: Easing.linear,
+					duration: 960,
+					easing: Easing.inOut(Easing.cubic),
 					useNativeDriver,
 				}),
 				Animated.sequence([
 					Animated.timing(broomTilt, {
 						toValue: 1,
-						duration: 270,
-						easing: Easing.inOut(Easing.quad),
+						duration: 380,
+						easing: Easing.out(Easing.quad),
 						useNativeDriver,
 					}),
 					Animated.timing(broomTilt, {
-						toValue: -1,
-						duration: 380,
+						toValue: 0,
+						duration: 580,
 						easing: Easing.inOut(Easing.quad),
 						useNativeDriver,
 					}),
@@ -249,14 +235,10 @@ export default function Home() {
 
 		animation.start(({ finished }) => {
 			if (finished) {
-				setGlyphFrame(SYMBOL_REVEAL_FRAMES.length);
 				setIntroStage("nickname");
 			}
 		});
-		return () => {
-			animation.stop();
-			revealProgress.removeListener(revealListener);
-		};
+		return () => animation.stop();
 	}, [
 		broomSweep,
 		broomTilt,
@@ -351,37 +333,40 @@ export default function Home() {
 	}
 
 	if (introStage === "logo") {
+		const revealFrameOpacities = SYMBOL_REVEAL_FRAMES.map((_, index) => {
+			const frameCount = SYMBOL_REVEAL_FRAMES.length;
+			return revealProgress.interpolate({
+				inputRange: [index / frameCount, (index + 1) / frameCount],
+				outputRange: [0, 1],
+				extrapolate: "clamp",
+			});
+		});
 		const mascotTranslateX = Animated.add(
 			logoEntrance.interpolate({
 				inputRange: [0, 1],
-				outputRange: [-280, -170],
+				outputRange: [-280, -188],
 			}),
-			Animated.add(
-				broomSweep.interpolate({
-					inputRange: [0, 1],
-					outputRange: [0, 188],
-				}),
-				broomTilt.interpolate({
-					inputRange: [-1, 1],
-					outputRange: [-18, 18],
-				}),
-			),
+			broomSweep.interpolate({
+				inputRange: [0, 1],
+				outputRange: [0, 188],
+			}),
 		);
 		const mascotRotation = broomTilt.interpolate({
-			inputRange: [-1, 1],
-			outputRange: ["0deg", "6deg"],
+			inputRange: [0, 1],
+			outputRange: ["0deg", "4deg"],
 		});
 		return (
 			<View style={styles.logoIntroContainer}>
-				<View style={styles.logoMark}>
+				<Animated.View style={[styles.logoMark, { opacity: logoOpacity }]}>
 					{SYMBOL_REVEAL_FRAMES.map((frame, index) => (
 						<Animated.Image
 							key={index}
 							source={frame}
 							accessible={false}
+							fadeDuration={0}
 							style={[
 								styles.logoLayer,
-								{ opacity: glyphFrame > index ? logoOpacity : 0 },
+								{ opacity: revealFrameOpacities[index] },
 							]}
 							resizeMode="contain"
 						/>
@@ -389,10 +374,10 @@ export default function Home() {
 					<Animated.Image
 						source={require("../assets/ssukssak-intro-mascot.png")}
 						accessibilityLabel="빗자루를 쓸고 심볼 위에 안착하는 캐릭터"
+						fadeDuration={0}
 						style={[
 							styles.logoLayer,
 							{
-								opacity: logoOpacity,
 								transform: [
 									{
 										translateX: mascotTranslateX,
@@ -410,21 +395,16 @@ export default function Home() {
 										}),
 									},
 									{ rotate: mascotRotation },
-									{
-										scale: logoEntrance.interpolate({
-											inputRange: [0, 1],
-											outputRange: [0.9, 1],
-										}),
-									},
 								],
 							},
 						]}
 						resizeMode="contain"
 					/>
-				</View>
+				</Animated.View>
 				<Animated.Image
 					source={require("../assets/ssukssak-intro-wordmark.png")}
 					accessibilityLabel="쓱싹"
+					fadeDuration={0}
 					style={[styles.lowerWordmark, { opacity: lowerWordmarkOpacity }]}
 					resizeMode="contain"
 				/>
