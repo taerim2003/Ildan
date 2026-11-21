@@ -8,11 +8,17 @@ import {
 	Text,
 	View,
 } from "react-native";
+import { getCleaningMotivation } from "../lib/db/cleaningMotivation";
+import type { MotivationLevel } from "../lib/db/cleaningMotivation";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
-import { HOME_COPY } from "../lib/plan/homeCopy";
-import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
+import { getCompletionMessage } from "../lib/plan/completionCopy";
+import {
+	FLOW_COPY,
+	GUIDE_COPY,
+	PHOTO_FLOW_COPY,
+} from "../lib/plan/photoFlowCopy";
 import {
 	activeSeconds,
 	countSteps,
@@ -29,6 +35,8 @@ export default function Achievement() {
 	const sessionId = param(params.sessionId);
 	const [session, setSession] = useState<CleanSession | null>(null);
 	const [nickname, setNickname] = useState("");
+	const [motivationLevel, setMotivationLevel] = useState<MotivationLevel>("medium");
+	const [copyPreferencesLoaded, setCopyPreferencesLoaded] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 
@@ -45,9 +53,18 @@ export default function Achievement() {
 	}, [sessionId]);
 
 	useEffect(() => {
-		getNickname()
-			.then((saved) => setNickname(saved ?? ""))
-			.catch((error: unknown) => console.error(error));
+		let active = true;
+		Promise.all([getNickname(), getCleaningMotivation()])
+			.then(([savedNickname, motivation]) => {
+				if (!active) return;
+				setNickname(savedNickname ?? "");
+				if (motivation) setMotivationLevel(motivation.level);
+			})
+			.catch((error: unknown) => console.error(error))
+			.finally(() => active && setCopyPreferencesLoaded(true));
+		return () => {
+			active = false;
+		};
 	}, []);
 
 	const counts = useMemo(
@@ -85,7 +102,7 @@ export default function Achievement() {
 		}
 	};
 
-	if (!session || !counts) {
+	if (!session || !counts || !copyPreferencesLoaded) {
 		return (
 			<View style={styles.loading}>
 				<Text style={styles.errorText}>
@@ -97,7 +114,15 @@ export default function Achievement() {
 
 	return (
 		<ScrollView contentContainerStyle={styles.container}>
-			<Text style={styles.title}>{HOME_COPY.completionWithName(nickname)}</Text>
+			<Text style={styles.title}>
+				{getCompletionMessage(
+					nickname,
+					motivationLevel,
+					percent,
+					session.session_id,
+					"result",
+				)}
+			</Text>
 			<Text style={styles.description}>{FLOW_COPY.achievementDescription}</Text>
 			<View style={styles.comparisonCard}>
 				<View style={styles.imageColumn}>
@@ -117,7 +142,22 @@ export default function Achievement() {
 							resizeMode="cover"
 						/>
 					) : (
-						<View style={styles.placeholder} />
+						<Pressable
+							style={({ pressed }) => [
+								styles.placeholder,
+								pressed && styles.placeholderPressed,
+							]}
+							onPress={() =>
+								router.replace({
+									pathname: "/camera",
+									params: { mode: "after", sessionId },
+								})
+							}
+							accessibilityRole="button"
+							accessibilityLabel={PHOTO_FLOW_COPY.retakeAfterButton}
+						>
+							<Text style={styles.cameraEmoji}>📷</Text>
+						</Pressable>
 					)}
 				</View>
 			</View>
@@ -209,7 +249,11 @@ const styles = StyleSheet.create({
 		height: 180,
 		backgroundColor: "#EEF3E8",
 		borderRadius: 18,
+		alignItems: "center",
+		justifyContent: "center",
 	},
+	placeholderPressed: { opacity: 0.76 },
+	cameraEmoji: { fontSize: 30 },
 	statsRow: {
 		flexDirection: "row",
 		alignItems: "center",

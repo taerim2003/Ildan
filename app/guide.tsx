@@ -45,6 +45,10 @@ function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
+function withoutPeriods(value: string): string {
+	return value.replace(/\./g, "");
+}
+
 const COMPLETION_MASCOT_POSES = [
 	{
 		still: require("../assets/ssukssak-completion-pose-thumbs.png"),
@@ -60,7 +64,18 @@ const COMPLETION_MASCOT_POSES = [
 	},
 ] as const;
 
+const STEP_CHEER_POSES = [
+	require("../assets/ssukssak-step-cheer-01.png"),
+	require("../assets/ssukssak-step-cheer-02.png"),
+	require("../assets/ssukssak-step-cheer-03.png"),
+	require("../assets/ssukssak-step-cheer-04.png"),
+	require("../assets/ssukssak-step-cheer-05.png"),
+	require("../assets/ssukssak-step-cheer-06.png"),
+] as const;
+
 let previousCompletionMascotPoseIndex: number | null = null;
+let previousStepCheerPoseIndex: number | null = null;
+let previousStepCheerMessageIndex: number | null = null;
 
 function nextCompletionMascotPoseIndex(): number {
 	const count = COMPLETION_MASCOT_POSES.length;
@@ -76,6 +91,34 @@ function nextCompletionMascotPoseIndex(): number {
 	return nextIndex;
 }
 
+function nextStepCheerPoseIndex(): number {
+	const count = STEP_CHEER_POSES.length;
+	const offset =
+		previousStepCheerPoseIndex === null
+			? Math.floor(Math.random() * count)
+			: 1 + Math.floor(Math.random() * (count - 1));
+	const nextIndex =
+		previousStepCheerPoseIndex === null
+			? offset
+			: (previousStepCheerPoseIndex + offset) % count;
+	previousStepCheerPoseIndex = nextIndex;
+	return nextIndex;
+}
+
+function nextStepCheerMessageIndex(): number {
+	const count = GUIDE_COPY.stepCheerMessages.length;
+	const offset =
+		previousStepCheerMessageIndex === null
+			? Math.floor(Math.random() * count)
+			: 1 + Math.floor(Math.random() * (count - 1));
+	const nextIndex =
+		previousStepCheerMessageIndex === null
+			? offset
+			: (previousStepCheerMessageIndex + offset) % count;
+	previousStepCheerMessageIndex = nextIndex;
+	return nextIndex;
+}
+
 const KEEP_KOREAN_WORDS_TOGETHER = {
 	wordBreak: "keep-all",
 } as unknown as TextStyle;
@@ -87,6 +130,11 @@ export default function Guide() {
 	const compact = windowHeight < 700;
 	const [session, setSession] = useState<CleanSession | null>(null);
 	const photoHeight = Math.max(1, Math.min(windowWidth, 390) - 40);
+	const photoAreaTop = (compact ? 36 : 48) + 56;
+	const photoAreaBottom = photoAreaTop + photoHeight;
+	const stepCardTop = photoAreaBottom + 14;
+	const cheerGroupBottom = stepCardTop + 28;
+	const stepCheerOverlayBottom = photoAreaBottom - cheerGroupBottom - 18;
 	const [nickname, setNickname] = useState("");
 	const [motivationLevel, setMotivationLevel] = useState<MotivationLevel>("medium");
 	const [loading, setLoading] = useState(true);
@@ -97,6 +145,10 @@ export default function Guide() {
 		useState(false);
 	const progress = useRef(new Animated.Value(0)).current;
 	const completionMascotMotion = useRef(new Animated.Value(0)).current;
+	const stepCheerMotion = useRef(new Animated.Value(0)).current;
+	const [stepCheerVisible, setStepCheerVisible] = useState(false);
+	const [stepCheerPoseIndex, setStepCheerPoseIndex] = useState(0);
+	const [stepCheerMessageIndex, setStepCheerMessageIndex] = useState(0);
 
 	useEffect(() => {
 		let active = true;
@@ -217,6 +269,10 @@ export default function Guide() {
 
 	const handleStepAction = async (action: StepAction) => {
 		if (!session || busy || !session.current_step_id) return;
+		const cheerAnimation =
+			action === "completed" && session.before_photo_uri
+				? showStepCheer()
+				: null;
 		setBusy(true);
 		try {
 			let nextAction: "next_step" | "deferred_remaining" | "finish" =
@@ -243,6 +299,7 @@ export default function Guide() {
 				const finished = await updateSession(updated.session_id, (current) =>
 					finishSession(current, new Date().toISOString()),
 				);
+				if (cheerAnimation) await cheerAnimation;
 				setSession(finished);
 				if (finished.finish_type === "completed") devLog("all_steps_completed");
 				else
@@ -257,6 +314,40 @@ export default function Guide() {
 		} finally {
 			setBusy(false);
 		}
+	};
+
+	const showStepCheer = () => {
+		setStepCheerPoseIndex(nextStepCheerPoseIndex());
+		setStepCheerMessageIndex(nextStepCheerMessageIndex());
+		setStepCheerVisible(true);
+		stepCheerMotion.stopAnimation();
+		stepCheerMotion.setValue(0);
+		const useNativeDriver = Platform.OS !== "web";
+		return new Promise<void>((resolve) => {
+			Animated.sequence([
+				Animated.timing(stepCheerMotion, {
+					toValue: 1,
+					duration: 180,
+					easing: Easing.out(Easing.quad),
+					useNativeDriver,
+				}),
+				Animated.timing(stepCheerMotion, {
+					toValue: 1,
+					duration: 420,
+					easing: Easing.linear,
+					useNativeDriver,
+				}),
+				Animated.timing(stepCheerMotion, {
+					toValue: 2,
+					duration: 320,
+					easing: Easing.in(Easing.quad),
+					useNativeDriver,
+				}),
+			]).start(() => {
+				setStepCheerVisible(false);
+				resolve();
+			});
+		});
 	};
 
 	const pause = async () => {
@@ -339,6 +430,47 @@ export default function Guide() {
 						style={StyleSheet.absoluteFill}
 						resizeMode="cover"
 					/>
+					{stepCheerVisible ? (
+						<Animated.View
+							pointerEvents="none"
+							style={[
+								styles.stepCheerOverlay,
+								{
+									bottom: stepCheerOverlayBottom,
+									opacity: stepCheerMotion.interpolate({
+										inputRange: [0, 0.25, 1, 2],
+										outputRange: [0, 1, 1, 0],
+									}),
+									transform: [
+										{
+											scale: stepCheerMotion.interpolate({
+												inputRange: [0, 0.25, 1, 2],
+								outputRange: [0.7, 1.04, 1, 0.9],
+											}),
+										},
+										{
+											translateY: stepCheerMotion.interpolate({
+												inputRange: [0, 0.25, 1, 2],
+												outputRange: [8, 0, -2, -10],
+											}),
+										},
+									],
+								},
+							]}
+						>
+							<Image
+								source={STEP_CHEER_POSES[stepCheerPoseIndex]}
+								accessible={false}
+								resizeMode="contain"
+								style={styles.stepCheerMascot}
+							/>
+							<View style={styles.stepCheerMessageBubble}>
+								<Text style={styles.stepCheerMessage}>
+									{GUIDE_COPY.stepCheerMessages[stepCheerMessageIndex]}
+								</Text>
+							</View>
+						</Animated.View>
+					) : null}
 					<View style={styles.photoControls}>
 						<View style={styles.progressArea}>
 							<Text style={styles.progressText}>
@@ -501,7 +633,7 @@ export default function Guide() {
 								Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
 							]}
 						>
-							{currentStep.instruction}
+						{withoutPeriods(currentStep.instruction)}
 						</Text>
 					) : (
 						// heavy 모드에서 합친 미션: 물체별 이름과 할 일
@@ -530,7 +662,7 @@ export default function Guide() {
 												: undefined,
 										]}
 									>
-										{item.instruction}
+										{withoutPeriods(item.instruction)}
 									</Text>
 								</View>
 							))}
@@ -641,15 +773,38 @@ const styles = StyleSheet.create({
 		backgroundColor: "#FFF9F0",
 	},
 	errorText: { color: "#117354", fontSize: 15, textAlign: "center" },
-	photoArea: { width: "100%", marginBottom: 14 },
+	photoArea: { width: "100%", marginTop: 56, marginBottom: 14, zIndex: 1 },
 	photoControls: {
 		position: "absolute",
-		top: 10,
+		top: -56,
 		left: 10,
 		right: 10,
+		zIndex: 2,
 		flexDirection: "row",
-		alignItems: "flex-start",
+		alignItems: "center",
+		justifyContent: "space-between",
 		gap: 8,
+	},
+	stepCheerOverlay: {
+		...StyleSheet.absoluteFillObject,
+		zIndex: 1,
+		alignItems: "center",
+		justifyContent: "flex-end",
+		paddingBottom: 18,
+	},
+	stepCheerMascot: { width: 128, height: 128 },
+	stepCheerMessageBubble: {
+		marginTop: 2,
+		paddingHorizontal: 14,
+		paddingVertical: 0,
+		borderRadius: 999,
+		backgroundColor: "rgba(255,255,255,0.94)",
+	},
+	stepCheerMessage: {
+		color: "#117354",
+		fontSize: 16,
+		fontWeight: "700",
+		textAlign: "center",
 	},
 	progressArea: {
 		flex: 1,

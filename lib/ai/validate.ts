@@ -70,6 +70,9 @@ function parseTarget(value: unknown): Target | null {
   if (!isRecord(value)) return null;
   const { target_id, category_code, quantity, contents, bbox } = value;
   const { name, action, destination, instruction } = value;
+  const cleanedInstruction = cleanText(instruction, INSTRUCTION_MAX_LENGTH)
+    ?.replace(/\./g, "")
+    .trim();
 
   if (typeof target_id !== "string" || target_id.trim() === "") return null;
   if (!isOneOf(CATEGORY_CODES, category_code)) return null;
@@ -90,7 +93,7 @@ function parseTarget(value: unknown): Target | null {
     name: cleanText(name, NAME_MAX_LENGTH) ?? CATEGORY_NAMES[category_code],
     action,
     destination: cleanText(destination, DESTINATION_MAX_LENGTH),
-    instruction: cleanText(instruction, INSTRUCTION_MAX_LENGTH),
+    instruction: cleanedInstruction || null,
   };
 }
 

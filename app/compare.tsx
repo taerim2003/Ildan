@@ -9,10 +9,14 @@ import {
 	Text,
 	View,
 } from "react-native";
+import { getCleaningMotivation } from "../lib/db/cleaningMotivation";
+import type { MotivationLevel } from "../lib/db/cleaningMotivation";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, keepPhoto, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
+import { getCompletionMessage } from "../lib/plan/completionCopy";
 import { FLOW_COPY, PHOTO_FLOW_COPY } from "../lib/plan/photoFlowCopy";
+import { countSteps, displayCompletionRate } from "../lib/session/progress";
 import type { CleanSession } from "../types/session";
 
 function param(value: string | string[] | undefined): string {
@@ -28,6 +32,8 @@ export default function ComparePhotos() {
 	const after = param(params.after);
 	const [session, setSession] = useState<CleanSession | null>(null);
 	const [nickname, setNickname] = useState("");
+	const [motivationLevel, setMotivationLevel] = useState<MotivationLevel>("medium");
+	const [copyPreferencesLoaded, setCopyPreferencesLoaded] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [expandedPhoto, setExpandedPhoto] = useState<{
@@ -58,15 +64,29 @@ export default function ComparePhotos() {
 				console.error(error);
 				if (active) setMessage(FLOW_COPY.saveFailed);
 			});
-		getNickname()
-			.then((savedNickname) => {
-				if (active) setNickname(savedNickname ?? "");
-			})
-			.catch((error: unknown) => console.error(error));
 		return () => {
 			active = false;
 		};
 	}, [sessionId, after]);
+
+	useEffect(() => {
+		let active = true;
+		Promise.all([getNickname(), getCleaningMotivation()])
+			.then(([savedNickname, motivation]) => {
+				if (!active) return;
+				setNickname(savedNickname ?? "");
+				if (motivation) setMotivationLevel(motivation.level);
+			})
+			.catch((error: unknown) => console.error(error))
+			.finally(() => active && setCopyPreferencesLoaded(true));
+		return () => {
+			active = false;
+		};
+	}, []);
+
+	const completionRate = session
+		? displayCompletionRate(countSteps(session))
+		: null;
 
 	const openResult = async () => {
 		if (!session || busy || !session.after_photo_uri) return;
@@ -86,7 +106,7 @@ export default function ComparePhotos() {
 		}
 	};
 
-	if (!session) {
+	if (!session || !copyPreferencesLoaded) {
 		return (
 			<View style={styles.loading}>
 				<View style={styles.loadingContent}>
@@ -108,7 +128,13 @@ export default function ComparePhotos() {
 		<>
 		<ScrollView contentContainerStyle={styles.container}>
 			<Text style={styles.title}>
-				{FLOW_COPY.compareTitle(nickname)}
+				{getCompletionMessage(
+					nickname,
+					motivationLevel,
+					completionRate,
+					session.session_id,
+					"compare",
+				)}
 			</Text>
 			<Text style={styles.description}>{FLOW_COPY.compareDescription}</Text>
 			<View style={styles.comparisonCard}>

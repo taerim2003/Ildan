@@ -492,13 +492,13 @@ export default function SavedRecords() {
 									selectedDateRecords.map(renderRecordCard)
 								) : (
 									<ArchiveText style={styles.selectedDateEmpty}>
-										선택한 날짜에 저장된 기록이 없어요.
+						선택한 날짜에 저장된 기록이 없어요
 									</ArchiveText>
 								)}
 							</>
 						) : (
 							<ArchiveText style={styles.selectedDatePrompt}>
-								날짜를 선택해 기록을 살펴보세요.
+				날짜를 선택해 기록을 살펴보세요
 							</ArchiveText>
 						)}
 					</View>

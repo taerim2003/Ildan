@@ -349,7 +349,7 @@ export default function Home() {
 			Animated.add(
 				broomSweep.interpolate({
 					inputRange: [0, 1],
-					outputRange: [0, 170],
+					outputRange: [0, 188],
 				}),
 				broomTilt.interpolate({
 					inputRange: [-1, 1],
@@ -359,7 +359,7 @@ export default function Home() {
 		);
 		const mascotRotation = broomTilt.interpolate({
 			inputRange: [-1, 1],
-			outputRange: ["-6deg", "6deg"],
+			outputRange: ["0deg", "6deg"],
 		});
 		return (
 			<View style={styles.logoIntroContainer}>
@@ -724,8 +724,9 @@ const styles = StyleSheet.create({
 	},
 	privacyMessage: {
 		color: "#4A5A50",
-		fontSize: 17,
-		lineHeight: 27,
+		fontSize: 14,
+		lineHeight: 22,
+		fontWeight: "600",
 		textAlign: "center",
 	},
 	nicknameSetupDescription: {

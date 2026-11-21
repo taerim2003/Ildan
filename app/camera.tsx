@@ -391,6 +391,7 @@ const styles = StyleSheet.create({
 	},
 	squareFrame: {
 		aspectRatio: 1,
+		transform: [{ translateY: -24 }],
 		borderWidth: 2,
 		borderColor: "#FFFFFF",
 		borderRadius: 22,
