@@ -102,6 +102,26 @@ export default function Achievement() {
 		}
 	};
 
+	const finishTodayWithoutSaving = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		setMessage("");
+		try {
+			await updateSession(session.session_id, (current) => ({
+				...current,
+				c_stage: "closed",
+				result_saved_at: null,
+			}));
+			devLog("result_not_saved", { session_id: session.session_id });
+			router.replace("/");
+		} catch (error) {
+			console.error(error);
+			setMessage(FLOW_COPY.saveFailed);
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	if (!session || !counts || !copyPreferencesLoaded) {
 		return (
 			<View style={styles.loading}>
@@ -207,7 +227,8 @@ export default function Achievement() {
 				</Pressable>
 				<Pressable
 					style={styles.secondaryButton}
-					onPress={() => router.replace("/")}
+					onPress={() => void finishTodayWithoutSaving()}
+					disabled={busy}
 				>
 					<Text style={styles.secondaryText}>{FLOW_COPY.finishToday}</Text>
 				</Pressable>

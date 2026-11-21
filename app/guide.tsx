@@ -152,9 +152,12 @@ export default function Guide() {
 	const progress = useRef(new Animated.Value(0)).current;
 	const completionMascotMotion = useRef(new Animated.Value(0)).current;
 	const stepCheerMotion = useRef(new Animated.Value(0)).current;
-	const [stepCheerVisible, setStepCheerVisible] = useState(false);
-	const [stepCheerPoseIndex, setStepCheerPoseIndex] = useState(0);
-	const [stepCheerMessageIndex, setStepCheerMessageIndex] = useState(0);
+	const [stepCheer, setStepCheer] = useState<{
+		poseIndex: number;
+		messageIndex: number;
+	} | null>(null);
+	const stepCheerAnimationStarted = useRef(false);
+	const stepCheerResolve = useRef<(() => void) | null>(null);
 
 	useEffect(() => {
 		let active = true;
@@ -333,37 +336,57 @@ export default function Guide() {
 	};
 
 	const showStepCheer = () => {
-		setStepCheerPoseIndex(nextStepCheerPoseIndex());
-		setStepCheerMessageIndex(nextStepCheerMessageIndex());
-		setStepCheerVisible(true);
+		stepCheerResolve.current?.();
+		stepCheerResolve.current = null;
+		stepCheerAnimationStarted.current = false;
 		stepCheerMotion.stopAnimation();
 		stepCheerMotion.setValue(0);
-		const useNativeDriver = Platform.OS !== "web";
-		return new Promise<void>((resolve) => {
-			Animated.sequence([
-				Animated.timing(stepCheerMotion, {
-					toValue: 1,
-					duration: 180,
-					easing: Easing.out(Easing.quad),
-					useNativeDriver,
-				}),
-				Animated.timing(stepCheerMotion, {
-					toValue: 1,
-					duration: 420,
-					easing: Easing.linear,
-					useNativeDriver,
-				}),
-				Animated.timing(stepCheerMotion, {
-					toValue: 2,
-					duration: 320,
-					easing: Easing.in(Easing.quad),
-					useNativeDriver,
-				}),
-			]).start(() => {
-				setStepCheerVisible(false);
-				resolve();
-			});
+		setStepCheer({
+			poseIndex: nextStepCheerPoseIndex(),
+			messageIndex: nextStepCheerMessageIndex(),
 		});
+		return new Promise<void>((resolve) => {
+			stepCheerResolve.current = resolve;
+		});
+	};
+
+	const startStepCheerAnimation = () => {
+		if (stepCheerAnimationStarted.current) return;
+		stepCheerAnimationStarted.current = true;
+		const useNativeDriver = Platform.OS !== "web";
+		Animated.sequence([
+			Animated.timing(stepCheerMotion, {
+				toValue: 1,
+				duration: 180,
+				easing: Easing.out(Easing.quad),
+				useNativeDriver,
+			}),
+			Animated.timing(stepCheerMotion, {
+				toValue: 1,
+				duration: 420,
+				easing: Easing.linear,
+				useNativeDriver,
+			}),
+			Animated.timing(stepCheerMotion, {
+				toValue: 2,
+				duration: 320,
+				easing: Easing.in(Easing.quad),
+				useNativeDriver,
+			}),
+		]).start(({ finished }) => {
+			if (!finished) return;
+			setStepCheer(null);
+			stepCheerResolve.current?.();
+			stepCheerResolve.current = null;
+		});
+	};
+
+	const handleStepCheerImageError = () => {
+		if (stepCheerAnimationStarted.current) return;
+		stepCheerAnimationStarted.current = true;
+		setStepCheer(null);
+		stepCheerResolve.current?.();
+		stepCheerResolve.current = null;
 	};
 
 	const pause = async () => {
@@ -446,7 +469,7 @@ export default function Guide() {
 						style={StyleSheet.absoluteFill}
 						resizeMode="cover"
 					/>
-					{stepCheerVisible ? (
+					{stepCheer ? (
 						<Animated.View
 							pointerEvents="none"
 							style={[
@@ -475,14 +498,16 @@ export default function Guide() {
 							]}
 						>
 							<Image
-								source={STEP_CHEER_POSES[stepCheerPoseIndex]}
+								source={STEP_CHEER_POSES[stepCheer.poseIndex]}
 								accessible={false}
 								resizeMode="contain"
 								style={styles.stepCheerMascot}
+								onLoad={startStepCheerAnimation}
+								onError={handleStepCheerImageError}
 							/>
 							<View style={styles.stepCheerMessageBubble}>
 								<Text style={styles.stepCheerMessage}>
-									{GUIDE_COPY.stepCheerMessages[stepCheerMessageIndex]}
+									{GUIDE_COPY.stepCheerMessages[stepCheer.messageIndex]}
 								</Text>
 							</View>
 						</Animated.View>

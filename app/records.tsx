@@ -90,7 +90,8 @@ export default function SavedRecords() {
 				const archiveRecords = saved.filter(
 					(record) =>
 						record.analysis_status !== "ok" ||
-						record.finish_type !== "no_applicable_steps",
+						(record.finish_type !== "no_applicable_steps" &&
+							Boolean(record.result_saved_at)),
 				);
 				const [pairs, favoriteIds] = await Promise.all([
 					Promise.all(
