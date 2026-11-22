@@ -2,10 +2,10 @@
 // 물체별 치우는 방법은 VLM이 대상마다 준다. 여기에는 미션 제목, VLM 문장이 없을 때의 기본 문구,
 // 순서, 시간표, 난이도, 후속 안내 문구를 둔다. 시간·난이도 수치는 UT 전 가정값(draft-1)이다.
 
-import type { Action, Quantity } from "../../types/analysis";
-import type { OptionalTaskKind } from "../../types/plan";
+import type { Action, Impact, Quantity, Severity } from "../../types/analysis";
+import type { MotivationLevel, OptionalTaskKind, Track } from "../../types/plan";
 
-export const RULES_VERSION = "draft-3";
+export const RULES_VERSION = "draft-4";
 
 /** 미션 순서 (숫자가 작을수록 먼저). 음식물 → 일반 → 재활용 → 빨래 → 제자리 → 정돈 → 설거지(항상 마지막) */
 export const ACTION_ORDER: Record<Action, number> = {
@@ -36,31 +36,6 @@ export const WASH_INSTRUCTION = "개수대에서 설거지해요";
 export const WASH_MIN_SECONDS: readonly [min: number, max: number] = [300, 600];
 
 /**
- * 행동 기준 미션 제목. heavy 모드에서 합친 미션 제목(HEAVY_TITLES)이 없는 행동에 쓴다 (예: "개수대로 옮기기").
- * light 모드는 물체 하나가 미션 하나라 물체 이름이 제목이다.
- */
-export function stepTitle(action: Action, destination: string | null): string {
-  switch (action) {
-    case "discard":
-      return "쓰레기봉투에 버리기";
-    case "discard_food":
-      return "음식물 봉투에 버리기";
-    case "recycle":
-      return "분리배출할 것 모으기";
-    case "to_sink":
-      return "개수대로 옮기기";
-    case "to_laundry":
-      return "빨래통에 넣기";
-    case "put_away":
-      return destination ? `${destination}에 정리하기` : "치우기";
-    case "gather":
-      return destination ? `${destination}에 모아 두기` : "한곳에 모아 쌓기";
-    case "straighten":
-      return "그 자리에서 정돈하기";
-  }
-}
-
-/**
  * VLM 문장이 없거나 검사를 통과하지 못했을 때 쓰는 행동별 기본 문구 (40자 이내).
  * 물건 하나에도 쓰이므로 "모아" 같은 여러 개 전제 표현은 gather에만 쓴다.
  */
@@ -87,35 +62,33 @@ export function mergedTitle(names: string[]): string {
   return joined.length <= 20 ? joined : `${unique[0]} 외 ${unique.length - 1}개`;
 }
 
-// --- heavy 모드: 분리 없이 크게 묶어 미션 수를 줄인다 ---
+// --- 트랙 (피그마 결정 트리, 2026-11-22). 예전 heavy 모드를 대신한다. ---
 
-/** heavy 모드에서 행동을 합치는 방식. 버릴 것은 전부 discard, 정리할 것은 전부 put_away로 묶는다. */
-export const HEAVY_ACTION: Record<Action, Action> = {
-  discard: "discard",
-  discard_food: "discard",
-  recycle: "discard",
-  to_sink: "to_sink",
-  to_laundry: "to_laundry",
-  put_away: "put_away",
-  gather: "put_away",
-  straighten: "put_away",
+/** 버리는 행동. 트랙2의 탈출구 문구와 끝난 뒤 추천에 쓴다. */
+export const TRASH_ACTIONS: readonly Action[] = ["discard_food", "discard", "recycle"];
+
+/** 청소 레벨 × 방 상태(AI 판단) → 트랙 */
+export const TRACK_TABLE: Record<MotivationLevel, Record<Severity, Track>> = {
+  low: { light: "track2", heavy: "track2" },
+  medium: { light: "track1", heavy: "track2" },
+  high: { light: "track1", heavy: "track1" },
 };
 
-export const HEAVY_TITLES: Partial<Record<Action, string>> = {
-  discard: "보이는 쓰레기를 큰 봉투 하나에 담기",
-  put_away: "남은 물건은 한곳에 모아 두기",
+/**
+ * 트랙별 미션 수 상한과 응원 간격(완료한 미션 수 기준, 1이면 매 미션).
+ * track2는 치웠을 때 티가 많이 나는 미션(impact)만 골라 적게 보여 주고 자주 응원한다.
+ */
+export const TRACK_RULES: Record<Track, { maxSteps: number; cheerEvery: number }> = {
+  // track1은 고르지 않고 전부 보여 준다 (10개가 넘으면 비슷한 것끼리 묶는 일은 buildPlan이 먼저 한다)
+  track1: { maxSteps: Number.POSITIVE_INFINITY, cheerEvery: 2 },
+  track2: { maxSteps: 3, cheerEvery: 1 },
 };
 
-export const HEAVY_INSTRUCTIONS: Partial<Record<Action, string>> = {
-  discard: "분리는 나중에 해도 괜찮아요 일단 큰 봉투에 전부 담아요",
-  put_away: "자리를 정하지 말고 일단 한곳에 모아 둬요",
-};
+/** track2가 미션을 고를 때의 우선순위 (작을수록 먼저) */
+export const IMPACT_RANK: Record<Impact, number> = { high: 0, medium: 1, low: 2 };
 
-/** heavy 모드에서 원래 행동이 다른 물체(예: 음식물)를 합친 미션에 넣을 때의 물체 문구 */
-export const HEAVY_ITEM_INSTRUCTIONS: Partial<Record<Action, string>> = {
-  discard: "큰 봉투에 담아요",
-  put_away: "한곳에 모아 둬요",
-};
+/** track2에서 쓰레기 미션이 두 종류 이상일 때, 첫 쓰레기 미션 아래에 한 번 보여 주는 문구 */
+export const TRACK2_TRASH_HINT = "나누기 힘들면 일단 큰 쓰레기봉투 하나에 모아 두어도 괜찮아요";
 
 // --- 시간표 (draft-1, 가정값). 대상 묶음 하나당 [최소초, 최대초]. ---
 
@@ -155,27 +128,30 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
 
 /**
  * 예상 시간 범위의 가운데 값(분)으로 난이도를 정한다.
- * 10분 이하 / 10분 초과 30분 이하 / 30분 초과 (B 명세가 시험 구간으로 제시한 경계). heavy면 한 단계 올린다.
+ * 10분 이하 / 10분 초과 30분 이하 / 30분 초과 (B 명세가 시험 구간으로 제시한 경계).
  */
 export const DIFFICULTY_MINUTE_BOUNDS = { easyMax: 10, normalMax: 30 } as const;
 
 // --- 후속 안내 (청소를 마친 뒤 보여주는 팁) ---
 
-/** 원래 행동별로 후보를 만든다. heavy에서는 버릴 것이 있으면 sort_later를 더한다. */
-export const OPTIONAL_TASK_SOURCES: Partial<Record<OptionalTaskKind, readonly Action[]>> = {
-  trash_disposal: ["discard"],
-  recycling: ["recycle"],
-  food_waste: ["discard_food"],
-  dishwashing: ["to_sink"],
-  laundry: ["to_laundry"],
+/**
+ * 트랙별로, 계획에 그 행동의 미션이 있을 때만 후보를 만든다 (피그마 결정 트리).
+ * track1: 버린 것이 있으면 쓰레기 봉투 배출 / track2: 거기에 재활용·식기가 있으면 분리수거·설거지 도전.
+ */
+export const OPTIONAL_TASK_SOURCES: Record<
+  Track,
+  Partial<Record<OptionalTaskKind, readonly Action[]>>
+> = {
+  track1: { trash_disposal: TRASH_ACTIONS },
+  track2: { trash_disposal: TRASH_ACTIONS, recycling: ["recycle"], dishwashing: ["to_sink"] },
 };
 
-/** 후속 안내 문구. "해당한다면" 조건부로 안내한다. */
+/** 후속 안내 문구 */
 export const OPTIONAL_TASK_COPY: Record<OptionalTaskKind, string> = {
-  trash_disposal: "모아 둔 쓰레기는 배출 날짜에 맞춰 내놓아 주세요",
-  recycling: "모아 둔 재활용품은 분리배출 날짜에 맞춰 내놓아 주세요",
+  trash_disposal: "쓰레기 봉투가 다 찼다면 수거 공간으로 가져다 놓으세요!",
+  recycling: "분리수거를 도전해보세요!",
   food_waste: "음식물을 모았다면 생활하시는 곳의 기준에 맞게 배출해 주세요",
-  dishwashing: "설거지할 식기가 쌓였다면 편한 때에 설거지까지 해 주세요",
+  dishwashing: "설거지를 도전해보세요",
   medicine_disposal: "폐기할 약이 있다면 거주 지역의 수거 방법을 확인해 주세요",
   laundry: "빨래통이 찼다면 여유 있을 때 빨래를 돌려 주세요",
   sort_later: "담아 둔 봉투는 여유 있을 때 분리배출해도 괜찮아요",
