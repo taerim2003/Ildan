@@ -8,7 +8,7 @@
 |---|---|
 | `app/` | 화면 (expo-router: `index.tsx` 인트로·닉네임·시작, `camera.tsx` 촬영·분석, `confirm.tsx` 구역 확인, `difficulty.tsx` 난이도, `guide.tsx` 단계 안내, `compare.tsx` 전후 비교, `result.tsx` 성취, `record.tsx` 기록, `records.tsx` 기록 목록) |
 | `assets/` | 앱 아이콘·스플래시 이미지·로고·인트로 빗자루 애니메이션 이미지 |
-| `components/` | 여러 화면이 함께 쓰는 컴포넌트 |
+| `components/` | 여러 화면이 함께 쓰는 컴포넌트. `StepHighlight.tsx`: 사진 위 물체 스포트라이트(bbox 밖을 어둡게, 흰 테두리·이름표, 여러 개 가능) |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간. 화면·저장과 무관한 순수 함수 |
@@ -31,6 +31,7 @@ app/ (화면)
  ├─ confirm.tsx ──→ buildPlan(confirmed_area_name) → confirmRecord → difficulty.tsx
  ├─ difficulty.tsx ──→ startSession → guide.tsx
  ├─ guide.tsx ──→ progress.ts (완료·보류·일시정지·종료), 미션 제목·할 일(묶은 미션은 물체 이름 목록), 후속 안내
+ │        └─ components/StepHighlight.tsx (지금 미션 물체들의 bbox를 사진 위에 스포트라이트로 표시. bbox가 없는 물체는 생략)
  │        └─ 종료 → camera.tsx (청소 후 촬영) → compare.tsx → result.tsx → record.tsx
  ├─ records.tsx ──→ lib/db/records.ts (저장 기록 목록)
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ GeminiProxy(Durable Object, 미국) ──→ server/src/vlm.ts ──→ VLM API (지금: Claude Sonnet 5.5)

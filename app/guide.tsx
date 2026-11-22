@@ -14,6 +14,10 @@ import {
 	useWindowDimensions,
 	View,
 } from "react-native";
+import {
+	type HighlightBox,
+	StepHighlight,
+} from "../components/StepHighlight";
 import { getNickname } from "../lib/db/nickname";
 import {
 	getCleaningMotivation,
@@ -39,7 +43,18 @@ import {
 	resumeSession,
 	type StepAction,
 } from "../lib/session/progress";
+import type { CoreStep } from "../types/plan";
 import type { CleanSession } from "../types/session";
+
+/** 지금 미션의 물체 중 bbox가 있는 것만 하이라이트한다 */
+function highlightBoxes(session: CleanSession, step: CoreStep): HighlightBox[] {
+	return step.items.flatMap((item) => {
+		const bbox = session.targets.find(
+			(target) => target.target_id === item.target_id,
+		)?.bbox;
+		return bbox ? [{ key: item.target_id, bbox, label: item.name }] : [];
+	});
+}
 
 function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
@@ -471,6 +486,13 @@ export default function Guide() {
 						style={StyleSheet.absoluteFill}
 						resizeMode="cover"
 					/>
+					{currentStep ? (
+						<StepHighlight
+							boxes={highlightBoxes(session, currentStep)}
+							photoWidth={session.photo_width}
+							photoHeight={session.photo_height}
+						/>
+					) : null}
 					{stepCheer ? (
 						<Animated.View
 							pointerEvents="none"
