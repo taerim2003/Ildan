@@ -850,6 +850,12 @@ const styles = StyleSheet.create({
 	optionNumberBadgeSelected: { backgroundColor: "#D5EF9B" },
 	optionNumber: { color: "#5D8A54", fontSize: 15, fontWeight: "800" },
 	optionNumberSelected: { color: "#326B42" },
-	optionText: { flex: 1, color: "#33443A", fontSize: 14, lineHeight: 20 },
+	optionText: {
+		flex: 1,
+		color: "#33443A",
+		fontSize: 14,
+		lineHeight: 20,
+		fontWeight: "500",
+	},
 	optionTextSelected: { color: "#176B3A", fontWeight: "600" },
 });
