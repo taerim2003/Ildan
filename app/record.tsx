@@ -43,6 +43,13 @@ export default function CleaningRecord() {
 	const archiveRecord = param(params.source) === "archive";
 	const { height } = useWindowDimensions();
 	const compact = height < 760;
+	const contentTopPadding = archiveRecord
+		? compact
+			? 18
+			: 28
+		: compact
+			? 88
+			: 100;
 	const photoHeight = 230;
 	const [record, setRecord] = useState<CleanRecord | null>(null);
 	const [title, setTitle] = useState("");
@@ -134,7 +141,7 @@ export default function CleaningRecord() {
 			contentContainerStyle={[
 				styles.container,
 				{
-					paddingTop: compact ? 18 : 28,
+					paddingTop: contentTopPadding,
 					paddingHorizontal: compact ? 18 : 24,
 					paddingBottom: compact ? 12 : 18,
 				},
