@@ -622,9 +622,30 @@ export default function Guide() {
 					<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
 					{plan.optional_tasks.length > 0 ? (
 						<View style={styles.tips}>
-							<Text style={styles.tipsTitle}>{ANALYSIS_COPY.tipsTitle}</Text>
+							<Text
+								lineBreakStrategyIOS="hangul-word"
+								textBreakStrategy="highQuality"
+								style={[
+									styles.tipsTitle,
+									Platform.OS === "web"
+										? KEEP_KOREAN_WORDS_TOGETHER
+										: undefined,
+								]}
+							>
+								{ANALYSIS_COPY.tipsTitle}
+							</Text>
 							{plan.optional_tasks.map((task) => (
-								<Text key={task.kind} style={styles.tip}>
+								<Text
+									key={task.kind}
+									lineBreakStrategyIOS="hangul-word"
+									textBreakStrategy="highQuality"
+									style={[
+										styles.tip,
+										Platform.OS === "web"
+											? KEEP_KOREAN_WORDS_TOGETHER
+											: undefined,
+									]}
+								>
 									· {OPTIONAL_TASK_COPY[task.kind]}
 								</Text>
 							))}
@@ -1004,11 +1025,11 @@ const styles = StyleSheet.create({
 	},
 	tipsTitle: {
 		color: "#117354",
-		fontSize: 14,
+		fontSize: 15,
 		fontWeight: "700",
 		marginBottom: 8,
 	},
-	tip: { color: "#44574B", fontSize: 13, lineHeight: 20, marginTop: 3 },
+	tip: { color: "#44574B", fontSize: 14, lineHeight: 22, marginTop: 3 },
 	actions: { width: "100%", marginTop: 8 },
 	button: {
 		width: "100%",
