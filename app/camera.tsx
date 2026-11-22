@@ -253,11 +253,6 @@ export default function CameraScreen() {
 					</Pressable>
 					<View style={styles.headerText}>
 						<Text
-							numberOfLines={isAfterPhoto && !photoUri ? 1 : 2}
-							adjustsFontSizeToFit
-							minimumFontScale={0.7}
-							lineBreakStrategyIOS="hangul-word"
-							textBreakStrategy="highQuality"
 							style={styles.title}
 						>
 							{photoUri
@@ -297,9 +292,6 @@ export default function CameraScreen() {
 					) : null}
 					<Text
 						style={[styles.hint, photoUri && styles.previewHint]}
-						numberOfLines={1}
-						adjustsFontSizeToFit
-						minimumFontScale={0.8}
 					>
 						{photoUri
 							? PHOTO_FLOW_COPY.previewHint

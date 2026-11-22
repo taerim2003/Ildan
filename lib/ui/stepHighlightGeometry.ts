@@ -13,7 +13,7 @@ const BOX_PADDING = 6;
 const CHEER_GAP = 8;
 // 응원 애니메이션의 확대·상하 이동에도 사진 가장자리에서 잘리지 않게 둔다.
 const CHEER_INSET = 14;
-const CHEER_MIN_WIDTH = 72;
+const CHEER_MIN_WIDTH = 96;
 const CHEER_MAX_WIDTH = 144;
 const MASCOT_MAX_SIZE = 104;
 

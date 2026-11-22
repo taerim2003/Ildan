@@ -9,7 +9,6 @@ import {
 	Pressable,
 	ScrollView,
 	StyleSheet,
-	type TextStyle,
 	View,
 } from "react-native";
 import { AppText as Text } from "../components/Typography";
@@ -131,10 +130,6 @@ function nextStepCheerMessageIndex(count: number): number {
 	previousStepCheerMessageIndex = nextIndex;
 	return nextIndex;
 }
-
-const KEEP_KOREAN_WORDS_TOGETHER = {
-	wordBreak: "keep-all",
-} as unknown as TextStyle;
 
 export default function Guide() {
 	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
@@ -692,9 +687,6 @@ export default function Guide() {
 							styles.completionMessage,
 							compact && styles.compactCompletionMessage,
 						]}
-						numberOfLines={4}
-						adjustsFontSizeToFit
-						minimumFontScale={0.55}
 					>
 						{completionMessage}
 					</Text>
@@ -702,13 +694,8 @@ export default function Guide() {
 					{plan.optional_tasks.length > 0 ? (
 						<View style={styles.tips}>
 							<Text
-								lineBreakStrategyIOS="hangul-word"
-								textBreakStrategy="highQuality"
 								style={[
 									styles.tipsTitle,
-									Platform.OS === "web"
-										? KEEP_KOREAN_WORDS_TOGETHER
-										: undefined,
 								]}
 							>
 								{ANALYSIS_COPY.tipsTitle}
@@ -716,13 +703,8 @@ export default function Guide() {
 							{plan.optional_tasks.map((task) => (
 								<Text
 									key={task.kind}
-									lineBreakStrategyIOS="hangul-word"
-									textBreakStrategy="highQuality"
 									style={[
 										styles.tip,
-										Platform.OS === "web"
-											? KEEP_KOREAN_WORDS_TOGETHER
-											: undefined,
 									]}
 								>
 									· {OPTIONAL_TASK_COPY[task.kind]}
@@ -734,25 +716,15 @@ export default function Guide() {
 						// track2에서 고르지 않은 미션. 해도 되고 안 해도 된다 (완료율에 넣지 않음)
 						<View style={styles.tips}>
 							<Text
-								lineBreakStrategyIOS="hangul-word"
-								textBreakStrategy="highQuality"
 								style={[
 									styles.tipsTitle,
-									Platform.OS === "web"
-										? KEEP_KOREAN_WORDS_TOGETHER
-										: undefined,
 								]}
 							>
 								{GUIDE_COPY.extraStepsTitle}
 							</Text>
 							<Text
-								lineBreakStrategyIOS="hangul-word"
-								textBreakStrategy="highQuality"
 								style={[
 									styles.tip,
-									Platform.OS === "web"
-										? KEEP_KOREAN_WORDS_TOGETHER
-										: undefined,
 								]}
 							>
 								{plan.extra_steps.map((step) => step.title).join(" · ")}
@@ -773,12 +745,9 @@ export default function Guide() {
 							<Text style={styles.stepRibbonText}>🧹 오늘의 미션</Text>
 						</View>
 						<Text
-							lineBreakStrategyIOS="hangul-word"
-							textBreakStrategy="highQuality"
 							style={[
 								styles.stepTitle,
 								compact && styles.compactStepTitle,
-								Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
 							]}
 						>
 							{currentStep.title}
@@ -789,16 +758,8 @@ export default function Guide() {
 								.map((sentence, index) => (
 									<Text
 										key={`${motivationLevel}-${index}`}
-										numberOfLines={1}
-										adjustsFontSizeToFit
-										minimumFontScale={0.8}
-										lineBreakStrategyIOS="hangul-word"
-										textBreakStrategy="highQuality"
 										style={[
 											styles.motivationPromptText,
-											Platform.OS === "web"
-												? KEEP_KOREAN_WORDS_TOGETHER
-												: undefined,
 										]}
 									>
 										{sentence}
@@ -808,13 +769,8 @@ export default function Guide() {
 						{currentStep.items.length === 1 ? (
 							// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
 							<Text
-								lineBreakStrategyIOS="hangul-word"
-								textBreakStrategy="highQuality"
 								style={[
 									styles.stepInstruction,
-									Platform.OS === "web"
-										? KEEP_KOREAN_WORDS_TOGETHER
-										: undefined,
 								]}
 							>
 								{withoutPeriods(currentStep.instruction)}
@@ -823,13 +779,8 @@ export default function Guide() {
 							// 합친 미션(쓰레기·설거지·heavy): 할 일은 한 번만, 아래에는 물체 이름만 (같은 이름은 한 번)
 							<>
 								<Text
-									lineBreakStrategyIOS="hangul-word"
-									textBreakStrategy="highQuality"
 									style={[
 										styles.stepInstruction,
-										Platform.OS === "web"
-											? KEEP_KOREAN_WORDS_TOGETHER
-											: undefined,
 									]}
 								>
 									{withoutPeriods(currentStep.instruction)}
@@ -844,13 +795,8 @@ export default function Guide() {
 										.map((item) => (
 											<View key={item.target_id} style={styles.item}>
 												<Text
-													lineBreakStrategyIOS="hangul-word"
-													textBreakStrategy="highQuality"
 													style={[
 														styles.itemName,
-														Platform.OS === "web"
-															? KEEP_KOREAN_WORDS_TOGETHER
-															: undefined,
 													]}
 												>
 													{item.name}
@@ -863,13 +809,8 @@ export default function Guide() {
 						{currentStep.hint ? (
 							// 보조 안내 (예: track2 쓰레기 탈출구 문구)
 							<Text
-								lineBreakStrategyIOS="hangul-word"
-								textBreakStrategy="highQuality"
 								style={[
 									styles.stepHint,
-									Platform.OS === "web"
-										? KEEP_KOREAN_WORDS_TOGETHER
-										: undefined,
 								]}
 							>
 								{currentStep.hint}
