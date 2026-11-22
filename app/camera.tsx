@@ -10,10 +10,9 @@ import {
 	Pressable,
 	StyleSheet,
 	Text,
-	useWindowDimensions,
 	View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useAppViewport } from "../components/AppViewport";
 import { AnalyzeError, analyzePhoto } from "../lib/ai/analyzePhoto";
 import { PROMPT_VERSION } from "../lib/ai/prompt";
 import { cancelCurrentRequest, runGuarded } from "../lib/ai/requestGuard";
@@ -40,7 +39,10 @@ async function cropToCenterSquare(
 	const image = await ImageManipulator.manipulate(uri)
 		.crop({ originX, originY, width: side, height: side })
 		.renderAsync();
-	const saved = await image.saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
+	const saved = await image.saveAsync({
+		compress: 0.85,
+		format: SaveFormat.JPEG,
+	});
 	return { uri: saved.uri, width: saved.width, height: saved.height };
 }
 
@@ -51,7 +53,7 @@ export default function CameraScreen() {
 	}>();
 	const isAfterPhoto = param(params.mode) === "after";
 	const sessionId = param(params.sessionId);
-	const { width: windowWidth } = useWindowDimensions();
+	const { width: windowWidth } = useAppViewport();
 	const cameraRef = useRef<CameraView | null>(null);
 	const recordIdRef = useRef<string | null>(null);
 	const [permission, requestPermission] = useCameraPermissions();
@@ -239,7 +241,7 @@ export default function CameraScreen() {
 					onCameraReady={() => setCameraReady(true)}
 				/>
 			)}
-			<SafeAreaView style={styles.overlay} edges={["top", "bottom"]}>
+			<View style={styles.overlay}>
 				<View style={styles.header}>
 					<Pressable
 						style={styles.backCircle}
@@ -350,7 +352,7 @@ export default function CameraScreen() {
 						</Pressable>
 					)}
 				</View>
-			</SafeAreaView>
+			</View>
 		</View>
 	);
 }

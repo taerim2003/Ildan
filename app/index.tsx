@@ -5,17 +5,18 @@ import {
 	Easing,
 	Platform,
 	Pressable,
+	ScrollView,
 	StyleSheet,
 	Text,
 	TextInput,
 	type TextStyle,
 	View,
 } from "react-native";
-import { getNickname, saveNickname } from "../lib/db/nickname";
 import {
-	saveCleaningMotivation,
 	type MotivationAnswers,
+	saveCleaningMotivation,
 } from "../lib/db/cleaningMotivation";
+import { getNickname, saveNickname } from "../lib/db/nickname";
 import { HOME_COPY } from "../lib/plan/homeCopy";
 import {
 	MOTIVATION_ONBOARDING_COPY,
@@ -66,9 +67,9 @@ export default function Home() {
 	const [nickname, setNickname] = useState("");
 	const [nicknameDraft, setNicknameDraft] = useState("");
 	const [nicknameError, setNicknameError] = useState("");
-	const [motivationAnswers, setMotivationAnswers] = useState<MotivationAnswers>([
-		0, 0, 0,
-	]);
+	const [motivationAnswers, setMotivationAnswers] = useState<MotivationAnswers>(
+		[0, 0, 0],
+	);
 	const [motivationQuestionIndex, setMotivationQuestionIndex] = useState(0);
 	const [motivationError, setMotivationError] = useState("");
 	const introOpacity = useRef(new Animated.Value(0)).current;
@@ -414,7 +415,11 @@ export default function Home() {
 
 	if (introStage === "nickname") {
 		return (
-			<View style={styles.nicknameSetupContainer}>
+			<ScrollView
+				style={styles.screen}
+				contentContainerStyle={styles.nicknameSetupContainer}
+				keyboardShouldPersistTaps="handled"
+			>
 				<Text style={styles.nicknameSetupTitle}>{HOME_COPY.nicknameTitle}</Text>
 				<Text style={styles.nicknameSetupDescription}>
 					{HOME_COPY.nicknameDescription}
@@ -443,14 +448,18 @@ export default function Home() {
 				>
 					<Text style={styles.buttonText}>{HOME_COPY.saveAndContinue}</Text>
 				</Pressable>
-			</View>
+			</ScrollView>
 		);
 	}
 
 	if (introStage === "motivation") {
 		const currentQuestion = MOTIVATION_QUESTIONS[motivationQuestionIndex];
 		return (
-			<View style={styles.nicknameSetupContainer}>
+			<ScrollView
+				style={styles.screen}
+				contentContainerStyle={styles.nicknameSetupContainer}
+				keyboardShouldPersistTaps="handled"
+			>
 				<Text
 					lineBreakStrategyIOS="hangul-word"
 					textBreakStrategy="highQuality"
@@ -549,13 +558,16 @@ export default function Home() {
 				>
 					<Text style={styles.previousButtonText}>이전으로</Text>
 				</Pressable>
-			</View>
+			</ScrollView>
 		);
 	}
 
 	if (introStage === "privacy") {
 		return (
-			<View style={styles.nicknameSetupContainer}>
+			<ScrollView
+				style={styles.screen}
+				contentContainerStyle={styles.nicknameSetupContainer}
+			>
 				<Text style={styles.privacySparkle}>✿</Text>
 				<Animated.Image
 					source={require("../assets/ssukssak-cheering-mascot.png")}
@@ -607,12 +619,12 @@ export default function Home() {
 						{MOTIVATION_ONBOARDING_COPY.privacyContinue}
 					</Text>
 				</Pressable>
-			</View>
+			</ScrollView>
 		);
 	}
 
 	return (
-		<View style={styles.container}>
+		<ScrollView style={styles.screen} contentContainerStyle={styles.container}>
 			<View style={styles.homeBadge}>
 				<Text style={styles.homeBadgeText}>🌱 오늘도 쓱싹</Text>
 			</View>
@@ -631,7 +643,9 @@ export default function Home() {
 				</Link>
 				<Link href="/records" asChild>
 					<Pressable style={styles.recordsButton}>
-						<Text style={styles.recordsButtonText}>📒 {FLOW_COPY.openRecords}</Text>
+						<Text style={styles.recordsButtonText}>
+							📒 {FLOW_COPY.openRecords}
+						</Text>
 					</Pressable>
 				</Link>
 			</View>
@@ -644,11 +658,12 @@ export default function Home() {
 					<Text style={styles.previewOnboardingText}>온보딩 다시 보기</Text>
 				</Pressable>
 			) : null}
-		</View>
+		</ScrollView>
 	);
 }
 
 const styles = StyleSheet.create({
+	screen: { flex: 1, backgroundColor: "#FFF9F0" },
 	introContainer: {
 		flex: 1,
 		alignItems: "center",
@@ -679,7 +694,7 @@ const styles = StyleSheet.create({
 	},
 	lowerWordmark: { width: 350, height: 165, marginTop: -8 },
 	nicknameSetupContainer: {
-		flex: 1,
+		flexGrow: 1,
 		justifyContent: "center",
 		alignItems: "center",
 		padding: 24,
@@ -742,7 +757,7 @@ const styles = StyleSheet.create({
 		marginBottom: 24,
 	},
 	container: {
-		flex: 1,
+		flexGrow: 1,
 		alignItems: "center",
 		justifyContent: "center",
 		backgroundColor: "#FFF9F0",
@@ -768,7 +783,7 @@ const styles = StyleSheet.create({
 	},
 	homeActions: {
 		alignItems: "center",
-		transform: [{ translateY: 20 }],
+		marginTop: 20,
 	},
 	button: {
 		backgroundColor: "#55A96D",
@@ -842,6 +857,7 @@ const styles = StyleSheet.create({
 	optionNumberBadge: {
 		width: 34,
 		height: 34,
+		flexShrink: 0,
 		borderRadius: 17,
 		alignItems: "center",
 		justifyContent: "center",
@@ -852,6 +868,7 @@ const styles = StyleSheet.create({
 	optionNumberSelected: { color: "#326B42" },
 	optionText: {
 		flex: 1,
+		minWidth: 0,
 		color: "#33443A",
 		fontSize: 14,
 		lineHeight: 20,
