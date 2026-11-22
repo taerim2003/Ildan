@@ -4,25 +4,22 @@ import {
 	Animated,
 	Easing,
 	Image,
-	Modal,
 	Platform,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
 	type TextStyle,
-	useWindowDimensions,
 	View,
 } from "react-native";
-import {
-	type HighlightBox,
-	StepHighlight,
-} from "../components/StepHighlight";
-import { getNickname } from "../lib/db/nickname";
+import { AppModal } from "../components/AppModal";
+import { useAppViewport } from "../components/AppViewport";
+import { type HighlightBox, StepHighlight } from "../components/StepHighlight";
 import {
 	getCleaningMotivation,
 	type MotivationLevel,
 } from "../lib/db/cleaningMotivation";
+import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
@@ -110,9 +107,10 @@ function nextCompletionMascotPoseIndex(): number {
 function nextStepCheerPoseIndex(): number {
 	const count = STEP_CHEER_POSES.length;
 	if (stepCheerPoseQueue.length === 0) {
-		stepCheerPoseQueue = Array.from({ length: count }, (_, index) => index).filter(
-			(index) => index !== previousStepCheerPoseIndex,
-		);
+		stepCheerPoseQueue = Array.from(
+			{ length: count },
+			(_, index) => index,
+		).filter((index) => index !== previousStepCheerPoseIndex);
 		for (let index = stepCheerPoseQueue.length - 1; index > 0; index -= 1) {
 			const randomIndex = Math.floor(Math.random() * (index + 1));
 			[stepCheerPoseQueue[index], stepCheerPoseQueue[randomIndex]] = [
@@ -146,7 +144,7 @@ const KEEP_KOREAN_WORDS_TOGETHER = {
 export default function Guide() {
 	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
 	const sessionId = param(params.sessionId);
-	const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+	const { width: windowWidth, height: windowHeight } = useAppViewport();
 	const compact = windowHeight < 700;
 	const [session, setSession] = useState<CleanSession | null>(null);
 	const photoHeight = Math.max(1, Math.min(windowWidth, 390) - 40);
@@ -156,7 +154,8 @@ export default function Guide() {
 	const cheerGroupBottom = stepCardTop + 28;
 	const stepCheerOverlayBottom = photoAreaBottom - cheerGroupBottom - 18;
 	const [nickname, setNickname] = useState("");
-	const [motivationLevel, setMotivationLevel] = useState<MotivationLevel>("medium");
+	const [motivationLevel, setMotivationLevel] =
+		useState<MotivationLevel>("medium");
 	const [loading, setLoading] = useState(true);
 	const [pausedModal, setPausedModal] = useState(false);
 	const [busy, setBusy] = useState(false);
@@ -215,7 +214,10 @@ export default function Guide() {
 	);
 	const completionRate = counts ? displayCompletionRate(counts) : null;
 	const guidedProgressCount = counts
-		? Math.min(counts.completed + counts.deferred_step_ids.length, counts.effective)
+		? Math.min(
+				counts.completed + counts.deferred_step_ids.length,
+				counts.effective,
+			)
 		: 0;
 	const done = session?.state === "finished";
 	const completionMessage = session
@@ -314,7 +316,8 @@ export default function Guide() {
 		const completedSoFar = Object.values(session.step_states).filter(
 			(state) => state === "completed",
 		).length;
-		const cheerTurn = (completedSoFar + 1) % TRACK_RULES[track].cheerEvery === 0;
+		const cheerTurn =
+			(completedSoFar + 1) % TRACK_RULES[track].cheerEvery === 0;
 		const cheerAnimation =
 			action === "completed" && session.before_photo_uri && cheerTurn
 				? showStepCheer()
@@ -518,7 +521,7 @@ export default function Guide() {
 										{
 											scale: stepCheerMotion.interpolate({
 												inputRange: [0, 0.25, 1, 2],
-								outputRange: [0.7, 1.04, 1, 0.9],
+												outputRange: [0.7, 1.04, 1, 0.9],
 											}),
 										},
 										{
@@ -609,7 +612,10 @@ export default function Guide() {
 				</View>
 			)}
 			{done ? (
-				<View style={styles.doneContent}>
+				<ScrollView
+					style={styles.doneScroll}
+					contentContainerStyle={styles.doneContent}
+				>
 					<Animated.Image
 						source={
 							completionMascotGestureFrame
@@ -712,118 +718,137 @@ export default function Guide() {
 							</Text>
 						</View>
 					) : null}
-				</View>
+				</ScrollView>
 			) : currentStep ? (
-				<View style={[styles.stepCard, compact && styles.compactStepCard]}>
-					<View style={styles.stepRibbon}>
-						<Text style={styles.stepRibbonText}>🧹 오늘의 미션</Text>
-					</View>
-					<Text
-						lineBreakStrategyIOS="hangul-word"
-						textBreakStrategy="highQuality"
-						style={[
-							styles.stepTitle,
-							compact && styles.compactStepTitle,
-							Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+				<View style={styles.stepCard}>
+					<ScrollView
+						style={styles.stepCardScroll}
+						contentContainerStyle={[
+							styles.stepCardContent,
+							compact && styles.compactStepCard,
 						]}
 					>
-						{currentStep.title}
-					</Text>
-					<View style={styles.motivationPrompt}>
-						{MOTIVATION_GUIDE_PROMPT[motivationLevel]
-							.split("\n")
-							.map((sentence, index) => (
-								<Text
-									key={`${motivationLevel}-${index}`}
-									numberOfLines={1}
-									adjustsFontSizeToFit
-									minimumFontScale={0.8}
-									lineBreakStrategyIOS="hangul-word"
-									textBreakStrategy="highQuality"
-									style={[
-										styles.motivationPromptText,
-										Platform.OS === "web"
-											? KEEP_KOREAN_WORDS_TOGETHER
-											: undefined,
-									]}
-								>
-									{sentence}
-								</Text>
-							))}
-					</View>
-					{currentStep.items.length === 1 ? (
-						// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
+						<View style={styles.stepRibbon}>
+							<Text style={styles.stepRibbonText}>🧹 오늘의 미션</Text>
+						</View>
 						<Text
 							lineBreakStrategyIOS="hangul-word"
 							textBreakStrategy="highQuality"
 							style={[
-								styles.stepInstruction,
+								styles.stepTitle,
+								compact && styles.compactStepTitle,
 								Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
 							]}
 						>
-						{withoutPeriods(currentStep.instruction)}
+							{currentStep.title}
 						</Text>
-					) : (
-						// 합친 미션(쓰레기·설거지·heavy): 할 일은 한 번만, 아래에는 물체 이름만 (같은 이름은 한 번)
-						<>
+						<View style={styles.motivationPrompt}>
+							{MOTIVATION_GUIDE_PROMPT[motivationLevel]
+								.split("\n")
+								.map((sentence, index) => (
+									<Text
+										key={`${motivationLevel}-${index}`}
+										numberOfLines={1}
+										adjustsFontSizeToFit
+										minimumFontScale={0.8}
+										lineBreakStrategyIOS="hangul-word"
+										textBreakStrategy="highQuality"
+										style={[
+											styles.motivationPromptText,
+											Platform.OS === "web"
+												? KEEP_KOREAN_WORDS_TOGETHER
+												: undefined,
+										]}
+									>
+										{sentence}
+									</Text>
+								))}
+						</View>
+						{currentStep.items.length === 1 ? (
+							// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
 							<Text
 								lineBreakStrategyIOS="hangul-word"
 								textBreakStrategy="highQuality"
 								style={[
 									styles.stepInstruction,
-									Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+									Platform.OS === "web"
+										? KEEP_KOREAN_WORDS_TOGETHER
+										: undefined,
 								]}
 							>
 								{withoutPeriods(currentStep.instruction)}
 							</Text>
-							<ScrollView style={styles.itemList}>
-								{currentStep.items
-									.filter(
-										(item, index, items) =>
-											items.findIndex((other) => other.name === item.name) === index,
-									)
-									.map((item) => (
-										<View key={item.target_id} style={styles.item}>
-											<Text
-												lineBreakStrategyIOS="hangul-word"
-												textBreakStrategy="highQuality"
-												style={[
-													styles.itemName,
-													Platform.OS === "web"
-														? KEEP_KOREAN_WORDS_TOGETHER
-														: undefined,
-												]}
-											>
-												{item.name}
-											</Text>
-										</View>
-									))}
-							</ScrollView>
-						</>
-					)}
-					{currentStep.hint ? (
-						// 보조 안내 (예: track2 쓰레기 탈출구 문구)
-						<Text
-							lineBreakStrategyIOS="hangul-word"
-							textBreakStrategy="highQuality"
-							style={[
-								styles.stepHint,
-								Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
-							]}
-						>
-							{currentStep.hint}
-						</Text>
-					) : null}
+						) : (
+							// 합친 미션(쓰레기·설거지·heavy): 할 일은 한 번만, 아래에는 물체 이름만 (같은 이름은 한 번)
+							<>
+								<Text
+									lineBreakStrategyIOS="hangul-word"
+									textBreakStrategy="highQuality"
+									style={[
+										styles.stepInstruction,
+										Platform.OS === "web"
+											? KEEP_KOREAN_WORDS_TOGETHER
+											: undefined,
+									]}
+								>
+									{withoutPeriods(currentStep.instruction)}
+								</Text>
+								<View>
+									{currentStep.items
+										.filter(
+											(item, index, items) =>
+												items.findIndex((other) => other.name === item.name) ===
+												index,
+										)
+										.map((item) => (
+											<View key={item.target_id} style={styles.item}>
+												<Text
+													lineBreakStrategyIOS="hangul-word"
+													textBreakStrategy="highQuality"
+													style={[
+														styles.itemName,
+														Platform.OS === "web"
+															? KEEP_KOREAN_WORDS_TOGETHER
+															: undefined,
+													]}
+												>
+													{item.name}
+												</Text>
+											</View>
+										))}
+								</View>
+							</>
+						)}
+						{currentStep.hint ? (
+							// 보조 안내 (예: track2 쓰레기 탈출구 문구)
+							<Text
+								lineBreakStrategyIOS="hangul-word"
+								textBreakStrategy="highQuality"
+								style={[
+									styles.stepHint,
+									Platform.OS === "web"
+										? KEEP_KOREAN_WORDS_TOGETHER
+										: undefined,
+								]}
+							>
+								{currentStep.hint}
+							</Text>
+						) : null}
+					</ScrollView>
 				</View>
 			) : (
-				<View style={styles.stepCard}>
+				<View style={[styles.stepCard, styles.stepCardContent]}>
 					<Text style={styles.stepTitle}>{ANALYSIS_COPY.planFailed}</Text>
 				</View>
 			)}
 			{done ? (
 				<View style={styles.doneActions}>
 					<Pressable
-						style={[styles.button, styles.raisedButton, busy && styles.disabled]}
+						style={[
+							styles.button,
+							styles.raisedButton,
+							busy && styles.disabled,
+						]}
 						onPress={openAfterPhoto}
 						disabled={busy}
 					>
@@ -863,7 +888,7 @@ export default function Guide() {
 					</Pressable>
 				</View>
 			)}
-			<Modal
+			<AppModal
 				transparent
 				visible={pausedModal}
 				animationType="fade"
@@ -893,7 +918,7 @@ export default function Guide() {
 						</Pressable>
 					</View>
 				</View>
-			</Modal>
+			</AppModal>
 		</View>
 	);
 }
@@ -919,7 +944,13 @@ const styles = StyleSheet.create({
 		backgroundColor: "#FFF9F0",
 	},
 	errorText: { color: "#117354", fontSize: 15, textAlign: "center" },
-	photoArea: { width: "100%", marginTop: 56, marginBottom: 14, zIndex: 1 },
+	photoArea: {
+		width: "100%",
+		flexShrink: 0,
+		marginTop: 56,
+		marginBottom: 14,
+		zIndex: 1,
+	},
 	photoControls: {
 		position: "absolute",
 		top: -56,
@@ -932,7 +963,7 @@ const styles = StyleSheet.create({
 		gap: 8,
 	},
 	stepCheerOverlay: {
-		...StyleSheet.absoluteFillObject,
+		...StyleSheet.absoluteFill,
 		zIndex: 1,
 		alignItems: "center",
 		justifyContent: "flex-end",
@@ -998,10 +1029,12 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 		borderColor: "#E2EBD9",
 		backgroundColor: "#F2F8E8",
-		padding: 20,
 		marginBottom: 10,
+		overflow: "hidden",
 	},
-	compactStepCard: { padding: 16, marginBottom: 8 },
+	stepCardScroll: { flex: 1, minHeight: 0 },
+	stepCardContent: { padding: 20 },
+	compactStepCard: { padding: 16 },
 	stepRibbon: {
 		alignSelf: "flex-start",
 		paddingHorizontal: 13,
@@ -1042,8 +1075,13 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 15,
 		paddingVertical: 13,
 	},
-	stepHint: { color: "#44574B", fontSize: 13, lineHeight: 20, marginTop: 8, paddingHorizontal: 4 },
-	itemList: { flexGrow: 0 },
+	stepHint: {
+		color: "#44574B",
+		fontSize: 13,
+		lineHeight: 20,
+		marginTop: 8,
+		paddingHorizontal: 4,
+	},
 	item: {
 		paddingVertical: 8,
 		borderBottomWidth: 1,
@@ -1053,8 +1091,9 @@ const styles = StyleSheet.create({
 	completionMascot: { width: 200, height: 240, marginBottom: 6 },
 	compactCompletionMascot: { width: 145, height: 174 },
 	completionConfetti: { color: "#E9A848", fontSize: 22, marginTop: 4 },
+	doneScroll: { flex: 1, width: "100%", minHeight: 0 },
 	doneContent: {
-		flex: 1,
+		flexGrow: 1,
 		width: "100%",
 		justifyContent: "center",
 		alignItems: "center",

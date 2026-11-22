@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
 	Image,
-	Modal,
 	Platform,
 	Pressable,
 	ScrollView,
@@ -12,6 +11,7 @@ import {
 	type TextProps,
 	View,
 } from "react-native";
+import { AppModal } from "../components/AppModal";
 import {
 	getFavoriteRecordIds,
 	getRecords,
@@ -508,7 +508,7 @@ export default function SavedRecords() {
 				records.map(renderRecordCard)
 			)}
 		</ScrollView>
-		<Modal
+		<AppModal
 			visible={monthPickerVisible}
 			transparent
 			animationType="fade"
@@ -591,7 +591,7 @@ export default function SavedRecords() {
 					</View>
 				</View>
 			</View>
-		</Modal>
+		</AppModal>
 		</>
 	);
 }

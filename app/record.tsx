@@ -2,15 +2,15 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
 	Image,
-	Modal,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
 	TextInput,
-	useWindowDimensions,
 	View,
 } from "react-native";
+import { AppModal } from "../components/AppModal";
+import { useAppViewport } from "../components/AppViewport";
 import { getRecord, getRecordTitle, saveRecordTitle } from "../lib/db/records";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
@@ -41,7 +41,7 @@ export default function CleaningRecord() {
 	}>();
 	const recordId = param(params.sessionId);
 	const archiveRecord = param(params.source) === "archive";
-	const { height } = useWindowDimensions();
+	const { height } = useAppViewport();
 	const compact = height < 760;
 	const contentTopPadding = archiveRecord
 		? compact
@@ -307,7 +307,7 @@ export default function CleaningRecord() {
 				</Text>
 			</Pressable>
 		</ScrollView>
-		<Modal
+		<AppModal
 			visible={expandedPhoto !== null}
 			transparent
 			animationType="fade"
@@ -333,7 +333,7 @@ export default function CleaningRecord() {
 					<Text style={styles.closeButtonText}>×</Text>
 				</View>
 			</Pressable>
-		</Modal>
+		</AppModal>
 		</>
 	);
 }

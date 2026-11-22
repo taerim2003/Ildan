@@ -9,6 +9,9 @@
 | `app/` | 화면 (expo-router: `index.tsx` 인트로·닉네임·시작, `camera.tsx` 촬영·분석, `confirm.tsx` 구역 확인, `difficulty.tsx` 난이도, `guide.tsx` 단계 안내, `compare.tsx` 전후 비교, `result.tsx` 성취, `record.tsx` 기록, `records.tsx` 기록 목록) |
 | `assets/` | 앱 아이콘·스플래시 이미지·로고·인트로 빗자루 애니메이션 이미지 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트. `StepHighlight.tsx`: 사진 위 물체 스포트라이트(bbox 밖을 어둡게, 흰 테두리·이름표, 여러 개 가능) |
+| `components/AppViewport.tsx`, `components/AppModal.tsx` | 안전 영역 안에 390×844 화면을 같은 배율로 맞추는 공통 틀·화면 크기 훅. 모달에도 같은 비율 적용 |
+| `lib/ui/` | 공통 화면 기준 크기·색상과 비율 계산(`viewport.ts`) |
+| `global.css`, `global.d.ts` | 웹 루트 크기·브라우저의 글자 자동 확대 보정과 CSS 가져오기의 TypeScript 선언 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간. 화면·저장과 무관한 순수 함수 |
@@ -23,6 +26,9 @@
 
 ```
 app/ (화면)
+ ├─ _layout.tsx ──→ components/AppViewport.tsx → lib/ui/viewport.ts (공통 비율·안전 영역)
+ │        └─ camera.tsx·guide.tsx·record.tsx는 useAppViewport로 공통 화면 크기 사용
+ │        └─ 모달은 components/AppModal.tsx로 같은 비율 적용
  ├─ index.tsx ──→ lib/db/nickname.ts (닉네임 읽기·저장)
  │        └─ lib/plan/homeCopy.ts (시작 화면 문구)
  │        └─ 시작 시 워드마크 3초 → 로고 3초 → 닉네임 설정 → 인사말·시작 버튼

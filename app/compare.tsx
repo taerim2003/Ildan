@@ -2,13 +2,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
 	Image,
-	Modal,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
 	View,
 } from "react-native";
+import { AppModal } from "../components/AppModal";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, keepPhoto, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
@@ -218,7 +218,7 @@ export default function ComparePhotos() {
 				</Text>
 			</Pressable>
 		</ScrollView>
-		<Modal
+		<AppModal
 			visible={expandedPhoto !== null}
 			transparent
 			animationType="fade"
@@ -244,7 +244,7 @@ export default function ComparePhotos() {
 					<Text style={styles.closeButtonText}>×</Text>
 				</View>
 			</Pressable>
-		</Modal>
+		</AppModal>
 		</>
 	);
 }
