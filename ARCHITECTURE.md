@@ -72,14 +72,14 @@ app/ (화면)
 | `contents` | `{ liquid, food }` 각각 `visible` / `not_visible` / `unknown` |
 | `bbox` | 방향 보정 원본 사진 기준 정규화 좌표 `[x1, y1, x2, y2]`(0~1) 또는 `null` |
 | `name` | 화면에 보여줄 짧은 한국어 이름(20자 이내, 예: "바나나", "포커 칩"). 틀리면 품목 이름으로 대체 |
-| `action` | `discard`(쓰레기봉투) / `discard_food`(음식물) / `recycle`(분리배출) / `to_sink`(개수대로) / `to_laundry`(빨래통으로) / `put_away`(제자리·수납) / `gather`(한곳에 모아 쌓기) / `straighten`(그 자리에서 정돈) |
+| `action` | `discard`(쓰레기봉투) / `discard_food`(음식물) / `recycle`(분리배출) / `to_sink`(설거지할 식기: 개수대가 보이면 설거지, 아니면 설거지통에) / `to_laundry`(빨래통으로) / `put_away`(제자리·수납) / `gather`(한곳에 모아 쌓기) / `straighten`(그 자리에서 정돈) |
 | `destination` | 옮길 곳의 짧은 한국어 이름(20자 이내) 또는 `null`. ① 사진에 실제로 보이는 알맞은 곳(예: "펜꽂이") ② 어디나 있는 여섯 곳(쓰레기봉투·음식물 봉투·분리배출함·개수대·빨래통·옷장)만 쓰고, 그 외(보이지 않는 서랍·선반·책장 등)는 `null` |
 | `instruction` | 이 물체를 치우는 방법, 해요체 한 문장(40자 이내) 또는 `null`(검사 실패 → 앱이 `action`별 기본 문구 사용). `destination`이 `null`이면 장소 이름 없이 지금 있는 자리(책상 위, 바닥 등)에서 치우는 행동만 씀. 물체 이름으로 시작하지 않고(이름은 화면에 따로 보임), 하나뿐인 물건에 "모아"를 쓰지 않음 |
 
 - 코드 `A-5`(액체류)·`C-2`(세탁물)는 파생 안내, `I-1`(대형 가구·가전)은 제외 품목이라 VLM이 출력하지 않습니다.
 - 사용자는 촬영 전에 방 종류나 구역을 고르지 않습니다. 사진만 보내고 VLM이 구역명을 붙입니다.
 - 앱 ↔ 중계 서버: `AnalyzeRequest { imageBase64 }` → `AnalyzeResponse` (`{ ok: true, result }` 또는 `{ ok: false, error: "invalid_input" | "analysis_failed" }`). unreadable도 `ok: true`로 옵니다.
-- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft.4`)입니다. 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
+- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft.8`)입니다. 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
 - 출력 검사(`lib/ai/validate.ts`): 필수 키·코드·선택지(`severity`·`action` 포함), `target_id` 중복, status와 targets의 일관성을 확인하고 하나라도 틀리면 응답 전체를 무효로 봅니다. 무효 응답을 no_target으로 바꾸지 않습니다. bbox만 틀리면 그 대상의 bbox를 null로, `name`·`destination`·`instruction`만 틀리면(빈 값·길이 초과·여러 줄) 그 값만 대체하거나 null로 둡니다.
 - VLM은 Claude Sonnet 5.5입니다(`server/src/vlm.ts`). 프롬프트(`lib/ai/prompt.ts` 원문)는 `system`에 두고 프롬프트 캐시를 걸며, 사진은 `messages`로 보냅니다. 출력은 구조화 출력(JSON 스키마)으로 고정하고, 생각(thinking)은 끄고(`between_tools`) 노력 수준은 `medium`입니다. 안전 분류기가 거절하면 서버 측 대체 모델(`fallbacks: "default"`)로 다시 실행됩니다. Claude는 bbox를 처음부터 0~1로 돌려줍니다(제공자를 바꾸면 좌표 단위를 다시 확인합니다).
 
@@ -87,11 +87,11 @@ app/ (화면)
 
 - `buildPlan(PlanInput)` → `PlanSnapshot`. 입력은 `session_id`, `confirmed_area_name`(표시용), `severity`, `targets`, `analysis_request_id`.
 - `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`. A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다.
-- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목. light는 물체 이름, 예: "계산기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 행동별 기본 문구). 화면은 물체가 하나면 제목 + 할 일, 여럿(heavy)이면 제목 + 물체별 이름·할 일 목록.
+- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목. light는 물체 이름, 예: "계산기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 행동별 기본 문구). 화면은 물체가 하나면 제목 + 할 일, 여럿(heavy 또는 10개 초과로 묶음)이면 제목 + 물체별 이름·할 일 목록.
 - `OptionalTask`: 일반 쓰레기 배출 / 분리수거 / 음식물 배출 / 설거지 / 폐의약품 처리 / 빨래 / 미룬 분리배출(heavy). 물체의 원래 `action`으로 만들고(폐의약품은 `F-3`), 청소를 마친 화면에서 "해당한다면" 조건부 안내만 하며 완료율·시간에 넣지 않습니다. 문구는 `rules.ts`의 `OPTIONAL_TASK_COPY`.
 - 미션 제목·기본 문구·순서·시간과 난이도 규칙은 코드가 아니라 `lib/plan/rules.ts`에 둡니다. 물체별 문장은 VLM이 줍니다.
-- **시간·난이도 수치는 가정값 `draft-1`입니다** (`rules_version`에 기록). B의 UT 결과로 바꿉니다. 시간 = 대상마다 원래 `action` × `quantity`의 [최소, 최대]초 합, 난이도는 예상 시간 범위의 가운데 값으로 10분 이하 `easy` / 30분 이하 `normal` / 초과 `hard`, heavy면 한 단계 올립니다.
-- 미션 생성(light): **물체(대상) 하나 = 미션 하나**이고 제목은 물체 이름입니다(예: "계산기", "바나나"). 같은 종류 여러 개(예: 볼펜 여러 자루)는 VLM이 처음부터 한 대상("볼펜")으로 묶습니다. 순서는 버리기 → 음식물 → 분리배출 → 개수대 → 빨래 → 제자리 → 모으기 → 정돈. 내용물 확인(`A-5`)·세탁물(`C-2`) 미션은 따로 만들지 않고 물체별 문장에서 안내합니다.
+- **시간·난이도 수치는 가정값입니다** (규칙 버전은 `rules_version`에 기록, 지금 `draft-3`). B의 UT 결과로 바꿉니다. 시간 = 대상마다 원래 `action` × `quantity`의 [최소, 최대]초 합(실제로 설거지하는 미션이 있으면 식기 시간은 최소 5~10분, VLM 문장에 "설거지해"가 있으면 설거지로 봄), 난이도는 예상 시간 범위의 가운데 값으로 10분 이하 `easy` / 30분 이하 `normal` / 초과 `hard`, heavy면 한 단계 올립니다.
+- 미션 생성(light): **물체(대상) 하나 = 미션 하나**이고 제목은 물체 이름입니다(예: "계산기", "바나나"). 같은 종류 여러 개(예: 볼펜 여러 자루)는 VLM이 처음부터 한 대상("볼펜")으로 묶습니다. 단, 쓰레기(`discard_food`·`discard`·`recycle`)와 설거지(`to_sink`)는 대상이 몇 개든 행동별로 미션 하나로 합칩니다. 순서는 쓰레기(음식물 → 일반 → 분리배출) → 나머지(VLM이 나열한 순서: 위에 쌓인 것·바닥·작은 것 먼저, 수납 장소 안 정리는 뒤) → 침구(`C-4`) → 설거지(항상 마지막). 미션이 `MAX_CORE_STEPS`(10개)를 넘으면 같은 행동·품목 코드끼리 먼저 묶고, 그래도 넘으면 같은 행동끼리 묶습니다. 묶은 미션의 제목은 이름 나열(예: "가위·풀", 20자를 넘으면 "가위 외 2개")이고 물체별 이름·할 일 목록을 보여 줍니다. 내용물 확인(`A-5`)·세탁물(`C-2`) 미션은 따로 만들지 않고 물체별 문장에서 안내합니다.
 - 미션 생성(heavy): 버릴 것(`discard`·`discard_food`·`recycle`)은 "보이는 쓰레기를 큰 봉투 하나에 담기" 하나로, 정리할 것(`put_away`·`gather`·`straighten`)은 "남은 물건은 한곳에 모아 두기" 하나로 묶어 미션을 최대 4개로 줄입니다. 합친 미션의 물체 문구는 짧은 공통 문구를 씁니다.
 - 같은 입력이면 같은 계획(`plan_id` = `plan-<analysis_request_id>`)입니다.
 
@@ -120,12 +120,12 @@ app/ (화면)
 
 - 카메라 권한이 없으면 권한 안내를 보여주며, 촬영에 실패하면 다시 시도할 수 있게 합니다.
 - **사진 분석이 실패하면 같은 사진으로 재시도하거나 다시 촬영합니다.** 분석에 성공한 뒤에만 청소를 진행합니다. 판독 불가(`unreadable`)는 재촬영을 안내합니다.
-- 분석 대기 제한은 **15초**입니다(요청 시작부터 응답 검증까지). 시간 초과·재촬영·취소 뒤에 도착한 이전 응답은 무시합니다.
-- `analyzePhoto`는 실패하면 `AnalyzeError`를 던집니다. `reason`: `image`(사진 읽기·축소 실패) / `network`(서버에 닿지 못함, 오프라인 포함) / `timeout`(15초 초과) / `server`(서버 실패 응답) / `invalid_result`(응답이 데이터 계약과 맞지 않음). 재시도는 화면이 사용자 선택으로 하고, 원본은 `console.error`로 남깁니다.
-- 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(사진 없음, base64 2MB 초과). VLM 호출 실패·15초 초과·출력이 데이터 계약과 맞지 않으면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
+- 분석 대기 제한은 **30초**입니다(요청 시작부터 응답 검증까지). 시간 초과·재촬영·취소 뒤에 도착한 이전 응답은 무시합니다.
+- `analyzePhoto`는 실패하면 `AnalyzeError`를 던집니다. `reason`: `image`(사진 읽기·축소 실패) / `network`(서버에 닿지 못함, 오프라인 포함) / `timeout`(30초 초과) / `server`(서버 실패 응답) / `invalid_result`(응답이 데이터 계약과 맞지 않음). 재시도는 화면이 사용자 선택으로 하고, 원본은 `console.error`로 남깁니다.
+- 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(사진 없음, base64 2MB 초과). VLM 호출 실패·28초 초과·출력이 데이터 계약과 맞지 않으면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
 - 중계 서버는 사진과 VLM 응답 본문을 저장하거나 로그에 남기지 않습니다. 로그에는 오류 종류와 상태 코드만 남깁니다.
 - VLM API는 일부 지역(예: 홍콩)에서 막혀 있을 수 있습니다(Gemini에서 "User location is not supported"(400) 확인). Worker는 사용자와 가까운 데이터센터(홍콩일 수 있음)에서 실행되므로, VLM 호출은 `jurisdiction("us")`로 미국 안에 고정한 Durable Object(`GeminiProxy`, 이름은 Gemini 시절 그대로)에서 합니다. Durable Object 저장소는 쓰지 않습니다. 처음 만들어질 때 한 번은 10초 넘게 걸릴 수 있습니다. 로컬 개발 서버는 `jurisdiction`을 지원하지 않아 지역 고정 없이 실행합니다.
-- Claude 응답이 `end_turn`이 아니면(거절 `refusal`, 길이 초과 `max_tokens` 등) 502 `analysis_failed`입니다. SDK 자동 재시도는 끄고(`maxRetries: 0`) 15초 제한을 둡니다.
+- Claude 응답이 `end_turn`이 아니면(거절 `refusal`, 길이 초과 `max_tokens` 등) 502 `analysis_failed`입니다. 출력 한도는 8192토큰입니다(2048이면 물건이 13개쯤에서 잘렸음). SDK 자동 재시도는 끄고(`maxRetries: 0`) 28초 제한을 둡니다(앱 제한 30초보다 짧게).
 - 오프라인이면 안내 문구를 보여줍니다. 문구는 설정 파일에 둡니다.
 - `buildPlan` 오류: `no_applicable_targets`(적용할 대상 없음 → 미시작 안내, 재생성 반복 금지) / `invalid_input`(대상 ID 중복·알 수 없는 행동) / `rules_error`(규칙 설정 누락). 임의 시간·미션을 만들지 않습니다.
 - 진행 함수는 조건이 맞지 않는 입력(연속 클릭, 이미 처리한 미션, 이미 시작·종료한 세션)이면 세션을 그대로 돌려줍니다.

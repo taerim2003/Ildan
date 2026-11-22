@@ -5,19 +5,35 @@
 import type { Action, Quantity } from "../../types/analysis";
 import type { OptionalTaskKind } from "../../types/plan";
 
-export const RULES_VERSION = "draft-1";
+export const RULES_VERSION = "draft-3";
 
-/** 미션 순서 (숫자가 작을수록 먼저). 버릴 것 → 주방 → 빨래 → 제자리 → 정돈 */
+/** 미션 순서 (숫자가 작을수록 먼저). 음식물 → 일반 → 재활용 → 빨래 → 제자리 → 정돈 → 설거지(항상 마지막) */
 export const ACTION_ORDER: Record<Action, number> = {
-  discard: 1,
-  discard_food: 2,
+  discard_food: 1,
+  discard: 2,
   recycle: 3,
-  to_sink: 4,
-  to_laundry: 5,
-  put_away: 6,
-  gather: 7,
-  straighten: 8,
+  to_laundry: 4,
+  put_away: 5,
+  gather: 6,
+  straighten: 7,
+  to_sink: 8,
 };
+
+/**
+ * light 모드의 미션 순서 단계. 쓰레기 → (나머지: VLM이 나열한 순서) → 침구 → 설거지.
+ * 나머지 물건은 VLM이 "위에 쌓인 것·바닥·작은 것 먼저" 순서로 나열한다 (프롬프트 3절).
+ */
+export const LIGHT_PHASE = { trash: 0, rest: 1, bedding: 2, dishes: 3 } as const;
+export const BEDDING_CATEGORY = "C-4";
+
+/** light 모드에서 대상이 몇 개든 미션 하나로 합치는 행동 (쓰레기와 설거지) */
+export const MERGED_ACTIONS: readonly Action[] = ["discard_food", "discard", "recycle", "to_sink"];
+
+/** 개수대가 보여 실제로 설거지하는 미션. VLM 문장에 이 말이 있으면 설거지로 보고 최소 시간을 잡는다. */
+export const WASH_KEYWORD = "설거지해";
+export const WASH_INSTRUCTION = "개수대에서 설거지해요";
+/** 설거지 미션 시간 하한(초). 식기가 몇 개 없어도 5분은 걸린다. */
+export const WASH_MIN_SECONDS: readonly [min: number, max: number] = [300, 600];
 
 /**
  * 행동 기준 미션 제목. heavy 모드에서 합친 미션 제목(HEAVY_TITLES)이 없는 행동에 쓴다 (예: "개수대로 옮기기").
@@ -49,15 +65,27 @@ export function stepTitle(action: Action, destination: string | null): string {
  * 물건 하나에도 쓰이므로 "모아" 같은 여러 개 전제 표현은 gather에만 쓴다.
  */
 export const ACTION_DEFAULT_INSTRUCTIONS: Record<Action, string> = {
-  discard: "쓰레기봉투에 버려요",
-  discard_food: "음식물 봉투에 버려요",
-  recycle: "분리배출할 수 있게 따로 빼 둬요",
-  to_sink: "개수대로 가져가요",
+  discard: "종량제 쓰레기봉투에 넣어요",
+  discard_food: "음식물 쓰레기봉투에 넣어요",
+  recycle: "분리수거 가방에 재활용 쓰레기를 넣어요",
+  to_sink: "설거지통에 넣어요",
   to_laundry: "빨래통에 넣어요",
   put_away: "제자리에 둬요",
   gather: "흩어진 것을 한곳에 모아요",
   straighten: "반듯하게 정리해요",
 };
+
+// --- 미션 수 제한: 넘으면 비슷한 것끼리 묶는다 ---
+
+/** 기본 미션 최대 개수. 넘으면 같은 행동·품목 코드끼리, 그래도 넘으면 같은 행동끼리 묶는다. */
+export const MAX_CORE_STEPS = 10;
+
+/** 묶은 미션 제목. 이름이 짧으면 나열하고(예: "가위·풀"), 길면 "가위 외 2개" */
+export function mergedTitle(names: string[]): string {
+  const unique = [...new Set(names)];
+  const joined = unique.join("·");
+  return joined.length <= 20 ? joined : `${unique[0]} 외 ${unique.length - 1}개`;
+}
 
 // --- heavy 모드: 분리 없이 크게 묶어 미션 수를 줄인다 ---
 

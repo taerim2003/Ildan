@@ -12,8 +12,10 @@ import {
   SEVERITIES,
 } from "../../types/analysis";
 
-const TIMEOUT_MS = 15_000;
-const MAX_TOKENS = 2048;
+// 앱의 대기 제한(30초)보다 조금 짧게 두어, 앱이 먼저 포기하기 전에 서버가 실패를 돌려준다.
+const TIMEOUT_MS = 28_000;
+// 2048이면 물건이 13개쯤일 때 응답이 잘려 분석 전체가 실패했다 (2026-11-22). 쓴 만큼만 과금된다.
+const MAX_TOKENS = 8192;
 
 export type VlmConfig = { apiKey: string; model: string };
 
@@ -78,7 +80,7 @@ export async function analyzeImage(
   config: VlmConfig,
   imageBase64: string,
 ): Promise<unknown> {
-  // 재시도는 하지 않는다 (앱이 사용자 선택으로 재시도). 15초 안에 끝나지 않으면 실패.
+  // 재시도는 하지 않는다 (앱이 사용자 선택으로 재시도). 28초 안에 끝나지 않으면 실패.
   const client = new Anthropic({
     apiKey: config.apiKey,
     maxRetries: 0,
