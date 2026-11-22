@@ -619,20 +619,22 @@ export default function Home() {
 			<Text style={styles.greeting}>
 				{HOME_COPY.greetingWithName(nickname)}
 			</Text>
-			<Link href="/camera" asChild>
-				<Pressable
-					style={StyleSheet.flatten([styles.button, styles.startButton])}
-				>
-					<View style={styles.startButtonContent}>
-						<Text style={styles.buttonText}>시작하기</Text>
-					</View>
-				</Pressable>
-			</Link>
-			<Link href="/records" asChild>
-				<Pressable style={styles.recordsButton}>
-					<Text style={styles.recordsButtonText}>📒 {FLOW_COPY.openRecords}</Text>
-				</Pressable>
-			</Link>
+			<View style={styles.homeActions}>
+				<Link href="/camera" asChild>
+					<Pressable
+						style={StyleSheet.flatten([styles.button, styles.startButton])}
+					>
+						<View style={styles.startButtonContent}>
+							<Text style={styles.buttonText}>시작하기</Text>
+						</View>
+					</Pressable>
+				</Link>
+				<Link href="/records" asChild>
+					<Pressable style={styles.recordsButton}>
+						<Text style={styles.recordsButtonText}>📒 {FLOW_COPY.openRecords}</Text>
+					</Pressable>
+				</Link>
+			</View>
 			{__DEV__ ? (
 				<Pressable
 					style={styles.previewOnboardingButton}
@@ -756,13 +758,17 @@ const styles = StyleSheet.create({
 	homeBadgeText: { color: "#4C7B43", fontSize: 14, fontWeight: "700" },
 	greeting: {
 		maxWidth: 330,
-		fontSize: 18,
-		lineHeight: 28,
+		fontSize: 20,
+		lineHeight: 30,
 		fontWeight: "700",
 		color: "#246B49",
 		textAlign: "center",
 		marginTop: 8,
 		marginBottom: 12,
+	},
+	homeActions: {
+		alignItems: "center",
+		transform: [{ translateY: 20 }],
 	},
 	button: {
 		backgroundColor: "#55A96D",
