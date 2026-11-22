@@ -1,4 +1,5 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -9,6 +10,7 @@ import {
 	Pressable,
 	StyleSheet,
 	Text,
+	useWindowDimensions,
 	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -26,6 +28,22 @@ function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
+async function cropToCenterSquare(
+	uri: string,
+	width: number,
+	height: number,
+): Promise<{ uri: string; width: number; height: number }> {
+	if (width <= 0 || height <= 0) return { uri, width, height };
+	const side = Math.floor(Math.min(width, height));
+	const originX = Math.floor((width - side) / 2);
+	const originY = Math.floor((height - side) / 2);
+	const image = await ImageManipulator.manipulate(uri)
+		.crop({ originX, originY, width: side, height: side })
+		.renderAsync();
+	const saved = await image.saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
+	return { uri: saved.uri, width: saved.width, height: saved.height };
+}
+
 export default function CameraScreen() {
 	const params = useLocalSearchParams<{
 		mode?: string | string[];
@@ -33,10 +51,12 @@ export default function CameraScreen() {
 	}>();
 	const isAfterPhoto = param(params.mode) === "after";
 	const sessionId = param(params.sessionId);
+	const { width: windowWidth } = useWindowDimensions();
 	const cameraRef = useRef<CameraView | null>(null);
 	const recordIdRef = useRef<string | null>(null);
 	const [permission, requestPermission] = useCameraPermissions();
 	const [photoUri, setPhotoUri] = useState<string | null>(null);
+	const [framedPhotoUri, setFramedPhotoUri] = useState<string | null>(null);
 	const [photoSize, setPhotoSize] = useState({ width: 0, height: 0 });
 	const [cameraReady, setCameraReady] = useState(false);
 	const [isTakingPicture, setIsTakingPicture] = useState(false);
@@ -46,12 +66,21 @@ export default function CameraScreen() {
 
 	useEffect(() => () => cancelCurrentRequest(), []);
 
+	const handleBack = () => {
+		if (isAfterPhoto && sessionId) {
+			router.replace({ pathname: "/guide", params: { sessionId } });
+			return;
+		}
+		router.back();
+	};
+
 	const handleAnalyze = async () => {
 		if (!photoUri || analyzing) return;
+		const selectedPhotoUri = framedPhotoUri ?? photoUri;
 		if (isAfterPhoto) {
 			router.replace({
 				pathname: "/compare",
-				params: { sessionId, after: photoUri },
+				params: { sessionId, after: selectedPhotoUri },
 			});
 			return;
 		}
@@ -60,8 +89,9 @@ export default function CameraScreen() {
 		setProblem(null);
 		const startedAt = Date.now();
 		devLog("analysis_requested");
+		const analysisUri = selectedPhotoUri;
 		try {
-			const run = await runGuarded(() => analyzePhoto(photoUri));
+			const run = await runGuarded(() => analyzePhoto(analysisUri));
 			if (run.status === "stale") {
 				devLog("analysis_stale", { elapsed_ms: Date.now() - startedAt });
 				return;
@@ -81,7 +111,7 @@ export default function CameraScreen() {
 				pathname: "/confirm",
 				params: {
 					recordId: recordIdRef.current,
-					before: photoUri,
+					before: analysisUri,
 					analysis: JSON.stringify(analysis),
 					analysisRequestId: run.requestId,
 					promptVersion: PROMPT_VERSION,
@@ -109,6 +139,7 @@ export default function CameraScreen() {
 		setAnalyzing(false);
 		setProblem(null);
 		setPhotoUri(null);
+		setFramedPhotoUri(null);
 		setPhotoSize({ width: 0, height: 0 });
 		setCameraReady(false);
 		setCaptureFailed(false);
@@ -128,11 +159,14 @@ export default function CameraScreen() {
 				quality: 0.85,
 			});
 			if (picture?.uri) {
+				const squarePhoto = await cropToCenterSquare(
+					picture.uri,
+					picture.width ?? 0,
+					picture.height ?? 0,
+				);
 				setPhotoUri(picture.uri);
-				setPhotoSize({
-					width: picture.width ?? 0,
-					height: picture.height ?? 0,
-				});
+				setFramedPhotoUri(squarePhoto.uri);
+				setPhotoSize({ width: squarePhoto.width, height: squarePhoto.height });
 				devLog("photo_captured", {
 					width: picture.width,
 					height: picture.height,
@@ -179,7 +213,7 @@ export default function CameraScreen() {
 						</Text>
 					</Pressable>
 				)}
-				<Pressable style={styles.backButton} onPress={() => router.back()}>
+				<Pressable style={styles.backButton} onPress={handleBack}>
 					<Text style={styles.backButtonText}>
 						{PHOTO_FLOW_COPY.permissionBack}
 					</Text>
@@ -194,7 +228,7 @@ export default function CameraScreen() {
 				<Image
 					source={{ uri: photoUri }}
 					style={StyleSheet.absoluteFill}
-					resizeMode="contain"
+					resizeMode="cover"
 				/>
 			) : (
 				<CameraView
@@ -209,20 +243,27 @@ export default function CameraScreen() {
 				<View style={styles.header}>
 					<Pressable
 						style={styles.backCircle}
-						onPress={() => router.back()}
+						onPress={handleBack}
 						accessibilityRole="button"
 						accessibilityLabel={PHOTO_FLOW_COPY.backAccessibilityLabel}
 					>
 						<Text style={styles.backArrow}>‹</Text>
 					</Pressable>
 					<View style={styles.headerText}>
-						<Text style={styles.title}>
+						<Text
+							numberOfLines={isAfterPhoto && !photoUri ? 1 : 2}
+							adjustsFontSizeToFit
+							minimumFontScale={0.7}
+							lineBreakStrategyIOS="hangul-word"
+							textBreakStrategy="highQuality"
+							style={styles.title}
+						>
 							{photoUri
 								? isAfterPhoto
 									? PHOTO_FLOW_COPY.afterPreviewTitle
 									: PHOTO_FLOW_COPY.previewTitle
 								: isAfterPhoto
-									? PHOTO_FLOW_COPY.afterCaptureTitle
+									? PHOTO_FLOW_COPY.afterCaptureScreenTitle
 									: PHOTO_FLOW_COPY.captureTitle}
 						</Text>
 						<Text style={styles.subtitle}>
@@ -234,6 +275,14 @@ export default function CameraScreen() {
 						</Text>
 					</View>
 					<View style={styles.headerSpacer} />
+				</View>
+				<View pointerEvents="none" style={styles.frameArea}>
+					<View
+						style={[
+							styles.squareFrame,
+							{ width: Math.max(0, Math.min(windowWidth - 40, 350)) },
+						]}
+					/>
 				</View>
 				<View style={styles.bottomArea}>
 					{captureFailed ? (
@@ -339,7 +388,24 @@ const styles = StyleSheet.create({
 	backButtonText: { color: "#2E9E5B", fontSize: 15, fontWeight: "600" },
 	cameraScreen: { flex: 1, backgroundColor: "#101810" },
 	overlay: { flex: 1, justifyContent: "space-between", paddingHorizontal: 20 },
-	header: { flexDirection: "row", alignItems: "center", paddingTop: 8 },
+	frameArea: {
+		position: "absolute",
+		top: 0,
+		left: 0,
+		right: 0,
+		bottom: 0,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	squareFrame: {
+		aspectRatio: 1,
+		transform: [{ translateY: -24 }],
+		borderWidth: 2,
+		borderColor: "#FFFFFF",
+		borderRadius: 22,
+		backgroundColor: "rgba(255,255,255,0.025)",
+	},
+	header: { flexDirection: "row", alignItems: "center", paddingTop: 14 },
 	backCircle: {
 		width: 44,
 		height: 44,
@@ -349,10 +415,23 @@ const styles = StyleSheet.create({
 		backgroundColor: "rgba(0,0,0,0.42)",
 	},
 	backArrow: { color: "#FFFFFF", fontSize: 36, lineHeight: 40, marginTop: -4 },
-	headerText: { flex: 1, alignItems: "center", marginHorizontal: 8 },
+	headerText: {
+		flex: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		marginHorizontal: 8,
+		paddingHorizontal: 8,
+		paddingVertical: 10,
+		minHeight: 58,
+		borderRadius: 20,
+		borderWidth: 1,
+		borderColor: "rgba(255,255,255,0.22)",
+		backgroundColor: "rgba(22,48,34,0.62)",
+	},
 	title: {
 		color: "#FFFFFF",
-		fontSize: 18,
+		fontSize: 16,
+		lineHeight: 23,
 		fontWeight: "700",
 		textAlign: "center",
 	},
@@ -370,7 +449,9 @@ const styles = StyleSheet.create({
 		textAlign: "center",
 		paddingVertical: 10,
 		paddingHorizontal: 16,
-		borderRadius: 12,
+		borderRadius: 20,
+		borderWidth: 1,
+		borderColor: "rgba(255,255,255,0.2)",
 		overflow: "hidden",
 		backgroundColor: "rgba(0,0,0,0.42)",
 		marginBottom: 24,
@@ -387,23 +468,24 @@ const styles = StyleSheet.create({
 		textAlign: "center",
 	},
 	shutterButton: {
-		width: 78,
-		height: 78,
-		borderRadius: 39,
-		borderWidth: 4,
+		width: 86,
+		height: 86,
+		borderRadius: 43,
+		borderWidth: 5,
 		borderColor: "#FFFFFF",
+		backgroundColor: "rgba(255,255,255,0.18)",
 		alignItems: "center",
 		justifyContent: "center",
 	},
 	shutterDisabled: { opacity: 0.45 },
 	shutterInner: {
-		width: 62,
-		height: 62,
-		borderRadius: 31,
-		backgroundColor: "#FFFFFF",
+		width: 64,
+		height: 64,
+		borderRadius: 32,
+		backgroundColor: "#F4FFD7",
 	},
 	retakeButton: {
-		backgroundColor: "rgba(0,0,0,0.42)",
+		backgroundColor: "rgba(34,63,43,0.72)",
 		borderWidth: 1,
 		borderColor: "rgba(255,255,255,0.8)",
 	},

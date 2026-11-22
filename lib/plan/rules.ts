@@ -49,14 +49,14 @@ export function stepTitle(action: Action, destination: string | null): string {
  * 물건 하나에도 쓰이므로 "모아" 같은 여러 개 전제 표현은 gather에만 쓴다.
  */
 export const ACTION_DEFAULT_INSTRUCTIONS: Record<Action, string> = {
-  discard: "쓰레기봉투에 버려요.",
-  discard_food: "음식물 봉투에 버려요.",
-  recycle: "분리배출할 수 있게 따로 빼 둬요.",
-  to_sink: "개수대로 가져가요.",
-  to_laundry: "빨래통에 넣어요.",
-  put_away: "제자리에 둬요.",
-  gather: "흩어진 것을 한곳에 모아요.",
-  straighten: "반듯하게 정리해요.",
+  discard: "쓰레기봉투에 버려요",
+  discard_food: "음식물 봉투에 버려요",
+  recycle: "분리배출할 수 있게 따로 빼 둬요",
+  to_sink: "개수대로 가져가요",
+  to_laundry: "빨래통에 넣어요",
+  put_away: "제자리에 둬요",
+  gather: "흩어진 것을 한곳에 모아요",
+  straighten: "반듯하게 정리해요",
 };
 
 // --- heavy 모드: 분리 없이 크게 묶어 미션 수를 줄인다 ---
@@ -79,14 +79,14 @@ export const HEAVY_TITLES: Partial<Record<Action, string>> = {
 };
 
 export const HEAVY_INSTRUCTIONS: Partial<Record<Action, string>> = {
-  discard: "분리는 나중에 해도 괜찮아요. 일단 큰 봉투에 전부 담아요.",
-  put_away: "자리를 정하지 말고 일단 한곳에 모아 둬요.",
+  discard: "분리는 나중에 해도 괜찮아요 일단 큰 봉투에 전부 담아요",
+  put_away: "자리를 정하지 말고 일단 한곳에 모아 둬요",
 };
 
 /** heavy 모드에서 원래 행동이 다른 물체(예: 음식물)를 합친 미션에 넣을 때의 물체 문구 */
 export const HEAVY_ITEM_INSTRUCTIONS: Partial<Record<Action, string>> = {
-  discard: "큰 봉투에 담아요.",
-  put_away: "한곳에 모아 둬요.",
+  discard: "큰 봉투에 담아요",
+  put_away: "한곳에 모아 둬요",
 };
 
 // --- 시간표 (draft-1, 가정값). 대상 묶음 하나당 [최소초, 최대초]. ---
@@ -144,13 +144,13 @@ export const OPTIONAL_TASK_SOURCES: Partial<Record<OptionalTaskKind, readonly Ac
 
 /** 후속 안내 문구. "해당한다면" 조건부로 안내한다. */
 export const OPTIONAL_TASK_COPY: Record<OptionalTaskKind, string> = {
-  trash_disposal: "모아 둔 쓰레기는 배출 날짜에 맞춰 내놓아 주세요.",
-  recycling: "모아 둔 재활용품은 분리배출 날짜에 맞춰 내놓아 주세요.",
-  food_waste: "음식물을 모았다면 생활하시는 곳의 기준에 맞게 배출해 주세요.",
-  dishwashing: "설거지할 식기가 쌓였다면 편한 때에 설거지까지 해 주세요.",
-  medicine_disposal: "폐기할 약이 있다면 거주 지역의 수거 방법을 확인해 주세요.",
-  laundry: "빨래통이 찼다면 여유 있을 때 빨래를 돌려 주세요.",
-  sort_later: "담아 둔 봉투는 여유 있을 때 분리배출해도 괜찮아요.",
+  trash_disposal: "모아 둔 쓰레기는 배출 날짜에 맞춰 내놓아 주세요",
+  recycling: "모아 둔 재활용품은 분리배출 날짜에 맞춰 내놓아 주세요",
+  food_waste: "음식물을 모았다면 생활하시는 곳의 기준에 맞게 배출해 주세요",
+  dishwashing: "설거지할 식기가 쌓였다면 편한 때에 설거지까지 해 주세요",
+  medicine_disposal: "폐기할 약이 있다면 거주 지역의 수거 방법을 확인해 주세요",
+  laundry: "빨래통이 찼다면 여유 있을 때 빨래를 돌려 주세요",
+  sort_later: "담아 둔 봉투는 여유 있을 때 분리배출해도 괜찮아요",
 };
 
 /** 설정 오류 목록. 비어 있으면 정상. 시간 범위가 뒤집혔거나 high < low인 것을 찾는다. */

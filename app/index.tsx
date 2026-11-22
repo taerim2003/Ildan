@@ -1,4 +1,4 @@
-import { Link, useLocalSearchParams } from "expo-router";
+import { Link, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
 	Animated,
@@ -8,10 +8,19 @@ import {
 	StyleSheet,
 	Text,
 	TextInput,
+	type TextStyle,
 	View,
 } from "react-native";
 import { getNickname, saveNickname } from "../lib/db/nickname";
+import {
+	saveCleaningMotivation,
+	type MotivationAnswers,
+} from "../lib/db/cleaningMotivation";
 import { HOME_COPY } from "../lib/plan/homeCopy";
+import {
+	MOTIVATION_ONBOARDING_COPY,
+	MOTIVATION_QUESTIONS,
+} from "../lib/plan/motivationCopy";
 import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
 
 function param(value: string | string[] | undefined): string {
@@ -33,25 +42,35 @@ const SYMBOL_REVEAL_FRAMES = [
 	require("../assets/ssukssak-intro-reveal-12.png"),
 ] as const;
 
-const getSymbolRevealFrame = (progress: number) => {
-	if (progress <= 0) return 0;
-	return Math.min(
-		SYMBOL_REVEAL_FRAMES.length,
-		Math.ceil(progress * SYMBOL_REVEAL_FRAMES.length),
-	);
-};
+const APP_FONT_FAMILY = Platform.select({
+	android: "sans-serif",
+	ios: "System",
+	web: "system-ui",
+});
+
+const KEEP_KOREAN_WORDS_TOGETHER = {
+	wordBreak: "keep-all",
+} as unknown as TextStyle;
 
 // 임시 화면: 개발 환경 확인용
 export default function Home() {
-	const params = useLocalSearchParams<{ skipIntro?: string | string[] }>();
-	const skipIntro = param(params.skipIntro) === "1";
+	const params = useLocalSearchParams<{
+		skipIntro?: string | string[];
+		previewOnboarding?: string | string[];
+	}>();
+	const previewOnboarding = param(params.previewOnboarding) === "1";
+	const skipIntro = param(params.skipIntro) === "1" && !previewOnboarding;
 	const [introStage, setIntroStage] = useState<
-		"wordmark" | "logo" | "nickname" | "home"
+		"wordmark" | "logo" | "nickname" | "motivation" | "privacy" | "home"
 	>(skipIntro ? "home" : "wordmark");
 	const [nickname, setNickname] = useState("");
 	const [nicknameDraft, setNicknameDraft] = useState("");
 	const [nicknameError, setNicknameError] = useState("");
-	const [glyphFrame, setGlyphFrame] = useState(0);
+	const [motivationAnswers, setMotivationAnswers] = useState<MotivationAnswers>([
+		0, 0, 0,
+	]);
+	const [motivationQuestionIndex, setMotivationQuestionIndex] = useState(0);
+	const [motivationError, setMotivationError] = useState("");
 	const introOpacity = useRef(new Animated.Value(0)).current;
 	const introScale = useRef(new Animated.Value(0.96)).current;
 	const logoOpacity = useRef(new Animated.Value(0)).current;
@@ -60,19 +79,58 @@ export default function Home() {
 	const broomTilt = useRef(new Animated.Value(-1)).current;
 	const revealProgress = useRef(new Animated.Value(0)).current;
 	const lowerWordmarkOpacity = useRef(new Animated.Value(0)).current;
+	const privacyMascotMotion = useRef(new Animated.Value(0)).current;
 
 	useEffect(() => {
+		if (introStage !== "privacy") return;
+		const useNativeDriver = Platform.OS !== "web";
+		const animation = Animated.loop(
+			Animated.sequence([
+				Animated.timing(privacyMascotMotion, {
+					toValue: 1,
+					duration: 220,
+					easing: Easing.out(Easing.quad),
+					useNativeDriver,
+				}),
+				Animated.timing(privacyMascotMotion, {
+					toValue: 0,
+					duration: 260,
+					easing: Easing.in(Easing.quad),
+					useNativeDriver,
+				}),
+				Animated.delay(850),
+			]),
+		);
+		animation.start();
+		return () => {
+			animation.stop();
+			privacyMascotMotion.setValue(0);
+		};
+	}, [introStage, privacyMascotMotion]);
+
+	useEffect(() => {
+		if (previewOnboarding) return;
 		getNickname()
 			.then((savedNickname) => {
 				const value = savedNickname ?? "";
 				setNickname(value);
 				setNicknameDraft(value);
+				if (value) setIntroStage("home");
 			})
 			.catch((error: unknown) => {
 				console.error(error);
 				setNicknameError(HOME_COPY.loadFailed);
 			});
-	}, []);
+	}, [previewOnboarding]);
+
+	useEffect(() => {
+		if (!previewOnboarding) return;
+		setNickname("");
+		setNicknameDraft("");
+		setMotivationAnswers([0, 0, 0]);
+		setMotivationQuestionIndex(0);
+		setIntroStage("wordmark");
+	}, [previewOnboarding]);
 
 	useEffect(() => {
 		if (skipIntro) {
@@ -89,21 +147,21 @@ export default function Home() {
 				Animated.parallel([
 					Animated.timing(introOpacity, {
 						toValue: 1,
-						duration: 500,
+						duration: 300,
 						easing: Easing.out(Easing.quad),
 						useNativeDriver,
 					}),
 					Animated.timing(introScale, {
 						toValue: 1,
-						duration: 500,
+						duration: 300,
 						easing: Easing.out(Easing.quad),
 						useNativeDriver,
 					}),
 				]),
-				Animated.delay(2200),
+				Animated.delay(650),
 				Animated.timing(introOpacity, {
 					toValue: 0,
-					duration: 300,
+					duration: 200,
 					easing: Easing.out(Easing.quad),
 					useNativeDriver,
 				}),
@@ -120,51 +178,47 @@ export default function Home() {
 		logoOpacity.setValue(0);
 		logoEntrance.setValue(0);
 		broomSweep.setValue(0);
-		broomTilt.setValue(-1);
+		broomTilt.setValue(0);
 		revealProgress.setValue(0);
-		setGlyphFrame(0);
 		lowerWordmarkOpacity.setValue(0);
-		const revealListener = revealProgress.addListener(({ value }) => {
-			setGlyphFrame(getSymbolRevealFrame(value));
-		});
 		const animation = Animated.sequence([
 			Animated.parallel([
 				Animated.timing(logoOpacity, {
 					toValue: 1,
-					duration: 450,
+					duration: 420,
 					easing: Easing.out(Easing.quad),
 					useNativeDriver,
 				}),
 				Animated.timing(logoEntrance, {
 					toValue: 1,
-					duration: 1300,
-					easing: Easing.out(Easing.back(1.2)),
+					duration: 620,
+					easing: Easing.out(Easing.cubic),
 					useNativeDriver,
 				}),
 			]),
 			Animated.parallel([
 				Animated.timing(revealProgress, {
 					toValue: 1,
-					duration: 900,
-					easing: Easing.linear,
+					duration: 960,
+					easing: Easing.inOut(Easing.cubic),
 					useNativeDriver: false,
 				}),
 				Animated.timing(broomSweep, {
 					toValue: 1,
-					duration: 900,
-					easing: Easing.linear,
+					duration: 960,
+					easing: Easing.inOut(Easing.cubic),
 					useNativeDriver,
 				}),
 				Animated.sequence([
 					Animated.timing(broomTilt, {
 						toValue: 1,
-						duration: 375,
-						easing: Easing.inOut(Easing.quad),
+						duration: 380,
+						easing: Easing.out(Easing.quad),
 						useNativeDriver,
 					}),
 					Animated.timing(broomTilt, {
-						toValue: -1,
-						duration: 525,
+						toValue: 0,
+						duration: 580,
 						easing: Easing.inOut(Easing.quad),
 						useNativeDriver,
 					}),
@@ -172,23 +226,19 @@ export default function Home() {
 			]),
 			Animated.timing(lowerWordmarkOpacity, {
 				toValue: 1,
-				duration: 500,
+				duration: 300,
 				easing: Easing.out(Easing.quad),
 				useNativeDriver,
 			}),
-			Animated.delay(1400),
+			Animated.delay(350),
 		]);
 
 		animation.start(({ finished }) => {
 			if (finished) {
-				setGlyphFrame(SYMBOL_REVEAL_FRAMES.length);
 				setIntroStage("nickname");
 			}
 		});
-		return () => {
-			animation.stop();
-			revealProgress.removeListener(revealListener);
-		};
+		return () => animation.stop();
 	}, [
 		broomSweep,
 		broomTilt,
@@ -210,14 +260,60 @@ export default function Home() {
 		}
 
 		try {
-			await saveNickname(nextNickname);
 			setNickname(nextNickname);
 			setNicknameError("");
-			setIntroStage("home");
+			setMotivationQuestionIndex(0);
+			setIntroStage("motivation");
 		} catch (error) {
 			console.error(error);
 			setNicknameError(HOME_COPY.saveFailed);
 		}
+	};
+
+	const handleMotivationContinue = async () => {
+		if (motivationAnswers[motivationQuestionIndex] === 0) {
+			setMotivationError(MOTIVATION_ONBOARDING_COPY.selectOption);
+			return;
+		}
+		setMotivationError("");
+		if (motivationQuestionIndex < MOTIVATION_QUESTIONS.length - 1) {
+			setMotivationQuestionIndex((index) => index + 1);
+			return;
+		}
+		setIntroStage("privacy");
+	};
+
+	const handleMotivationBack = () => {
+		setMotivationError("");
+		if (motivationQuestionIndex > 0) {
+			setMotivationQuestionIndex((index) => index - 1);
+			return;
+		}
+		setIntroStage("nickname");
+	};
+
+	const handleFinishOnboarding = async () => {
+		try {
+			if (!previewOnboarding) {
+				await saveCleaningMotivation(motivationAnswers);
+				await saveNickname(nickname);
+			}
+			setIntroStage("home");
+		} catch (error) {
+			console.error(error);
+			setMotivationError(MOTIVATION_ONBOARDING_COPY.saveFailed);
+		}
+	};
+
+	const handlePreviewOnboarding = () => {
+		setNickname("");
+		setNicknameDraft("");
+		setNicknameError("");
+		setMotivationAnswers([0, 0, 0]);
+		setMotivationQuestionIndex(0);
+		setMotivationError("");
+		setIntroStage("wordmark");
+		router.replace({ pathname: "/", params: { previewOnboarding: "1" } });
 	};
 
 	if (introStage === "wordmark") {
@@ -237,37 +333,40 @@ export default function Home() {
 	}
 
 	if (introStage === "logo") {
+		const revealFrameOpacities = SYMBOL_REVEAL_FRAMES.map((_, index) => {
+			const frameCount = SYMBOL_REVEAL_FRAMES.length;
+			return revealProgress.interpolate({
+				inputRange: [index / frameCount, (index + 1) / frameCount],
+				outputRange: [0, 1],
+				extrapolate: "clamp",
+			});
+		});
 		const mascotTranslateX = Animated.add(
 			logoEntrance.interpolate({
 				inputRange: [0, 1],
-				outputRange: [-280, -170],
+				outputRange: [-280, -188],
 			}),
-			Animated.add(
-				broomSweep.interpolate({
-					inputRange: [0, 1],
-					outputRange: [0, 170],
-				}),
-				broomTilt.interpolate({
-					inputRange: [-1, 1],
-					outputRange: [-18, 18],
-				}),
-			),
+			broomSweep.interpolate({
+				inputRange: [0, 1],
+				outputRange: [0, 188],
+			}),
 		);
 		const mascotRotation = broomTilt.interpolate({
-			inputRange: [-1, 1],
-			outputRange: ["-6deg", "6deg"],
+			inputRange: [0, 1],
+			outputRange: ["0deg", "4deg"],
 		});
 		return (
 			<View style={styles.logoIntroContainer}>
-				<View style={styles.logoMark}>
+				<Animated.View style={[styles.logoMark, { opacity: logoOpacity }]}>
 					{SYMBOL_REVEAL_FRAMES.map((frame, index) => (
 						<Animated.Image
 							key={index}
 							source={frame}
 							accessible={false}
+							fadeDuration={0}
 							style={[
 								styles.logoLayer,
-								{ opacity: glyphFrame > index ? logoOpacity : 0 },
+								{ opacity: revealFrameOpacities[index] },
 							]}
 							resizeMode="contain"
 						/>
@@ -275,10 +374,10 @@ export default function Home() {
 					<Animated.Image
 						source={require("../assets/ssukssak-intro-mascot.png")}
 						accessibilityLabel="빗자루를 쓸고 심볼 위에 안착하는 캐릭터"
+						fadeDuration={0}
 						style={[
 							styles.logoLayer,
 							{
-								opacity: logoOpacity,
 								transform: [
 									{
 										translateX: mascotTranslateX,
@@ -296,21 +395,16 @@ export default function Home() {
 										}),
 									},
 									{ rotate: mascotRotation },
-									{
-										scale: logoEntrance.interpolate({
-											inputRange: [0, 1],
-											outputRange: [0.9, 1],
-										}),
-									},
 								],
 							},
 						]}
 						resizeMode="contain"
 					/>
-				</View>
+				</Animated.View>
 				<Animated.Image
 					source={require("../assets/ssukssak-intro-wordmark.png")}
 					accessibilityLabel="쓱싹"
+					fadeDuration={0}
 					style={[styles.lowerWordmark, { opacity: lowerWordmarkOpacity }]}
 					resizeMode="contain"
 				/>
@@ -353,21 +447,203 @@ export default function Home() {
 		);
 	}
 
+	if (introStage === "motivation") {
+		const currentQuestion = MOTIVATION_QUESTIONS[motivationQuestionIndex];
+		return (
+			<View style={styles.nicknameSetupContainer}>
+				<Text
+					lineBreakStrategyIOS="hangul-word"
+					textBreakStrategy="highQuality"
+					style={[
+						styles.motivationDescription,
+						Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+					]}
+				>
+					{MOTIVATION_ONBOARDING_COPY.description(nickname)}
+				</Text>
+				<View style={styles.questionProgressPill}>
+					<Text style={styles.questionProgress}>
+						{motivationQuestionIndex + 1} / {MOTIVATION_QUESTIONS.length}
+					</Text>
+					<Text style={styles.progressFlower}>✿</Text>
+				</View>
+				<Text
+					lineBreakStrategyIOS="hangul-word"
+					textBreakStrategy="highQuality"
+					style={[
+						styles.nicknameSetupTitle,
+						styles.motivationQuestionTitle,
+						Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+					]}
+				>
+					{currentQuestion.question}
+				</Text>
+				<View style={styles.options}>
+					{currentQuestion.options.map((option, optionIndex) => {
+						const selected =
+							motivationAnswers[motivationQuestionIndex] === optionIndex + 1;
+						return (
+							<Pressable
+								key={option}
+								accessibilityRole="radio"
+								accessibilityState={{ checked: selected }}
+								onPress={() => {
+									setMotivationAnswers((answers) => {
+										const next = [...answers] as MotivationAnswers;
+										next[motivationQuestionIndex] = optionIndex + 1;
+										return next;
+									});
+									setMotivationError("");
+								}}
+								style={[styles.option, selected && styles.optionSelected]}
+							>
+								<View
+									style={[
+										styles.optionNumberBadge,
+										selected && styles.optionNumberBadgeSelected,
+									]}
+								>
+									<Text
+										style={[
+											styles.optionNumber,
+											selected && styles.optionNumberSelected,
+										]}
+									>
+										{optionIndex + 1}
+									</Text>
+								</View>
+								<Text
+									lineBreakStrategyIOS="hangul-word"
+									textBreakStrategy="highQuality"
+									style={[
+										styles.optionText,
+										selected && styles.optionTextSelected,
+										Platform.OS === "web"
+											? KEEP_KOREAN_WORDS_TOGETHER
+											: undefined,
+									]}
+								>
+									{option}
+								</Text>
+							</Pressable>
+						);
+					})}
+				</View>
+				{motivationError ? (
+					<Text style={styles.nicknameError}>{motivationError}</Text>
+				) : null}
+				<Pressable
+					style={[styles.button, styles.nicknameButton]}
+					onPress={handleMotivationContinue}
+				>
+					<Text style={styles.buttonText}>
+						{motivationQuestionIndex === MOTIVATION_QUESTIONS.length - 1
+							? MOTIVATION_ONBOARDING_COPY.finish
+							: MOTIVATION_ONBOARDING_COPY.next}
+					</Text>
+				</Pressable>
+				<Pressable
+					accessibilityRole="button"
+					onPress={handleMotivationBack}
+					style={styles.previousButton}
+				>
+					<Text style={styles.previousButtonText}>이전으로</Text>
+				</Pressable>
+			</View>
+		);
+	}
+
+	if (introStage === "privacy") {
+		return (
+			<View style={styles.nicknameSetupContainer}>
+				<Text style={styles.privacySparkle}>✿</Text>
+				<Animated.Image
+					source={require("../assets/ssukssak-cheering-mascot.png")}
+					accessible
+					accessibilityLabel="양팔을 들고 응원하는 쓱싹 마스코트"
+					resizeMode="contain"
+					style={[
+						styles.privacyMascot,
+						{
+							transform: [
+								{
+									translateY: privacyMascotMotion.interpolate({
+										inputRange: [0, 1],
+										outputRange: [0, 5],
+									}),
+								},
+								{
+									rotate: privacyMascotMotion.interpolate({
+										inputRange: [0, 1],
+										outputRange: ["0deg", "-7deg"],
+									}),
+								},
+								{
+									scaleY: privacyMascotMotion.interpolate({
+										inputRange: [0, 1],
+										outputRange: [1, 0.98],
+									}),
+								},
+							],
+						},
+					]}
+				/>
+				<Text style={styles.privacyTitle}>
+					{MOTIVATION_ONBOARDING_COPY.privacyTitle}
+				</Text>
+				<View style={styles.privacyNote}>
+					<Text style={styles.privacyMessage}>
+						{MOTIVATION_ONBOARDING_COPY.privacyMessage(nickname)}
+					</Text>
+				</View>
+				{motivationError ? (
+					<Text style={styles.nicknameError}>{motivationError}</Text>
+				) : null}
+				<Pressable
+					style={[styles.button, styles.nicknameButton]}
+					onPress={handleFinishOnboarding}
+				>
+					<Text style={styles.buttonText}>
+						{MOTIVATION_ONBOARDING_COPY.privacyContinue}
+					</Text>
+				</Pressable>
+			</View>
+		);
+	}
+
 	return (
 		<View style={styles.container}>
+			<View style={styles.homeBadge}>
+				<Text style={styles.homeBadgeText}>🌱 오늘도 쓱싹</Text>
+			</View>
 			<Text style={styles.greeting}>
 				{HOME_COPY.greetingWithName(nickname)}
 			</Text>
-			<Link href="/camera" asChild>
-				<Pressable style={styles.button}>
-					<Text style={styles.buttonText}>시작하기</Text>
+			<View style={styles.homeActions}>
+				<Link href="/camera" asChild>
+					<Pressable
+						style={StyleSheet.flatten([styles.button, styles.startButton])}
+					>
+						<View style={styles.startButtonContent}>
+							<Text style={styles.buttonText}>시작하기</Text>
+						</View>
+					</Pressable>
+				</Link>
+				<Link href="/records" asChild>
+					<Pressable style={styles.recordsButton}>
+						<Text style={styles.recordsButtonText}>📒 {FLOW_COPY.openRecords}</Text>
+					</Pressable>
+				</Link>
+			</View>
+			{__DEV__ ? (
+				<Pressable
+					style={styles.previewOnboardingButton}
+					onPress={handlePreviewOnboarding}
+					accessibilityRole="button"
+				>
+					<Text style={styles.previewOnboardingText}>온보딩 다시 보기</Text>
 				</Pressable>
-			</Link>
-			<Link href="/records" asChild>
-				<Pressable style={styles.recordsButton}>
-					<Text style={styles.recordsButtonText}>{FLOW_COPY.openRecords}</Text>
-				</Pressable>
-			</Link>
+			) : null}
 		</View>
 	);
 }
@@ -407,12 +683,55 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		alignItems: "center",
 		padding: 24,
-		backgroundColor: "#F4FAF6",
+		backgroundColor: "#FFF9F0",
 	},
 	nicknameSetupTitle: {
+		color: "#246B49",
+		fontSize: 24,
+		lineHeight: 32,
+		fontWeight: "700",
+		textAlign: "center",
+	},
+	questionProgressPill: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 8,
+		paddingHorizontal: 14,
+		paddingVertical: 8,
+		borderRadius: 999,
+		backgroundColor: "#FFF0C9",
+		marginBottom: 16,
+	},
+	questionProgress: { color: "#8C6B2E", fontSize: 13, fontWeight: "700" },
+	progressFlower: { color: "#E9A848", fontSize: 16 },
+	privacySparkle: { color: "#E9A848", fontSize: 24, marginBottom: 2 },
+	privacyNote: {
+		maxWidth: 330,
+		paddingHorizontal: 20,
+		paddingVertical: 14,
+		borderRadius: 22,
+		backgroundColor: "#FFF0D6",
+		marginTop: 20,
+	},
+	motivationQuestionTitle: { marginBottom: 24 },
+	motivationDescription: {
+		color: "#718078",
+		fontSize: 14,
+		textAlign: "center",
+		marginBottom: 16,
+	},
+	privacyMascot: { width: 230, height: 300, marginBottom: 12 },
+	privacyTitle: {
 		color: "#1F7A45",
 		fontSize: 24,
 		fontWeight: "700",
+		textAlign: "center",
+	},
+	privacyMessage: {
+		color: "#4A5A50",
+		fontSize: 14,
+		lineHeight: 22,
+		fontWeight: "600",
 		textAlign: "center",
 	},
 	nicknameSetupDescription: {
@@ -426,36 +745,75 @@ const styles = StyleSheet.create({
 		flex: 1,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: "#F4FAF6",
+		backgroundColor: "#FFF9F0",
 		padding: 24,
 	},
+	homeBadge: {
+		paddingHorizontal: 16,
+		paddingVertical: 9,
+		borderRadius: 999,
+		backgroundColor: "#EAF5D8",
+		marginBottom: 18,
+	},
+	homeBadgeText: { color: "#4C7B43", fontSize: 14, fontWeight: "700" },
 	greeting: {
 		maxWidth: 330,
-		fontSize: 18,
-		lineHeight: 28,
+		fontSize: 20,
+		lineHeight: 30,
 		fontWeight: "700",
-		color: "#1F7A45",
+		color: "#246B49",
 		textAlign: "center",
 		marginTop: 8,
 		marginBottom: 12,
 	},
+	homeActions: {
+		alignItems: "center",
+		transform: [{ translateY: 20 }],
+	},
 	button: {
-		backgroundColor: "#2E9E5B",
+		backgroundColor: "#55A96D",
+		alignItems: "center",
 		paddingVertical: 16,
 		paddingHorizontal: 48,
-		borderRadius: 14,
+		borderRadius: 24,
+		borderBottomWidth: 4,
+		borderBottomColor: "#388655",
 	},
-	recordsButton: { paddingVertical: 14, paddingHorizontal: 24, marginTop: 10 },
-	recordsButtonText: { color: "#117354", fontSize: 14, fontWeight: "600" },
-	buttonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
+	startButton: { minWidth: 176, paddingHorizontal: 24 },
+	startButtonContent: {
+		width: "100%",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	recordsButton: {
+		paddingVertical: 14,
+		paddingHorizontal: 24,
+		marginTop: 12,
+		borderRadius: 20,
+		backgroundColor: "#FFFFFF",
+		borderWidth: 1,
+		borderColor: "#E3EBD9",
+	},
+	recordsButtonText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
+	previewOnboardingButton: { alignSelf: "center", padding: 10, marginTop: 6 },
+	previewOnboardingText: { color: "#829087", fontSize: 12, fontWeight: "600" },
+	previousButton: { alignSelf: "center", padding: 10, marginTop: 6 },
+	previousButtonText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
+	buttonText: {
+		color: "#FFFFFF",
+		fontFamily: APP_FONT_FAMILY,
+		fontSize: 17,
+		fontWeight: "600",
+	},
 	nicknameInput: {
 		borderWidth: 1,
-		borderColor: "#C8D8CC",
-		borderRadius: 12,
+		borderColor: "#DDE8D8",
+		borderRadius: 18,
 		paddingHorizontal: 14,
 		paddingVertical: 13,
 		fontSize: 16,
 		color: "#1E2A22",
+		backgroundColor: "#FFFFFF",
 	},
 	nicknameButton: { marginTop: 24 },
 	nicknameError: {
@@ -463,4 +821,41 @@ const styles = StyleSheet.create({
 		fontSize: 13,
 		marginTop: 8,
 	},
+	options: { width: "100%", gap: 12 },
+	option: {
+		width: "100%",
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 14,
+		padding: 16,
+		borderWidth: 1,
+		borderColor: "#E4EADB",
+		borderRadius: 20,
+		backgroundColor: "#FFFFFF",
+		shadowColor: "#47724F",
+		shadowOffset: { width: 0, height: 3 },
+		shadowOpacity: 0.06,
+		shadowRadius: 8,
+		elevation: 2,
+	},
+	optionSelected: { borderColor: "#73B77B", backgroundColor: "#F0F8DF" },
+	optionNumberBadge: {
+		width: 34,
+		height: 34,
+		borderRadius: 17,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#EFF5E9",
+	},
+	optionNumberBadgeSelected: { backgroundColor: "#D5EF9B" },
+	optionNumber: { color: "#5D8A54", fontSize: 15, fontWeight: "800" },
+	optionNumberSelected: { color: "#326B42" },
+	optionText: {
+		flex: 1,
+		color: "#33443A",
+		fontSize: 14,
+		lineHeight: 20,
+		fontWeight: "500",
+	},
+	optionTextSelected: { color: "#176B3A", fontWeight: "600" },
 });

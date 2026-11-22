@@ -130,3 +130,12 @@ app/ (화면)
 - `buildPlan` 오류: `no_applicable_targets`(적용할 대상 없음 → 미시작 안내, 재생성 반복 금지) / `invalid_input`(대상 ID 중복·알 수 없는 행동) / `rules_error`(규칙 설정 누락). 임의 시간·미션을 만들지 않습니다.
 - 진행 함수는 조건이 맞지 않는 입력(연속 클릭, 이미 처리한 미션, 이미 시작·종료한 세션)이면 세션을 그대로 돌려줍니다.
 - `records.ts`: 구역 확정은 사진 보관과 기록 저장이 모두 성공해야 완료입니다. 기록 저장이 실패하면 복사한 사진을 지우고 `RecordSaveError`를 던집니다. 같은 `record_id`는 덮어써서 중복 기록을 만들지 않습니다.
+
+## First-run cleaning motivation
+
+- `app/index.tsx` shows three motivation questions and a nickname-personalized photo privacy reassurance screen before the home screen for a new user. A saved nickname identifies a returning user, who goes directly to the home screen.
+- Add `?previewOnboarding=1` to the home URL to preview first-run onboarding without changing saved profile data.
+- `lib/db/cleaningMotivation.ts` stores the three answers and their majority level (`low`, `medium`, `high`) in AsyncStorage. A three-way tie defaults to `medium`.
+- `lib/plan/motivationCopy.ts` owns the questions, choices, and level-specific guidance. `app/guide.tsx` reads the saved level and displays its guidance with each cleaning step.
+- `assets/ssukssak-cheering-mascot.png` is the single-character transparent illustration used on the privacy reassurance screen; `app/index.tsx` gives it a small cheering bounce.
+- `assets/ssukssak-completion-pose-*.png` are flat-vector cheering poses for the cleaning completion screen. `app/guide.tsx` selects a different pose on each visit and gives it a gentle bounce; the natural-sized thumbs-up hand moves subtly between two frames.

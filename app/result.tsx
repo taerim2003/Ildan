@@ -11,8 +11,12 @@ import {
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
-import { HOME_COPY } from "../lib/plan/homeCopy";
-import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
+import { getCompletionMessage } from "../lib/plan/completionCopy";
+import {
+	FLOW_COPY,
+	GUIDE_COPY,
+	PHOTO_FLOW_COPY,
+} from "../lib/plan/photoFlowCopy";
 import {
 	activeSeconds,
 	countSteps,
@@ -29,6 +33,7 @@ export default function Achievement() {
 	const sessionId = param(params.sessionId);
 	const [session, setSession] = useState<CleanSession | null>(null);
 	const [nickname, setNickname] = useState("");
+	const [copyPreferencesLoaded, setCopyPreferencesLoaded] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 
@@ -45,9 +50,17 @@ export default function Achievement() {
 	}, [sessionId]);
 
 	useEffect(() => {
+		let active = true;
 		getNickname()
-			.then((saved) => setNickname(saved ?? ""))
-			.catch((error: unknown) => console.error(error));
+			.then((savedNickname) => {
+				if (!active) return;
+				setNickname(savedNickname ?? "");
+			})
+			.catch((error: unknown) => console.error(error))
+			.finally(() => active && setCopyPreferencesLoaded(true));
+		return () => {
+			active = false;
+		};
 	}, []);
 
 	const counts = useMemo(
@@ -73,7 +86,10 @@ export default function Achievement() {
 				result_saved_at: current.result_saved_at ?? new Date().toISOString(),
 			}));
 			devLog("result_saved", { session_id: saved.session_id });
-			router.replace({ pathname: "/record", params: { sessionId } });
+			router.replace({
+				pathname: "/record",
+				params: { sessionId, source: "completion" },
+			});
 		} catch (error) {
 			console.error(error);
 			setMessage(FLOW_COPY.saveFailed);
@@ -82,7 +98,27 @@ export default function Achievement() {
 		}
 	};
 
-	if (!session || !counts) {
+	const finishTodayWithoutSaving = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		setMessage("");
+		try {
+			await updateSession(session.session_id, (current) => ({
+				...current,
+				c_stage: "closed",
+				result_saved_at: null,
+			}));
+			devLog("result_not_saved", { session_id: session.session_id });
+			router.replace("/");
+		} catch (error) {
+			console.error(error);
+			setMessage(FLOW_COPY.saveFailed);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	if (!session || !counts || !copyPreferencesLoaded) {
 		return (
 			<View style={styles.loading}>
 				<Text style={styles.errorText}>
@@ -91,10 +127,23 @@ export default function Achievement() {
 			</View>
 		);
 	}
+	const completionMessage = getCompletionMessage(
+		nickname,
+		percent,
+		session.session_id,
+		"result",
+	);
 
 	return (
 		<ScrollView contentContainerStyle={styles.container}>
-			<Text style={styles.title}>{HOME_COPY.completionWithName(nickname)}</Text>
+			<Text
+				style={styles.title}
+				numberOfLines={4}
+				adjustsFontSizeToFit
+				minimumFontScale={0.55}
+			>
+				{completionMessage}
+			</Text>
 			<Text style={styles.description}>{FLOW_COPY.achievementDescription}</Text>
 			<View style={styles.comparisonCard}>
 				<View style={styles.imageColumn}>
@@ -114,7 +163,22 @@ export default function Achievement() {
 							resizeMode="cover"
 						/>
 					) : (
-						<View style={styles.placeholder} />
+						<Pressable
+							style={({ pressed }) => [
+								styles.placeholder,
+								pressed && styles.placeholderPressed,
+							]}
+							onPress={() =>
+								router.replace({
+									pathname: "/camera",
+									params: { mode: "after", sessionId },
+								})
+							}
+							accessibilityRole="button"
+							accessibilityLabel={PHOTO_FLOW_COPY.retakeAfterButton}
+						>
+							<Text style={styles.cameraEmoji}>📷</Text>
+						</Pressable>
 					)}
 				</View>
 			</View>
@@ -158,7 +222,8 @@ export default function Achievement() {
 				</Pressable>
 				<Pressable
 					style={styles.secondaryButton}
-					onPress={() => router.replace("/")}
+					onPress={() => void finishTodayWithoutSaving()}
+					disabled={busy}
 				>
 					<Text style={styles.secondaryText}>{FLOW_COPY.finishToday}</Text>
 				</Pressable>
@@ -172,15 +237,15 @@ const styles = StyleSheet.create({
 		flex: 1,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 		padding: 24,
 	},
 	container: {
 		flexGrow: 1,
 		padding: 24,
-		paddingTop: 64,
+		paddingTop: 123,
 		paddingBottom: 24,
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 	},
 	title: { fontSize: 23, lineHeight: 34, fontWeight: "700", color: "#117354" },
 	description: {
@@ -192,14 +257,26 @@ const styles = StyleSheet.create({
 	comparisonCard: {
 		flexDirection: "row",
 		gap: 12,
+		marginHorizontal: -8,
 		padding: 12,
-		borderRadius: 22,
-		backgroundColor: "#EAF2EC",
+		borderRadius: 28,
+		borderWidth: 1,
+		borderColor: "#E2EBD9",
+		backgroundColor: "#F2F8E8",
 	},
 	imageColumn: { flex: 1, alignItems: "center" },
 	label: { fontSize: 14, fontWeight: "700", color: "#117354", marginBottom: 9 },
-	image: { width: "100%", height: 180 },
-	placeholder: { width: "100%", height: 180, backgroundColor: "#DDEBE1" },
+	image: { width: "100%", height: 230 },
+	placeholder: {
+		width: "100%",
+		height: 230,
+		backgroundColor: "#EEF3E8",
+		borderRadius: 18,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	placeholderPressed: { opacity: 0.76 },
+	cameraEmoji: { fontSize: 30 },
 	statsRow: {
 		flexDirection: "row",
 		alignItems: "center",
@@ -232,19 +309,24 @@ const styles = StyleSheet.create({
 	actions: { gap: 8 },
 	primaryButton: {
 		alignItems: "center",
-		backgroundColor: "#117354",
-		borderRadius: 16,
+		backgroundColor: "#55A96D",
+		borderRadius: 24,
+		borderBottomWidth: 4,
+		borderBottomColor: "#388655",
 		paddingVertical: 15,
 	},
 	primaryText: { color: "white", fontSize: 15, fontWeight: "600" },
 	secondaryButton: {
 		alignItems: "center",
+		backgroundColor: "#FFFFFF",
 		borderWidth: 1,
-		borderColor: "#117354",
-		borderRadius: 16,
-		paddingVertical: 14,
+		borderColor: "#D8E5CE",
+		borderRadius: 22,
+		borderBottomWidth: 4,
+		borderBottomColor: "#C7DACB",
+		paddingVertical: 15,
 	},
-	secondaryText: { color: "#117354", fontSize: 14, fontWeight: "600" },
+	secondaryText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
 	errorText: {
 		color: "#B54738",
 		fontSize: 13,

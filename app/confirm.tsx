@@ -15,7 +15,7 @@ import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { buildPlan } from "../lib/plan/buildPlan";
 import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
 import type { AnalysisResult } from "../types/analysis";
-import type { CleanSession, NoTargetRecord } from "../types/session";
+import type { CleanSession } from "../types/session";
 
 function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
@@ -50,11 +50,11 @@ export default function ConfirmArea() {
 	const [areaName, setAreaName] = useState(analysis?.area ?? "");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
-	const [savedNoTarget, setSavedNoTarget] = useState(false);
+	const [noTargetHandled, setNoTargetHandled] = useState(false);
 
 	const retake = () => router.replace("/camera");
 	const continueFlow = async () => {
-		if (busy || savedNoTarget) return;
+		if (busy || noTargetHandled) return;
 		const confirmedArea = areaName.trim();
 		if (!confirmedArea || confirmedArea.length > 30) {
 			setMessage(FLOW_COPY.areaInputHint);
@@ -66,35 +66,29 @@ export default function ConfirmArea() {
 		}
 		setBusy(true);
 		setMessage("");
-		const now = new Date().toISOString();
-		const common = {
-			record_id: recordId,
-			before_photo_uri: before,
-			photo_width: Number(param(params.photoWidth)) || 0,
-			photo_height: Number(param(params.photoHeight)) || 0,
-			ai_area_name: analysis.area ?? "",
-			confirmed_area_name: confirmedArea,
-			captured_at: param(params.capturedAt) || now,
-			confirmed_at: now,
-			analysis_request_id: param(params.analysisRequestId),
-			prompt_version: param(params.promptVersion),
-		};
 		try {
 			if (analysis.status === "no_target") {
-				const record: NoTargetRecord = {
-					...common,
-					analysis_status: "no_target",
-					targets: [],
-				};
-				await confirmRecord(record);
-				setSavedNoTarget(true);
-				setMessage(FLOW_COPY.noTargetSaved);
+				setNoTargetHandled(true);
+				setMessage(FLOW_COPY.noTargetNotSaved);
 				return;
 			}
 			if (analysis.status !== "ok") {
 				setMessage(ANALYSIS_COPY.unreadable);
 				return;
 			}
+			const now = new Date().toISOString();
+			const common = {
+				record_id: recordId,
+				before_photo_uri: before,
+				photo_width: Number(param(params.photoWidth)) || 0,
+				photo_height: Number(param(params.photoHeight)) || 0,
+				ai_area_name: analysis.area ?? "",
+				confirmed_area_name: confirmedArea,
+				captured_at: param(params.capturedAt) || now,
+				confirmed_at: now,
+				analysis_request_id: param(params.analysisRequestId),
+				prompt_version: param(params.promptVersion),
+			};
 			const built = buildPlan({
 				session_id: recordId,
 				confirmed_area_name: confirmedArea,
@@ -183,7 +177,7 @@ export default function ConfirmArea() {
 				<Text style={styles.prompt}>{FLOW_COPY.areaPrompt}</Text>
 				{message ? <Text style={styles.message}>{message}</Text> : null}
 				<View style={styles.actions}>
-					{savedNoTarget ? (
+					{noTargetHandled ? (
 						<Pressable
 							style={styles.primaryButton}
 							onPress={() => router.replace("/")}
@@ -217,15 +211,17 @@ const styles = StyleSheet.create({
 		flexGrow: 1,
 		padding: 24,
 		paddingTop: 72,
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 		gap: 24,
 	},
-	photo: { width: "100%", height: 380, borderRadius: 2 },
+	photo: { width: "100%", height: 380, borderRadius: 22 },
 	card: {
 		width: "100%",
-		borderRadius: 24,
+		borderRadius: 28,
+		borderWidth: 1,
+		borderColor: "#E2EBD9",
 		padding: 20,
-		backgroundColor: "#EAF2EC",
+		backgroundColor: "#F2F8E8",
 	},
 	headingRow: { flexDirection: "row", alignItems: "center", gap: 14 },
 	thumbnail: { width: 76, height: 76, borderRadius: 16 },
@@ -239,20 +235,25 @@ const styles = StyleSheet.create({
 		flex: 1.6,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: "#117354",
-		borderRadius: 16,
+		backgroundColor: "#55A96D",
+		borderRadius: 24,
+		borderBottomWidth: 4,
+		borderBottomColor: "#388655",
 		paddingVertical: 16,
 	},
 	secondaryButton: {
 		flex: 1,
 		alignItems: "center",
 		justifyContent: "center",
+		backgroundColor: "#FFFFFF",
 		borderWidth: 1,
-		borderColor: "#117354",
-		borderRadius: 16,
+		borderColor: "#D8E5CE",
+		borderRadius: 22,
+		borderBottomWidth: 4,
+		borderBottomColor: "#C7DACB",
 		paddingVertical: 15,
 	},
 	primaryText: { color: "white", fontSize: 15, fontWeight: "600" },
-	secondaryText: { color: "#117354", fontSize: 15, fontWeight: "600" },
+	secondaryText: { color: "#56805E", fontSize: 15, fontWeight: "600" },
 	disabled: { opacity: 0.6 },
 });

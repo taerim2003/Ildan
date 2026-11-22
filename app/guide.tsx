@@ -5,18 +5,25 @@ import {
 	Easing,
 	Image,
 	Modal,
+	Platform,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	Text,
+	type TextStyle,
 	useWindowDimensions,
 	View,
 } from "react-native";
 import { getNickname } from "../lib/db/nickname";
+import {
+	getCleaningMotivation,
+	type MotivationLevel,
+} from "../lib/db/cleaningMotivation";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
-import { HOME_COPY } from "../lib/plan/homeCopy";
+import { getCompletionMessage } from "../lib/plan/completionCopy";
+import { MOTIVATION_GUIDE_PROMPT } from "../lib/plan/motivationCopy";
 import {
 	FLOW_COPY,
 	GUIDE_COPY,
@@ -38,21 +45,119 @@ function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
+function withoutPeriods(value: string): string {
+	return value.replace(/\./g, "");
+}
+
+const COMPLETION_MASCOT_POSES = [
+	{
+		still: require("../assets/ssukssak-completion-pose-thumbs.png"),
+		gesture: require("../assets/ssukssak-completion-pose-thumbs-forward.png"),
+	},
+	{
+		still: require("../assets/ssukssak-completion-pose-wave.png"),
+		gesture: require("../assets/ssukssak-completion-pose-wave.png"),
+	},
+	{
+		still: require("../assets/ssukssak-completion-pose-cheer.png"),
+		gesture: require("../assets/ssukssak-completion-pose-cheer.png"),
+	},
+] as const;
+
+const STEP_CHEER_POSES = [
+	require("../assets/ssukssak-step-cheer-01.png"),
+	require("../assets/ssukssak-step-cheer-02.png"),
+	require("../assets/ssukssak-step-cheer-03.png"),
+	require("../assets/ssukssak-step-cheer-04.png"),
+	require("../assets/ssukssak-step-cheer-05.png"),
+	require("../assets/ssukssak-step-cheer-06.png"),
+] as const;
+
+let previousCompletionMascotPoseIndex: number | null = null;
+let previousStepCheerPoseIndex: number | null = null;
+let stepCheerPoseQueue: number[] = [];
+let previousStepCheerMessageIndex: number | null = null;
+
+function nextCompletionMascotPoseIndex(): number {
+	const count = COMPLETION_MASCOT_POSES.length;
+	const offset =
+		previousCompletionMascotPoseIndex === null
+			? Math.floor(Math.random() * count)
+			: 1 + Math.floor(Math.random() * (count - 1));
+	const nextIndex =
+		previousCompletionMascotPoseIndex === null
+			? offset
+			: (previousCompletionMascotPoseIndex + offset) % count;
+	previousCompletionMascotPoseIndex = nextIndex;
+	return nextIndex;
+}
+
+function nextStepCheerPoseIndex(): number {
+	const count = STEP_CHEER_POSES.length;
+	if (stepCheerPoseQueue.length === 0) {
+		stepCheerPoseQueue = Array.from({ length: count }, (_, index) => index).filter(
+			(index) => index !== previousStepCheerPoseIndex,
+		);
+		for (let index = stepCheerPoseQueue.length - 1; index > 0; index -= 1) {
+			const randomIndex = Math.floor(Math.random() * (index + 1));
+			[stepCheerPoseQueue[index], stepCheerPoseQueue[randomIndex]] = [
+				stepCheerPoseQueue[randomIndex],
+				stepCheerPoseQueue[index],
+			];
+		}
+	}
+	const nextIndex = stepCheerPoseQueue.shift() ?? 0;
+	previousStepCheerPoseIndex = nextIndex;
+	return nextIndex;
+}
+
+function nextStepCheerMessageIndex(): number {
+	const count = GUIDE_COPY.stepCheerMessages.length;
+	const offset =
+		previousStepCheerMessageIndex === null
+			? Math.floor(Math.random() * count)
+			: 1 + Math.floor(Math.random() * (count - 1));
+	const nextIndex =
+		previousStepCheerMessageIndex === null
+			? offset
+			: (previousStepCheerMessageIndex + offset) % count;
+	previousStepCheerMessageIndex = nextIndex;
+	return nextIndex;
+}
+
+const KEEP_KOREAN_WORDS_TOGETHER = {
+	wordBreak: "keep-all",
+} as unknown as TextStyle;
+
 export default function Guide() {
 	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
 	const sessionId = param(params.sessionId);
-	const { height: windowHeight } = useWindowDimensions();
+	const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 	const compact = windowHeight < 700;
-	const photoHeight = Math.min(
-		360,
-		Math.max(compact ? 140 : 190, windowHeight * (compact ? 0.3 : 0.38)),
-	);
 	const [session, setSession] = useState<CleanSession | null>(null);
+	const photoHeight = Math.max(1, Math.min(windowWidth, 390) - 40);
+	const photoAreaTop = (compact ? 36 : 48) + 56;
+	const photoAreaBottom = photoAreaTop + photoHeight;
+	const stepCardTop = photoAreaBottom + 14;
+	const cheerGroupBottom = stepCardTop + 28;
+	const stepCheerOverlayBottom = photoAreaBottom - cheerGroupBottom - 18;
 	const [nickname, setNickname] = useState("");
+	const [motivationLevel, setMotivationLevel] = useState<MotivationLevel>("medium");
 	const [loading, setLoading] = useState(true);
 	const [pausedModal, setPausedModal] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [completionMascotIndex, setCompletionMascotIndex] = useState(0);
+	const [completionMascotGestureFrame, setCompletionMascotGestureFrame] =
+		useState(false);
 	const progress = useRef(new Animated.Value(0)).current;
+	const completionMascotMotion = useRef(new Animated.Value(0)).current;
+	const stepCheerMotion = useRef(new Animated.Value(0)).current;
+	const [stepCheer, setStepCheer] = useState<{
+		poseIndex: number;
+		messageIndex: number;
+	} | null>(null);
+	const stepCheerAnimationStarted = useRef(false);
+	const stepCheerResolve = useRef<(() => void) | null>(null);
 
 	useEffect(() => {
 		let active = true;
@@ -73,6 +178,11 @@ export default function Guide() {
 		getNickname()
 			.then((savedNickname) => active && setNickname(savedNickname ?? ""))
 			.catch((error: unknown) => console.error(error));
+		getCleaningMotivation()
+			.then((motivation) => {
+				if (active && motivation) setMotivationLevel(motivation.level);
+			})
+			.catch((error: unknown) => console.error(error));
 		return () => {
 			active = false;
 		};
@@ -83,12 +193,24 @@ export default function Guide() {
 		() => (session ? countSteps(session) : null),
 		[session],
 	);
-	const completion = counts ? (displayCompletionRate(counts) ?? 0) : 0;
+	const completionRate = counts ? displayCompletionRate(counts) : null;
+	const guidedProgressCount = counts
+		? Math.min(counts.completed + counts.deferred_step_ids.length, counts.effective)
+		: 0;
 	const done = session?.state === "finished";
+	const completionMessage = session
+		? getCompletionMessage(
+				nickname,
+				completionRate,
+				session.session_id,
+				"afterPhoto",
+			)
+		: "";
 	const currentStep = plan?.core_steps.find(
 		(step) => step.step_id === session?.current_step_id,
 	);
-	const progressFraction = completion / 100;
+	const progressFraction =
+		counts && counts.effective > 0 ? guidedProgressCount / counts.effective : 0;
 
 	useEffect(() => {
 		const animation = Animated.timing(progress, {
@@ -101,6 +223,42 @@ export default function Guide() {
 		return () => animation.stop();
 	}, [progress, progressFraction]);
 
+	useEffect(() => {
+		if (!done) return;
+		const poseIndex = nextCompletionMascotPoseIndex();
+		setCompletionMascotIndex(poseIndex);
+		setCompletionMascotGestureFrame(false);
+		const useNativeDriver = Platform.OS !== "web";
+		const frameTimer =
+			poseIndex === 0
+				? setInterval(() => {
+						setCompletionMascotGestureFrame((forward) => !forward);
+					}, 520)
+				: null;
+		const animation = Animated.loop(
+			Animated.sequence([
+				Animated.timing(completionMascotMotion, {
+					toValue: 1,
+					duration: 520,
+					easing: Easing.out(Easing.quad),
+					useNativeDriver,
+				}),
+				Animated.timing(completionMascotMotion, {
+					toValue: 0,
+					duration: 520,
+					easing: Easing.inOut(Easing.quad),
+					useNativeDriver,
+				}),
+			]),
+		);
+		animation.start();
+		return () => {
+			animation.stop();
+			if (frameTimer) clearInterval(frameTimer);
+			completionMascotMotion.setValue(0);
+		};
+	}, [completionMascotMotion, done, session?.session_id]);
+
 	const openAfterPhoto = () => {
 		if (!session) return;
 		devLog("guide_closed", { session_id: session.session_id });
@@ -110,8 +268,32 @@ export default function Guide() {
 		});
 	};
 
+	const skipAfterPhoto = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		try {
+			await updateSession(session.session_id, (current) => ({
+				...current,
+				after_photo_uri: null,
+				after_captured_at: null,
+				after_photo_status: "skipped",
+				c_stage: "result",
+			}));
+			devLog("after_photo_skipped", { session_id: session.session_id });
+			router.replace({ pathname: "/result", params: { sessionId } });
+		} catch (error) {
+			console.error(error);
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	const handleStepAction = async (action: StepAction) => {
 		if (!session || busy || !session.current_step_id) return;
+		const cheerAnimation =
+			action === "completed" && session.before_photo_uri
+				? showStepCheer()
+				: null;
 		setBusy(true);
 		try {
 			let nextAction: "next_step" | "deferred_remaining" | "finish" =
@@ -138,6 +320,7 @@ export default function Guide() {
 				const finished = await updateSession(updated.session_id, (current) =>
 					finishSession(current, new Date().toISOString()),
 				);
+				if (cheerAnimation) await cheerAnimation;
 				setSession(finished);
 				if (finished.finish_type === "completed") devLog("all_steps_completed");
 				else
@@ -152,6 +335,60 @@ export default function Guide() {
 		} finally {
 			setBusy(false);
 		}
+	};
+
+	const showStepCheer = () => {
+		stepCheerResolve.current?.();
+		stepCheerResolve.current = null;
+		stepCheerAnimationStarted.current = false;
+		stepCheerMotion.stopAnimation();
+		stepCheerMotion.setValue(0);
+		setStepCheer({
+			poseIndex: nextStepCheerPoseIndex(),
+			messageIndex: nextStepCheerMessageIndex(),
+		});
+		return new Promise<void>((resolve) => {
+			stepCheerResolve.current = resolve;
+		});
+	};
+
+	const startStepCheerAnimation = () => {
+		if (stepCheerAnimationStarted.current) return;
+		stepCheerAnimationStarted.current = true;
+		const useNativeDriver = Platform.OS !== "web";
+		Animated.sequence([
+			Animated.timing(stepCheerMotion, {
+				toValue: 1,
+				duration: 180,
+				easing: Easing.out(Easing.quad),
+				useNativeDriver,
+			}),
+			Animated.timing(stepCheerMotion, {
+				toValue: 1,
+				duration: 420,
+				easing: Easing.linear,
+				useNativeDriver,
+			}),
+			Animated.timing(stepCheerMotion, {
+				toValue: 2,
+				duration: 320,
+				easing: Easing.in(Easing.quad),
+				useNativeDriver,
+			}),
+		]).start(({ finished }) => {
+			if (!finished) return;
+			setStepCheer(null);
+			stepCheerResolve.current?.();
+			stepCheerResolve.current = null;
+		});
+	};
+
+	const handleStepCheerImageError = () => {
+		if (stepCheerAnimationStarted.current) return;
+		stepCheerAnimationStarted.current = true;
+		setStepCheer(null);
+		stepCheerResolve.current?.();
+		stepCheerResolve.current = null;
 	};
 
 	const pause = async () => {
@@ -234,10 +471,53 @@ export default function Guide() {
 						style={StyleSheet.absoluteFill}
 						resizeMode="cover"
 					/>
+					{stepCheer ? (
+						<Animated.View
+							pointerEvents="none"
+							style={[
+								styles.stepCheerOverlay,
+								{
+									bottom: stepCheerOverlayBottom,
+									opacity: stepCheerMotion.interpolate({
+										inputRange: [0, 0.25, 1, 2],
+										outputRange: [0, 1, 1, 0],
+									}),
+									transform: [
+										{
+											scale: stepCheerMotion.interpolate({
+												inputRange: [0, 0.25, 1, 2],
+								outputRange: [0.7, 1.04, 1, 0.9],
+											}),
+										},
+										{
+											translateY: stepCheerMotion.interpolate({
+												inputRange: [0, 0.25, 1, 2],
+												outputRange: [8, 0, -2, -10],
+											}),
+										},
+									],
+								},
+							]}
+						>
+							<Image
+								source={STEP_CHEER_POSES[stepCheer.poseIndex]}
+								accessible={false}
+								resizeMode="contain"
+								style={styles.stepCheerMascot}
+								onLoad={startStepCheerAnimation}
+								onError={handleStepCheerImageError}
+							/>
+							<View style={styles.stepCheerMessageBubble}>
+								<Text style={styles.stepCheerMessage}>
+									{GUIDE_COPY.stepCheerMessages[stepCheer.messageIndex]}
+								</Text>
+							</View>
+						</Animated.View>
+					) : null}
 					<View style={styles.photoControls}>
 						<View style={styles.progressArea}>
 							<Text style={styles.progressText}>
-								{FLOW_COPY.stepCount(counts.completed, counts.effective)}
+								{FLOW_COPY.stepCount(guidedProgressCount, counts.effective)}
 							</Text>
 							<View style={styles.progressTrack}>
 								<Animated.View
@@ -298,19 +578,74 @@ export default function Guide() {
 			)}
 			{done ? (
 				<View style={styles.doneContent}>
+					<Animated.Image
+						source={
+							completionMascotGestureFrame
+								? COMPLETION_MASCOT_POSES[completionMascotIndex].gesture
+								: COMPLETION_MASCOT_POSES[completionMascotIndex].still
+						}
+						accessible
+						accessibilityLabel="응원하는 쓱싹 마스코트"
+						resizeMode="contain"
+						style={[
+							styles.completionMascot,
+							compact && styles.compactCompletionMascot,
+							{
+								transform: [
+									{
+										translateY: completionMascotMotion.interpolate({
+											inputRange: [0, 1],
+											outputRange: [0, -6],
+										}),
+									},
+									{
+										scale: completionMascotMotion.interpolate({
+											inputRange: [0, 1],
+											outputRange: [0.98, 1.03],
+										}),
+									},
+								],
+							},
+						]}
+					/>
 					<Text
 						style={[
 							styles.completionMessage,
 							compact && styles.compactCompletionMessage,
 						]}
+						numberOfLines={4}
+						adjustsFontSizeToFit
+						minimumFontScale={0.55}
 					>
-						{HOME_COPY.completionWithName(nickname)}
+						{completionMessage}
 					</Text>
+					<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
 					{plan.optional_tasks.length > 0 ? (
 						<View style={styles.tips}>
-							<Text style={styles.tipsTitle}>{ANALYSIS_COPY.tipsTitle}</Text>
+							<Text
+								lineBreakStrategyIOS="hangul-word"
+								textBreakStrategy="highQuality"
+								style={[
+									styles.tipsTitle,
+									Platform.OS === "web"
+										? KEEP_KOREAN_WORDS_TOGETHER
+										: undefined,
+								]}
+							>
+								{ANALYSIS_COPY.tipsTitle}
+							</Text>
 							{plan.optional_tasks.map((task) => (
-								<Text key={task.kind} style={styles.tip}>
+								<Text
+									key={task.kind}
+									lineBreakStrategyIOS="hangul-word"
+									textBreakStrategy="highQuality"
+									style={[
+										styles.tip,
+										Platform.OS === "web"
+											? KEEP_KOREAN_WORDS_TOGETHER
+											: undefined,
+									]}
+								>
 									· {OPTIONAL_TASK_COPY[task.kind]}
 								</Text>
 							))}
@@ -319,19 +654,83 @@ export default function Guide() {
 				</View>
 			) : currentStep ? (
 				<View style={[styles.stepCard, compact && styles.compactStepCard]}>
-					<Text style={[styles.stepTitle, compact && styles.compactStepTitle]}>
+					<View style={styles.stepRibbon}>
+						<Text style={styles.stepRibbonText}>🧹 오늘의 미션</Text>
+					</View>
+					<Text
+						lineBreakStrategyIOS="hangul-word"
+						textBreakStrategy="highQuality"
+						style={[
+							styles.stepTitle,
+							compact && styles.compactStepTitle,
+							Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+						]}
+					>
 						{currentStep.title}
 					</Text>
+					<View style={styles.motivationPrompt}>
+						{MOTIVATION_GUIDE_PROMPT[motivationLevel]
+							.split("\n")
+							.map((sentence, index) => (
+								<Text
+									key={`${motivationLevel}-${index}`}
+									numberOfLines={1}
+									adjustsFontSizeToFit
+									minimumFontScale={0.8}
+									lineBreakStrategyIOS="hangul-word"
+									textBreakStrategy="highQuality"
+									style={[
+										styles.motivationPromptText,
+										Platform.OS === "web"
+											? KEEP_KOREAN_WORDS_TOGETHER
+											: undefined,
+									]}
+								>
+									{sentence}
+								</Text>
+							))}
+					</View>
 					{currentStep.items.length === 1 ? (
 						// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
-						<Text style={styles.stepInstruction}>{currentStep.instruction}</Text>
+						<Text
+							lineBreakStrategyIOS="hangul-word"
+							textBreakStrategy="highQuality"
+							style={[
+								styles.stepInstruction,
+								Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+							]}
+						>
+						{withoutPeriods(currentStep.instruction)}
+						</Text>
 					) : (
 						// heavy 모드에서 합친 미션: 물체별 이름과 할 일
 						<ScrollView style={styles.itemList}>
 							{currentStep.items.map((item) => (
 								<View key={item.target_id} style={styles.item}>
-									<Text style={styles.itemName}>{item.name}</Text>
-									<Text style={styles.itemInstruction}>{item.instruction}</Text>
+									<Text
+										lineBreakStrategyIOS="hangul-word"
+										textBreakStrategy="highQuality"
+										style={[
+											styles.itemName,
+											Platform.OS === "web"
+												? KEEP_KOREAN_WORDS_TOGETHER
+												: undefined,
+										]}
+									>
+										{item.name}
+									</Text>
+									<Text
+										lineBreakStrategyIOS="hangul-word"
+										textBreakStrategy="highQuality"
+										style={[
+											styles.itemInstruction,
+											Platform.OS === "web"
+												? KEEP_KOREAN_WORDS_TOGETHER
+												: undefined,
+										]}
+									>
+										{withoutPeriods(item.instruction)}
+									</Text>
 								</View>
 							))}
 						</ScrollView>
@@ -343,14 +742,30 @@ export default function Guide() {
 				</View>
 			)}
 			{done ? (
-				<Pressable
-					style={[styles.button, styles.raisedButton]}
-					onPress={openAfterPhoto}
-				>
-					<Text style={styles.buttonText}>
-						{PHOTO_FLOW_COPY.afterCaptureTitle}
-					</Text>
-				</Pressable>
+				<View style={styles.doneActions}>
+					<Pressable
+						style={[styles.button, styles.raisedButton, busy && styles.disabled]}
+						onPress={openAfterPhoto}
+						disabled={busy}
+					>
+						<Text style={styles.buttonText}>
+							{PHOTO_FLOW_COPY.afterCaptureTitle}
+						</Text>
+					</Pressable>
+					<Pressable
+						style={[
+							styles.skipButton,
+							styles.skipAfterPhotoButton,
+							busy && styles.disabled,
+						]}
+						onPress={() => void skipAfterPhoto()}
+						disabled={busy}
+					>
+						<Text style={styles.skipButtonText}>
+							{PHOTO_FLOW_COPY.afterPhotoSkipButton}
+						</Text>
+					</Pressable>
+				</View>
 			) : (
 				<View style={styles.actions}>
 					<Pressable
@@ -409,30 +824,54 @@ const styles = StyleSheet.create({
 		flex: 1,
 		alignItems: "center",
 		justifyContent: "flex-start",
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 		paddingHorizontal: 20,
 		paddingTop: 48,
 		paddingBottom: 24,
 	},
 	compactContainer: { paddingTop: 36, paddingBottom: 16 },
+	doneActions: { width: "100%" },
 	errorScreen: {
 		flex: 1,
 		justifyContent: "center",
 		alignItems: "center",
 		padding: 24,
 		gap: 16,
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 	},
 	errorText: { color: "#117354", fontSize: 15, textAlign: "center" },
-	photoArea: { width: "100%", marginBottom: 14 },
+	photoArea: { width: "100%", marginTop: 56, marginBottom: 14, zIndex: 1 },
 	photoControls: {
 		position: "absolute",
-		top: 10,
+		top: -56,
 		left: 10,
 		right: 10,
+		zIndex: 2,
 		flexDirection: "row",
-		alignItems: "flex-start",
+		alignItems: "center",
+		justifyContent: "space-between",
 		gap: 8,
+	},
+	stepCheerOverlay: {
+		...StyleSheet.absoluteFillObject,
+		zIndex: 1,
+		alignItems: "center",
+		justifyContent: "flex-end",
+		paddingBottom: 18,
+	},
+	stepCheerMascot: { width: 128, height: 128 },
+	stepCheerMessageBubble: {
+		marginTop: 2,
+		paddingHorizontal: 14,
+		paddingVertical: 0,
+		borderRadius: 999,
+		backgroundColor: "rgba(255,255,255,0.94)",
+	},
+	stepCheerMessage: {
+		color: "#117354",
+		fontSize: 16,
+		fontWeight: "700",
+		textAlign: "center",
 	},
 	progressArea: {
 		flex: 1,
@@ -476,12 +915,23 @@ const styles = StyleSheet.create({
 		width: "100%",
 		flex: 1,
 		minHeight: 0,
-		borderRadius: 24,
-		backgroundColor: "#EAF2EC",
+		borderRadius: 28,
+		borderWidth: 1,
+		borderColor: "#E2EBD9",
+		backgroundColor: "#F2F8E8",
 		padding: 20,
 		marginBottom: 10,
 	},
 	compactStepCard: { padding: 16, marginBottom: 8 },
+	stepRibbon: {
+		alignSelf: "flex-start",
+		paddingHorizontal: 13,
+		paddingVertical: 7,
+		borderRadius: 999,
+		backgroundColor: "#FFF0C9",
+		marginBottom: 14,
+	},
+	stepRibbonText: { color: "#8C6B2E", fontSize: 13, fontWeight: "700" },
 	stepTitle: {
 		fontSize: 22,
 		lineHeight: 30,
@@ -489,8 +939,30 @@ const styles = StyleSheet.create({
 		color: "#117354",
 		marginBottom: 12,
 	},
+	motivationPrompt: {
+		backgroundColor: "#FFF5DF",
+		borderRadius: 17,
+		paddingHorizontal: 14,
+		paddingVertical: 11,
+		marginBottom: 14,
+	},
+	motivationPromptText: {
+		color: "#82683B",
+		fontSize: 14,
+		lineHeight: 21,
+		fontWeight: "600",
+		textAlign: "left",
+	},
 	compactStepTitle: { fontSize: 20, lineHeight: 26, marginBottom: 8 },
-	stepInstruction: { color: "#44574B", fontSize: 16, lineHeight: 24 },
+	stepInstruction: {
+		color: "#44574B",
+		fontSize: 16,
+		lineHeight: 25,
+		backgroundColor: "#FFFFFF",
+		borderRadius: 18,
+		paddingHorizontal: 15,
+		paddingVertical: 13,
+	},
 	itemList: { flexGrow: 0 },
 	item: {
 		paddingVertical: 8,
@@ -500,10 +972,13 @@ const styles = StyleSheet.create({
 	itemName: { color: "#117354", fontSize: 15, fontWeight: "700" },
 	itemInstruction: {
 		color: "#44574B",
-		fontSize: 13,
-		lineHeight: 19,
+		fontSize: 16,
+		lineHeight: 25,
 		marginTop: 3,
 	},
+	completionMascot: { width: 200, height: 240, marginBottom: 6 },
+	compactCompletionMascot: { width: 145, height: 174 },
+	completionConfetti: { color: "#E9A848", fontSize: 22, marginTop: 4 },
 	doneContent: {
 		flex: 1,
 		width: "100%",
@@ -514,7 +989,7 @@ const styles = StyleSheet.create({
 		width: "100%",
 		padding: 14,
 		borderRadius: 18,
-		backgroundColor: "#EAF2EC",
+		backgroundColor: "#FFF0D6",
 		alignItems: "center",
 		marginBottom: 12,
 	},
@@ -546,26 +1021,28 @@ const styles = StyleSheet.create({
 		marginTop: 22,
 		padding: 16,
 		borderRadius: 18,
-		backgroundColor: "#EAF2EC",
+		backgroundColor: "#F2F8E8",
 	},
 	tipsTitle: {
 		color: "#117354",
-		fontSize: 14,
+		fontSize: 15,
 		fontWeight: "700",
 		marginBottom: 8,
 	},
-	tip: { color: "#44574B", fontSize: 13, lineHeight: 20, marginTop: 3 },
+	tip: { color: "#44574B", fontSize: 14, lineHeight: 22, marginTop: 3 },
 	actions: { width: "100%", marginTop: 8 },
 	button: {
 		width: "100%",
 		alignItems: "center",
-		backgroundColor: "#117354",
+		backgroundColor: "#55A96D",
 		paddingVertical: 15,
 		paddingHorizontal: 20,
-		borderRadius: 15,
+		borderRadius: 24,
+		borderBottomWidth: 4,
+		borderBottomColor: "#388655",
 		marginTop: 10,
 	},
-	raisedButton: { marginBottom: 24 },
+	raisedButton: { marginBottom: 8 },
 	buttonText: {
 		color: "#FFFFFF",
 		fontSize: 16,
@@ -577,13 +1054,16 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		backgroundColor: "#FFFFFF",
 		borderWidth: 1,
-		borderColor: "#117354",
+		borderColor: "#D8E5CE",
+		borderBottomWidth: 4,
+		borderBottomColor: "#C7DACB",
 		paddingVertical: 13,
 		paddingHorizontal: 20,
-		borderRadius: 15,
+		borderRadius: 22,
 		marginTop: 8,
 	},
-	skipButtonText: { color: "#117354", fontSize: 15, fontWeight: "600" },
+	skipAfterPhotoButton: { marginTop: 0 },
+	skipButtonText: { color: "#56805E", fontSize: 15, fontWeight: "600" },
 	disabled: { opacity: 0.6 },
 	modalBackdrop: {
 		flex: 1,
@@ -597,7 +1077,7 @@ const styles = StyleSheet.create({
 		borderRadius: 24,
 		padding: 20,
 		alignItems: "center",
-		backgroundColor: "#F7FAF7",
+		backgroundColor: "#FFF9F0",
 	},
 	modalTitle: { color: "#117354", fontSize: 20, fontWeight: "700" },
 	modalDescription: {
@@ -618,6 +1098,7 @@ const styles = StyleSheet.create({
 	modalSecondary: {
 		width: "100%",
 		alignItems: "center",
+		backgroundColor: "#FFFFFF",
 		borderRadius: 14,
 		borderWidth: 1,
 		borderColor: "#117354",
