@@ -257,6 +257,7 @@ const styles = StyleSheet.create({
 	comparisonCard: {
 		flexDirection: "row",
 		gap: 12,
+		marginHorizontal: -8,
 		padding: 12,
 		borderRadius: 28,
 		borderWidth: 1,
@@ -265,10 +266,10 @@ const styles = StyleSheet.create({
 	},
 	imageColumn: { flex: 1, alignItems: "center" },
 	label: { fontSize: 14, fontWeight: "700", color: "#117354", marginBottom: 9 },
-	image: { width: "100%", height: 180 },
+	image: { width: "100%", height: 230 },
 	placeholder: {
 		width: "100%",
-		height: 180,
+		height: 230,
 		backgroundColor: "#EEF3E8",
 		borderRadius: 18,
 		alignItems: "center",
