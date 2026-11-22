@@ -1,16 +1,12 @@
 import { useState } from "react";
-import {
-	type LayoutChangeEvent,
-	StyleSheet,
-	View,
-} from "react-native";
-import { AppText as Text } from "./Typography";
+import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import type { HighlightBox } from "../lib/ui/sessionHighlights";
 import {
 	type HighlightRect,
 	type HighlightResizeMode,
 	projectHighlightRect,
 } from "../lib/ui/stepHighlightGeometry";
+import { AppText as Text } from "./Typography";
 
 const LABEL_HEIGHT = 26;
 
@@ -32,6 +28,9 @@ export function StepHighlight({
 	variant?: "spotlight" | "outline";
 }) {
 	const [size, setSize] = useState({ width: 0, height: 0 });
+	const [labelSizes, setLabelSizes] = useState<
+		Record<string, { width: number; height: number }>
+	>({});
 	const onLayout = (event: LayoutChangeEvent) => {
 		const { width, height } = event.nativeEvent.layout;
 		setSize({ width, height });
@@ -82,7 +81,9 @@ export function StepHighlight({
 			{rects.map((rect, index) => {
 				if (rect.right <= rect.left || rect.bottom <= rect.top) return null;
 				const box = boxes[index];
-				const labelBelow = rect.bottom + LABEL_HEIGHT + 4 <= height;
+				const labelSize = labelSizes[box.key];
+				const labelHeight = labelSize?.height ?? LABEL_HEIGHT;
+				const labelBelow = rect.bottom + labelHeight + 4 <= height;
 				return (
 					<View key={box.key}>
 						<View
@@ -100,18 +101,44 @@ export function StepHighlight({
 						{variant === "spotlight" ? (
 							<View
 								style={[
-									styles.label,
+									styles.labelAnchor,
 									{
-										left: Math.min(rect.left, Math.max(0, width - 140)),
 										top: labelBelow
 											? rect.bottom + 4
-											: Math.max(0, rect.top - LABEL_HEIGHT - 4),
+											: Math.max(0, rect.top - labelHeight - 4),
 									},
 								]}
 							>
-								<Text style={styles.labelText} numberOfLines={1}>
-									{box.label}
-								</Text>
+								<View
+									onLayout={({ nativeEvent: { layout } }) => {
+										setLabelSizes((previous) =>
+											previous[box.key]?.width === layout.width &&
+											previous[box.key]?.height === layout.height
+												? previous
+												: {
+														...previous,
+														[box.key]: {
+															width: layout.width,
+															height: layout.height,
+														},
+													},
+										);
+									}}
+									style={[
+										styles.label,
+										{
+											maxWidth: Math.max(0, width - 12),
+											marginLeft: labelSize
+												? Math.min(
+														rect.left,
+														Math.max(0, width - labelSize.width),
+													)
+												: 0,
+										},
+									]}
+								>
+									<Text style={styles.labelText}>{box.label}</Text>
+								</View>
 							</View>
 						) : null}
 					</View>
@@ -174,15 +201,21 @@ const styles = StyleSheet.create({
 		borderColor: "#FFFFFF",
 		borderRadius: 8,
 	},
+	labelAnchor: { position: "absolute", left: 0, right: 0 },
 	label: {
-		position: "absolute",
-		height: LABEL_HEIGHT,
-		maxWidth: 140,
+		alignSelf: "flex-start",
+		minHeight: LABEL_HEIGHT,
 		justifyContent: "center",
 		paddingHorizontal: 10,
+		paddingVertical: 4,
 		borderRadius: 13,
 		backgroundColor: "#FFFFFF",
 	},
 	outlineFrame: { borderWidth: 2, borderColor: "#55A96D" },
-	labelText: { color: "#1F1F1F", fontSize: 13, fontWeight: "700" },
+	labelText: {
+		color: "#1F1F1F",
+		fontSize: 13,
+		lineHeight: 18,
+		fontWeight: "700",
+	},
 });

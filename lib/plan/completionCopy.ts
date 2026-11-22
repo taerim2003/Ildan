@@ -60,24 +60,6 @@ function stableIndex(value: string, length: number): number {
 	return hash % length;
 }
 
-function formatCompletionMessage(message: string): string {
-	const segments =
-		message.match(/[^,.!?]+[,.!?]?/g)?.map((part) => part.trim()) ?? [message];
-	const lines: string[] = [];
-	let line = "";
-	for (const segment of segments) {
-		const candidate = line ? `${line} ${segment}` : segment;
-		if (line && Array.from(candidate).length > 18) {
-			lines.push(line);
-			line = segment;
-		} else {
-			line = candidate;
-		}
-	}
-	if (line) lines.push(line);
-	return lines.join("\n");
-}
-
 export function getCompletionMessage(
 	nickname: string,
 	completionRate: number | null,
@@ -137,5 +119,5 @@ export function getCompletionMessage(
 			: screen === "result"
 				? selected[1]
 				: selected[2];
-	return formatCompletionMessage(messages[selectedIndex]);
+	return messages[selectedIndex];
 }

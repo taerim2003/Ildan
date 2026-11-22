@@ -7,7 +7,6 @@ import {
 	Pressable,
 	ScrollView,
 	StyleSheet,
-	type TextStyle,
 	View,
 } from "react-native";
 import { AppText as Text, AppTextInput as TextInput } from "../components/Typography";
@@ -41,10 +40,6 @@ const SYMBOL_REVEAL_FRAMES = [
 	require("../assets/ssukssak-intro-reveal-11.png"),
 	require("../assets/ssukssak-intro-reveal-12.png"),
 ] as const;
-
-const KEEP_KOREAN_WORDS_TOGETHER = {
-	wordBreak: "keep-all",
-} as unknown as TextStyle;
 
 // 임시 화면: 개발 환경 확인용
 export default function Home() {
@@ -454,11 +449,8 @@ export default function Home() {
 				keyboardShouldPersistTaps="handled"
 			>
 				<Text
-					lineBreakStrategyIOS="hangul-word"
-					textBreakStrategy="highQuality"
 					style={[
 						styles.motivationDescription,
-						Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
 					]}
 				>
 					{MOTIVATION_ONBOARDING_COPY.description(nickname)}
@@ -470,12 +462,9 @@ export default function Home() {
 					<Text style={styles.progressFlower}>✿</Text>
 				</View>
 				<Text variant="encouragement"
-					lineBreakStrategyIOS="hangul-word"
-					textBreakStrategy="highQuality"
 					style={[
 						styles.nicknameSetupTitle,
 						styles.motivationQuestionTitle,
-						Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
 					]}
 				>
 					{currentQuestion.question}
@@ -515,14 +504,9 @@ export default function Home() {
 									</Text>
 								</View>
 								<Text
-									lineBreakStrategyIOS="hangul-word"
-									textBreakStrategy="highQuality"
 									style={[
 										styles.optionText,
 										selected && styles.optionTextSelected,
-										Platform.OS === "web"
-											? KEEP_KOREAN_WORDS_TOGETHER
-											: undefined,
 									]}
 								>
 									{option}
