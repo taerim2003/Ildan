@@ -73,15 +73,15 @@ app/ (화면)
 | `bbox` | 방향 보정 원본 사진 기준 정규화 좌표 `[x1, y1, x2, y2]`(0~1) 또는 `null` |
 | `name` | 화면에 보여줄 짧은 한국어 이름(20자 이내, 예: "바나나", "포커 칩"). 틀리면 품목 이름으로 대체 |
 | `action` | `discard`(쓰레기봉투) / `discard_food`(음식물) / `recycle`(분리배출) / `to_sink`(개수대로) / `to_laundry`(빨래통으로) / `put_away`(제자리·수납) / `gather`(한곳에 모아 쌓기) / `straighten`(그 자리에서 정돈) |
-| `destination` | 옮길 곳의 짧은 한국어 이름(20자 이내) 또는 `null`. ① 사진에 실제로 보이는 알맞은 곳(예: "펜꽂이") ② 어디나 있는 다섯 곳(쓰레기봉투·음식물 봉투·분리배출함·개수대·빨래통)만 쓰고, 그 외(보이지 않는 서랍·선반·옷장 등)는 `null` |
+| `destination` | 옮길 곳의 짧은 한국어 이름(20자 이내) 또는 `null`. ① 사진에 실제로 보이는 알맞은 곳(예: "펜꽂이") ② 어디나 있는 여섯 곳(쓰레기봉투·음식물 봉투·분리배출함·개수대·빨래통·옷장)만 쓰고, 그 외(보이지 않는 서랍·선반·책장 등)는 `null` |
 | `instruction` | 이 물체를 치우는 방법, 해요체 한 문장(40자 이내) 또는 `null`(검사 실패 → 앱이 `action`별 기본 문구 사용). `destination`이 `null`이면 장소 이름 없이 지금 있는 자리(책상 위, 바닥 등)에서 치우는 행동만 씀. 물체 이름으로 시작하지 않고(이름은 화면에 따로 보임), 하나뿐인 물건에 "모아"를 쓰지 않음 |
 
 - 코드 `A-5`(액체류)·`C-2`(세탁물)는 파생 안내, `I-1`(대형 가구·가전)은 제외 품목이라 VLM이 출력하지 않습니다.
 - 사용자는 촬영 전에 방 종류나 구역을 고르지 않습니다. 사진만 보내고 VLM이 구역명을 붙입니다.
 - 앱 ↔ 중계 서버: `AnalyzeRequest { imageBase64 }` → `AnalyzeResponse` (`{ ok: true, result }` 또는 `{ ok: false, error: "invalid_input" | "analysis_failed" }`). unreadable도 `ok: true`로 옵니다.
-- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft.3`)입니다. 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
+- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft.4`)입니다. 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
 - 출력 검사(`lib/ai/validate.ts`): 필수 키·코드·선택지(`severity`·`action` 포함), `target_id` 중복, status와 targets의 일관성을 확인하고 하나라도 틀리면 응답 전체를 무효로 봅니다. 무효 응답을 no_target으로 바꾸지 않습니다. bbox만 틀리면 그 대상의 bbox를 null로, `name`·`destination`·`instruction`만 틀리면(빈 값·길이 초과·여러 줄) 그 값만 대체하거나 null로 둡니다.
-- VLM은 Claude Sonnet 5.5입니다(`server/src/vlm.ts`). 프롬프트(`lib/ai/prompt.ts` 원문)는 `system`에 두고 프롬프트 캐시를 걸며, 사진은 `messages`로 보냅니다. 출력은 구조화 출력(JSON 스키마)으로 고정하고, 생각(thinking)은 끄고(`between_tools`) 노력 수준은 `low`입니다. 안전 분류기가 거절하면 서버 측 대체 모델(`fallbacks: "default"`)로 다시 실행됩니다. Claude는 bbox를 처음부터 0~1로 돌려줍니다(제공자를 바꾸면 좌표 단위를 다시 확인합니다).
+- VLM은 Claude Sonnet 5.5입니다(`server/src/vlm.ts`). 프롬프트(`lib/ai/prompt.ts` 원문)는 `system`에 두고 프롬프트 캐시를 걸며, 사진은 `messages`로 보냅니다. 출력은 구조화 출력(JSON 스키마)으로 고정하고, 생각(thinking)은 끄고(`between_tools`) 노력 수준은 `medium`입니다. 안전 분류기가 거절하면 서버 측 대체 모델(`fallbacks: "default"`)로 다시 실행됩니다. Claude는 bbox를 처음부터 0~1로 돌려줍니다(제공자를 바꾸면 좌표 단위를 다시 확인합니다).
 
 ### `PlanSnapshot` / `CoreStep` — 청소 계획 (`types/plan.ts`)
 
