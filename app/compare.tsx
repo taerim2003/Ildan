@@ -5,9 +5,9 @@ import {
 	Pressable,
 	ScrollView,
 	StyleSheet,
-	Text,
 	View,
 } from "react-native";
+import { AppText as Text } from "../components/Typography";
 import { AppModal } from "../components/AppModal";
 import { StepHighlight } from "../components/StepHighlight";
 import { getNickname } from "../lib/db/nickname";
@@ -133,7 +133,7 @@ export default function ComparePhotos() {
 	return (
 		<>
 		<ScrollView contentContainerStyle={styles.container}>
-			<Text
+			<Text variant="encouragement"
 				style={styles.title}
 				numberOfLines={4}
 				adjustsFontSizeToFit
@@ -306,7 +306,6 @@ const styles = StyleSheet.create({
 	title: {
 		fontSize: 24,
 		lineHeight: 34,
-		fontWeight: "800",
 		color: "#246B49",
 		textAlign: "center",
 	},

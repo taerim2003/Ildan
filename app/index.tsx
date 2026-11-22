@@ -7,11 +7,10 @@ import {
 	Pressable,
 	ScrollView,
 	StyleSheet,
-	Text,
-	TextInput,
 	type TextStyle,
 	View,
 } from "react-native";
+import { AppText as Text, AppTextInput as TextInput } from "../components/Typography";
 import {
 	type MotivationAnswers,
 	saveCleaningMotivation,
@@ -42,12 +41,6 @@ const SYMBOL_REVEAL_FRAMES = [
 	require("../assets/ssukssak-intro-reveal-11.png"),
 	require("../assets/ssukssak-intro-reveal-12.png"),
 ] as const;
-
-const APP_FONT_FAMILY = Platform.select({
-	android: "sans-serif",
-	ios: "System",
-	web: "system-ui",
-});
 
 const KEEP_KOREAN_WORDS_TOGETHER = {
 	wordBreak: "keep-all",
@@ -420,7 +413,7 @@ export default function Home() {
 				contentContainerStyle={styles.nicknameSetupContainer}
 				keyboardShouldPersistTaps="handled"
 			>
-				<Text style={styles.nicknameSetupTitle}>{HOME_COPY.nicknameTitle}</Text>
+				<Text variant="encouragement" style={styles.nicknameSetupTitle}>{HOME_COPY.nicknameTitle}</Text>
 				<Text style={styles.nicknameSetupDescription}>
 					{HOME_COPY.nicknameDescription}
 				</Text>
@@ -476,7 +469,7 @@ export default function Home() {
 					</Text>
 					<Text style={styles.progressFlower}>✿</Text>
 				</View>
-				<Text
+				<Text variant="encouragement"
 					lineBreakStrategyIOS="hangul-word"
 					textBreakStrategy="highQuality"
 					style={[
@@ -600,7 +593,7 @@ export default function Home() {
 						},
 					]}
 				/>
-				<Text style={styles.privacyTitle}>
+				<Text variant="encouragement" style={styles.privacyTitle}>
 					{MOTIVATION_ONBOARDING_COPY.privacyTitle}
 				</Text>
 				<View style={styles.privacyNote}>
@@ -628,7 +621,7 @@ export default function Home() {
 			<View style={styles.homeBadge}>
 				<Text style={styles.homeBadgeText}>🌱 오늘도 쓱싹</Text>
 			</View>
-			<Text style={styles.greeting}>
+			<Text variant="encouragement" style={styles.greeting}>
 				{HOME_COPY.greetingWithName(nickname)}
 			</Text>
 			<View style={styles.homeActions}>
@@ -704,7 +697,6 @@ const styles = StyleSheet.create({
 		color: "#246B49",
 		fontSize: 24,
 		lineHeight: 32,
-		fontWeight: "700",
 		textAlign: "center",
 	},
 	questionProgressPill: {
@@ -739,7 +731,6 @@ const styles = StyleSheet.create({
 	privacyTitle: {
 		color: "#1F7A45",
 		fontSize: 24,
-		fontWeight: "700",
 		textAlign: "center",
 	},
 	privacyMessage: {
@@ -775,7 +766,6 @@ const styles = StyleSheet.create({
 		maxWidth: 330,
 		fontSize: 20,
 		lineHeight: 30,
-		fontWeight: "700",
 		color: "#246B49",
 		textAlign: "center",
 		marginTop: 8,
@@ -816,7 +806,6 @@ const styles = StyleSheet.create({
 	previousButtonText: { color: "#56805E", fontSize: 14, fontWeight: "600" },
 	buttonText: {
 		color: "#FFFFFF",
-		fontFamily: APP_FONT_FAMILY,
 		fontSize: 17,
 		fontWeight: "600",
 	},

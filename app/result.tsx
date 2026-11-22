@@ -5,9 +5,9 @@ import {
 	Pressable,
 	ScrollView,
 	StyleSheet,
-	Text,
 	View,
 } from "react-native";
+import { AppText as Text } from "../components/Typography";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
@@ -136,7 +136,7 @@ export default function Achievement() {
 
 	return (
 		<ScrollView contentContainerStyle={styles.container}>
-			<Text
+			<Text variant="encouragement"
 				style={styles.title}
 				numberOfLines={4}
 				adjustsFontSizeToFit
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
 		paddingBottom: 24,
 		backgroundColor: "#FFF9F0",
 	},
-	title: { fontSize: 23, lineHeight: 34, fontWeight: "700", color: "#117354" },
+	title: { fontSize: 23, lineHeight: 34, color: "#117354" },
 	description: {
 		fontSize: 14,
 		color: "#697D70",

@@ -3,14 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
 	Image,
-	Platform,
 	Pressable,
 	ScrollView,
 	StyleSheet,
-	Text,
 	type TextProps,
 	View,
 } from "react-native";
+import { AppText as Text } from "../components/Typography";
 import { AppModal } from "../components/AppModal";
 import {
 	getFavoriteRecordIds,
@@ -39,18 +38,12 @@ function recordDateKey(record: CleanRecord): string {
 	return dateKey(new Date(record.captured_at));
 }
 
-const ARCHIVE_FONT_FAMILY = Platform.select({
-	android: "sans-serif",
-	ios: "System",
-	web: "system-ui",
-});
-
 function ArchiveText(props: TextProps) {
 	return (
 		<Text
 			{...props}
 			style={[
-				{ fontFamily: ARCHIVE_FONT_FAMILY, fontWeight: "600" },
+				{ fontWeight: "600" },
 				props.style,
 			]}
 		/>

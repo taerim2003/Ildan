@@ -5,10 +5,9 @@ import {
 	Pressable,
 	ScrollView,
 	StyleSheet,
-	Text,
-	TextInput,
 	View,
 } from "react-native";
+import { AppText as Text, AppTextInput as TextInput } from "../components/Typography";
 import { getCleaningMotivation } from "../lib/db/cleaningMotivation";
 import { confirmRecord } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
