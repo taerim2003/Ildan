@@ -4,6 +4,7 @@ import {
 	Image,
 	Modal,
 	Pressable,
+	ScrollView,
 	StyleSheet,
 	Text,
 	TextInput,
@@ -42,10 +43,7 @@ export default function CleaningRecord() {
 	const archiveRecord = param(params.source) === "archive";
 	const { height } = useWindowDimensions();
 	const compact = height < 760;
-	const photoHeight = Math.max(
-		70,
-		Math.min(compact ? 90 : 112, height * 0.135),
-	);
+	const photoHeight = 230;
 	const [record, setRecord] = useState<CleanRecord | null>(null);
 	const [title, setTitle] = useState("");
 	const [titleInputWidth, setTitleInputWidth] = useState(0);
@@ -132,8 +130,8 @@ export default function CleaningRecord() {
 
 	return (
 		<>
-		<View
-			style={[
+		<ScrollView
+			contentContainerStyle={[
 				styles.container,
 				{
 					paddingTop: compact ? 18 : 28,
@@ -301,7 +299,7 @@ export default function CleaningRecord() {
 						: FLOW_COPY.recordReturnHome}
 				</Text>
 			</Pressable>
-		</View>
+		</ScrollView>
 		<Modal
 			visible={expandedPhoto !== null}
 			transparent
@@ -343,7 +341,11 @@ const styles = StyleSheet.create({
 		backgroundColor: "#FFF9F0",
 	},
 	stateText: { color: "#117354", fontSize: 16, textAlign: "center" },
-	container: { flex: 1, backgroundColor: "#FFF9F0", justifyContent: "center" },
+	container: {
+		flexGrow: 1,
+		backgroundColor: "#FFF9F0",
+		justifyContent: "flex-start",
+	},
 	heading: { marginBottom: 8 },
 	titleHeading: {
 		fontSize: 22,
@@ -355,17 +357,19 @@ const styles = StyleSheet.create({
 	description: { fontSize: 12, color: "#697D70", marginTop: 3 },
 	captureArea: { width: "100%" },
 	recordCard: {
+		marginHorizontal: -8,
 		borderRadius: 28,
 		borderWidth: 1,
 		borderColor: "#E2EBD9",
 		backgroundColor: "#FFFFFF",
 		overflow: "hidden",
-		paddingHorizontal: 18,
+		paddingHorizontal: 12,
 		paddingTop: 14,
 	},
 	compactRecordCard: {
+		marginHorizontal: -2,
 		borderRadius: 19,
-		paddingHorizontal: 14,
+		paddingHorizontal: 12,
 		paddingTop: 10,
 	},
 	eyebrow: { color: "#697D70", fontSize: 11 },
@@ -394,7 +398,7 @@ const styles = StyleSheet.create({
 		lineHeight: 22,
 	},
 	areaName: { color: "#697D70", fontSize: 12, marginBottom: 8 },
-	photoRow: { flexDirection: "row", gap: 8 },
+	photoRow: { flexDirection: "row", gap: 12 },
 	photoButton: {
 		flex: 1,
 		borderRadius: 14,
@@ -497,7 +501,7 @@ const styles = StyleSheet.create({
 	stepText: { color: "#365344", fontSize: 12, flex: 1 },
 	noSteps: { color: "#697D70", fontSize: 11, paddingVertical: 6 },
 	recordFooter: {
-		marginHorizontal: -14,
+		marginHorizontal: -12,
 		marginTop: 6,
 		paddingVertical: 7,
 		alignItems: "center",
