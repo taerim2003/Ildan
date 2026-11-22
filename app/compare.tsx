@@ -9,8 +9,6 @@ import {
 	Text,
 	View,
 } from "react-native";
-import { getCleaningMotivation } from "../lib/db/cleaningMotivation";
-import type { MotivationLevel } from "../lib/db/cleaningMotivation";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, keepPhoto, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
@@ -32,7 +30,6 @@ export default function ComparePhotos() {
 	const after = param(params.after);
 	const [session, setSession] = useState<CleanSession | null>(null);
 	const [nickname, setNickname] = useState("");
-	const [motivationLevel, setMotivationLevel] = useState<MotivationLevel>("medium");
 	const [copyPreferencesLoaded, setCopyPreferencesLoaded] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
@@ -71,11 +68,10 @@ export default function ComparePhotos() {
 
 	useEffect(() => {
 		let active = true;
-		Promise.all([getNickname(), getCleaningMotivation()])
-			.then(([savedNickname, motivation]) => {
+		getNickname()
+			.then((savedNickname) => {
 				if (!active) return;
 				setNickname(savedNickname ?? "");
-				if (motivation) setMotivationLevel(motivation.level);
 			})
 			.catch((error: unknown) => console.error(error))
 			.finally(() => active && setCopyPreferencesLoaded(true));
@@ -125,7 +121,6 @@ export default function ComparePhotos() {
 	}
 	const completionMessage = getCompletionMessage(
 		nickname,
-		motivationLevel,
 		completionRate,
 		session.session_id,
 		"compare",

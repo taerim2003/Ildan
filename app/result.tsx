@@ -8,8 +8,6 @@ import {
 	Text,
 	View,
 } from "react-native";
-import { getCleaningMotivation } from "../lib/db/cleaningMotivation";
-import type { MotivationLevel } from "../lib/db/cleaningMotivation";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
@@ -35,7 +33,6 @@ export default function Achievement() {
 	const sessionId = param(params.sessionId);
 	const [session, setSession] = useState<CleanSession | null>(null);
 	const [nickname, setNickname] = useState("");
-	const [motivationLevel, setMotivationLevel] = useState<MotivationLevel>("medium");
 	const [copyPreferencesLoaded, setCopyPreferencesLoaded] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
@@ -54,11 +51,10 @@ export default function Achievement() {
 
 	useEffect(() => {
 		let active = true;
-		Promise.all([getNickname(), getCleaningMotivation()])
-			.then(([savedNickname, motivation]) => {
+		getNickname()
+			.then((savedNickname) => {
 				if (!active) return;
 				setNickname(savedNickname ?? "");
-				if (motivation) setMotivationLevel(motivation.level);
 			})
 			.catch((error: unknown) => console.error(error))
 			.finally(() => active && setCopyPreferencesLoaded(true));
@@ -133,7 +129,6 @@ export default function Achievement() {
 	}
 	const completionMessage = getCompletionMessage(
 		nickname,
-		motivationLevel,
 		percent,
 		session.session_id,
 		"result",

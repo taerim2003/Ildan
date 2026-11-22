@@ -201,7 +201,6 @@ export default function Guide() {
 	const completionMessage = session
 		? getCompletionMessage(
 				nickname,
-				motivationLevel,
 				completionRate,
 				session.session_id,
 				"afterPhoto",

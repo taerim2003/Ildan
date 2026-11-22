@@ -1,67 +1,44 @@
-import type { MotivationLevel } from "../db/cleaningMotivation";
-
 type CompletionMessage = string | ((nickname: string) => string);
 
 const COMPLETION_MESSAGES: Record<
 	"under80" | "atLeast80",
-	Record<MotivationLevel, readonly CompletionMessage[]>
+	readonly CompletionMessage[]
 > = {
-	atLeast80: {
-		low: [
-			"오늘의 나를 마음껏 칭찬해요!",
-			"지금까지 해낸 나 참 멋져요!",
-			"여기까지 해낸 나 참 대단해요!",
-			"천천히 해낸 나도 참 소중해요!",
-			"작은 시작을 한 나도 대단해요!",
-			"오늘의 한 걸음도 참 소중해요!",
-		],
-		medium: [
-			"오늘 목표 대부분을 해냈어요!",
-			"하나씩 해낸 나 정말 잘했어요!",
-			"오늘 목표에 가까워지고 있어요!",
-			"차근차근 오늘 할 일을 해냈어요!",
-			"오늘 할 일을 차근차근 해냈어요!",
-			"오늘도 목표에 한 발 다가갔어요!",
-		],
-		high: [
-			"꾸준한 노력이 변화를 만들어요!",
-			"쓱싹이도 깜짝 놀랐어요 멋져요!",
-			"와 오늘 정말 많이 해냈어요!",
-			"공간에 큰 변화를 만들었어요!",
-			"오늘도 멋진 변화를 만들었어요!",
-			"오늘의 공간이 정말 멋져졌어요!",
-		],
-	},
-	under80: {
-		low: [
-			"오늘도 한 걸음 나아갔어요, 정말 수고했어요",
-			(nickname) =>
-				nickname
-					? `조금씩 달라지는 공간처럼, ${nickname}님도 차근차근 해내고 있어요`
-					: "조금씩 달라지는 공간처럼, 차근차근 해내고 있어요",
-			"오늘 해낸 만큼이면 충분해요, 잘했어요!",
-			"천천히 해도 괜찮아요, 꾸준히 해보려는 마음이 참 소중해요",
-			"어제보다 조금 달라진 오늘, 그걸로 충분히 잘하고 있어요",
-			"지금까지 해온 것만으로도 정말 대단해요",
-			"한 번에 다 하지 않아도 괜찮아요, 오늘의 한 조각을 해냈네요!",
-			"오늘은 여기까지 해도 충분해요, 정말 수고했어요",
-			"잠깐 쉬어가도 괜찮아요, 오늘 해낸 걸 기억해요",
-			"청소를 멈춰도 괜찮아요, 오늘 시작한 것만으로도 의미 있어요",
-			"내일 이어가도 괜찮아요, 쓱싹이는 여기서 기다릴게요",
-		],
-		medium: [
-			"작은 손길이 모여 멋진 변화를 만들고 있어요",
-			"쓱싹이는 오늘의 작은 변화도 알아봤어요, 정말 멋져요!",
-			"오늘도 함께해줘서 고마워요, 쓱싹이는 뿌듯해요",
-			"작은 한 번도 큰 시작이에요, 쓱싹이가 응원해요!",
-		],
-		high: [
-			"오늘도 쓱싹이와 한 걸음, 같이 해냈어요",
-			"쓱싹이가 옆에서 응원할게요, 우리 천천히 해봐요!",
-			"조금씩 쓱싹쓱싹, 우리만의 속도로 가요",
-			"쓱싹이랑 함께하니 공간이 조금 더 가벼워졌어요!",
-		],
-	},
+	atLeast80: [
+		"정말 멋진걸요? 대단해요!",
+		"오늘 목표의 대부분을 해냈어요.",
+		"꾸준히 쌓아온 노력이 멋진 변화로 이어지고 있어요.",
+		"이만큼 해낸 나를 마음껏 칭찬해줘도 좋아요.",
+		"오늘의 공간에 큰 변화를 만들었네요. 멋져요!",
+		"하나씩 해낸 시간이 모여 여기까지 왔어요.",
+		"오늘 정말 많이 해냈네요.",
+		"충분히 뿌듯해해도 돼요.",
+		"오늘의 목표에 가까워졌어요. 차근차근 잘하고 있어요.",
+		"와, 이만큼이나 해냈어요!",
+	],
+	under80: [
+		"오늘도 한 걸음 나아갔어요.",
+		(nickname) =>
+			nickname
+				? `조금씩 달라지는 공간처럼, ${nickname}님도 차근차근 해내고 있어요.`
+				: "조금씩 달라지는 공간처럼, 차근차근 해내고 있어요.",
+		"오늘 해낸 만큼이면 충분해요.",
+		"작은 손길이 모여 멋진 변화를 만들고 있어요.",
+		"꾸준히 해보려는 마음이 참 소중해요.",
+		"어제보다 조금 달라진 오늘, 그걸로 충분히 잘하고 있어요.",
+		"지금까지 해온 것만으로도 정말 대단해요.",
+		"오늘의 한 조각을 충분히 해냈어요!",
+		"쓱싹이는 오늘의 작은 변화도 알아봤어요.",
+		"오늘도 쓱싹이와 한 걸음, 같이 해냈어요.",
+		"쓱싹이가 옆에서 응원할게요. 우리 천천히 해봐요!",
+		"조금씩 쓱싹쓱싹, 우리만의 속도로 가요.",
+		"쓱싹이랑 함께하니 공간이 조금 더 가벼워졌어요!",
+		"오늘도 함께해줘서 고마워요. 쓱싹이는 뿌듯해요.",
+		"작은 한 번도 큰 시작이에요. 쓱싹이가 응원해요!",
+		"오늘은 여기까지 해도 충분해요. 정말 수고했어요.",
+		"충분히 의미 있는 하루예요. 수고했어요.",
+		"쓱싹이는 여기서 기다릴게요. 내일 또 봐요!",
+	],
 };
 
 const ZERO_COMPLETION_MESSAGES = [
@@ -103,7 +80,6 @@ function formatCompletionMessage(message: string): string {
 
 export function getCompletionMessage(
 	nickname: string,
-	motivationLevel: MotivationLevel,
 	completionRate: number | null,
 	sessionId: string,
 	screen: "afterPhoto" | "compare" | "result",
@@ -112,7 +88,7 @@ export function getCompletionMessage(
 	const messages =
 		completionRate === 0
 			? [...ZERO_COMPLETION_MESSAGES]
-			: COMPLETION_MESSAGES[bucket][motivationLevel].map((entry) =>
+			: COMPLETION_MESSAGES[bucket].map((entry) =>
 					typeof entry === "function" ? entry(nickname) : entry,
 				);
 	const words = (message: string) =>
