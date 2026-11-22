@@ -10,7 +10,10 @@
 | `assets/` | 앱 아이콘·스플래시 이미지·로고·인트로 빗자루 애니메이션 이미지 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트. `StepHighlight.tsx`: 안내 사진의 물체 스포트라이트·이름표, 전후 비교 사진의 테두리 표시. cover·contain 좌표 지원 |
 | `components/AppViewport.tsx`, `components/AppModal.tsx` | 안전 영역 안에 390×844 화면을 같은 배율로 맞추는 공통 틀·화면 크기 훅. 모달에도 같은 비율 적용 |
+| `components/Typography.tsx` | 모든 화면·바운딩 박스의 공통 글자(`AppText`)·입력창(`AppTextInput`). 응원 제목은 `variant="encouragement"`로 같은 굵기 적용 |
 | `lib/ui/` | 공통 화면 기준 크기·색상과 비율 계산(`viewport.ts`), 사진 좌표 변환·바운딩 박스 옆 응원 위치(`stepHighlightGeometry.ts`), 안내·비교에 쓰는 대상 박스 수집·중복 제거(`sessionHighlights.ts`) |
+| `lib/ui/typography.ts` | 모든 글자·입력창의 공통 산세리프 글꼴과 응원 제목 굵기(700) |
+| `DEPLOYMENT.md` | 공동 작업자를 위한 최종 웹 배포 명령·반영 목록·화면 확인 항목 |
 | `global.css`, `global.d.ts` | 웹 루트 크기·브라우저의 글자 자동 확대 보정과 CSS 가져오기의 TypeScript 선언 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
@@ -26,6 +29,7 @@
 
 ```
 app/ (화면)
+ ├─ 모든 화면·StepHighlight.tsx ──→ components/Typography.tsx → lib/ui/typography.ts (공통 글꼴·응원 제목 굵기)
  ├─ _layout.tsx ──→ components/AppViewport.tsx → lib/ui/viewport.ts (공통 비율·안전 영역)
  │        └─ camera.tsx·guide.tsx·record.tsx는 useAppViewport로 공통 화면 크기 사용
  │        └─ 모달은 components/AppModal.tsx로 같은 비율 적용

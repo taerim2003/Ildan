@@ -9,10 +9,10 @@ import {
 	Pressable,
 	ScrollView,
 	StyleSheet,
-	Text,
 	type TextStyle,
 	View,
 } from "react-native";
+import { AppText as Text } from "../components/Typography";
 import { AppModal } from "../components/AppModal";
 import { useAppViewport } from "../components/AppViewport";
 import { StepHighlight } from "../components/StepHighlight";
@@ -687,6 +687,7 @@ export default function Guide() {
 						]}
 					/>
 					<Text
+						variant="encouragement"
 						style={[
 							styles.completionMessage,
 							compact && styles.compactCompletionMessage,
@@ -1155,7 +1156,6 @@ const styles = StyleSheet.create({
 		maxWidth: 330,
 		fontSize: 23,
 		lineHeight: 35,
-		fontWeight: "700",
 		color: "#117354",
 		textAlign: "center",
 	},

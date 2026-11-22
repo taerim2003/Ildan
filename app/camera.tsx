@@ -9,9 +9,9 @@ import {
 	Platform,
 	Pressable,
 	StyleSheet,
-	Text,
 	View,
 } from "react-native";
+import { AppText as Text } from "../components/Typography";
 import { useAppViewport } from "../components/AppViewport";
 import { AnalyzeError, analyzePhoto } from "../lib/ai/analyzePhoto";
 import { PROMPT_VERSION } from "../lib/ai/prompt";

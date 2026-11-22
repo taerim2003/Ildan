@@ -5,10 +5,9 @@ import {
 	Pressable,
 	ScrollView,
 	StyleSheet,
-	Text,
-	TextInput,
 	View,
 } from "react-native";
+import { AppText as Text, AppTextInput as TextInput } from "../components/Typography";
 import { AppModal } from "../components/AppModal";
 import { useAppViewport } from "../components/AppViewport";
 import { getRecord, getRecordTitle, saveRecordTitle } from "../lib/db/records";
@@ -149,7 +148,7 @@ export default function CleaningRecord() {
 		>
 			{!archiveRecord ? (
 				<View style={styles.heading}>
-					<Text
+					<Text variant="encouragement"
 						style={[styles.titleHeading, compact && styles.compactTitleHeading]}
 					>
 						{FLOW_COPY.recordTitle}
@@ -357,7 +356,6 @@ const styles = StyleSheet.create({
 	titleHeading: {
 		fontSize: 22,
 		lineHeight: 29,
-		fontWeight: "700",
 		color: "#117354",
 	},
 	compactTitleHeading: { fontSize: 19, lineHeight: 25 },

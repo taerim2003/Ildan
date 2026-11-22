@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { type LayoutChangeEvent, StyleSheet, Text, View } from "react-native";
+import {
+	type LayoutChangeEvent,
+	StyleSheet,
+	View,
+} from "react-native";
+import { AppText as Text } from "./Typography";
 import type { HighlightBox } from "../lib/ui/sessionHighlights";
 import {
 	type HighlightRect,
