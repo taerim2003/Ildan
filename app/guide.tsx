@@ -614,7 +614,7 @@ export default function Guide() {
 							styles.completionMessage,
 							compact && styles.compactCompletionMessage,
 						]}
-						numberOfLines={completionMessage.split("\n").length}
+						numberOfLines={4}
 						adjustsFontSizeToFit
 						minimumFontScale={0.55}
 					>

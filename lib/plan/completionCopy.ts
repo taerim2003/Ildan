@@ -69,9 +69,9 @@ const ZERO_COMPLETION_MESSAGES = [
 	"오늘은 시작을 고민한 것만으로도 충분해요.",
 	"걱정말아요. 작은 일부터 천천히 해봐요.",
 	"준비됐을 때 다시 와줘요. 쓱싹이가 기다릴게요.",
-	"딱 1분만 해볼까요? 마음이 바뀌면 언제든 멈춰도 괜찮아요.",
-	"부담이 느껴지면 잠깐 쉬어도 괜찮아요.",
-	"작은 시작도 충분히 의미 있어요.",
+	"언제든 멈춰도 괜찮아요",
+	"잠깐 쉬어도 괜찮아요",
+	"작은 시작도 충분히 의미 있어요",
 	"다시 시작할 때 쓱싹이가 함께할게요",
 ] as const;
 
@@ -81,6 +81,24 @@ function stableIndex(value: string, length: number): number {
 		hash = (hash * 31 + value.charCodeAt(index)) >>> 0;
 	}
 	return hash % length;
+}
+
+function formatCompletionMessage(message: string): string {
+	const segments =
+		message.match(/[^,.!?]+[,.!?]?/g)?.map((part) => part.trim()) ?? [message];
+	const lines: string[] = [];
+	let line = "";
+	for (const segment of segments) {
+		const candidate = line ? `${line} ${segment}` : segment;
+		if (line && Array.from(candidate).length > 18) {
+			lines.push(line);
+			line = segment;
+		} else {
+			line = candidate;
+		}
+	}
+	if (line) lines.push(line);
+	return lines.join("\n");
 }
 
 export function getCompletionMessage(
@@ -143,6 +161,5 @@ export function getCompletionMessage(
 			: screen === "result"
 				? selected[1]
 				: selected[2];
-	const message = messages[selectedIndex];
-	return message.replace(/([,.!?])\s+(?=\S)/g, "$1\n");
+	return formatCompletionMessage(messages[selectedIndex]);
 }

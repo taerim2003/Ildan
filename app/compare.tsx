@@ -136,7 +136,7 @@ export default function ComparePhotos() {
 		<ScrollView contentContainerStyle={styles.container}>
 			<Text
 				style={styles.title}
-				numberOfLines={completionMessage.split("\n").length}
+				numberOfLines={4}
 				adjustsFontSizeToFit
 				minimumFontScale={0.55}
 			>
