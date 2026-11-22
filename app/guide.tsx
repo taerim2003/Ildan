@@ -194,7 +194,9 @@ export default function Guide() {
 		[session],
 	);
 	const completionRate = counts ? displayCompletionRate(counts) : null;
-	const completion = completionRate ?? 0;
+	const guidedProgressCount = counts
+		? Math.min(counts.completed + counts.deferred_step_ids.length, counts.effective)
+		: 0;
 	const done = session?.state === "finished";
 	const completionMessage = session
 		? getCompletionMessage(
@@ -208,7 +210,8 @@ export default function Guide() {
 	const currentStep = plan?.core_steps.find(
 		(step) => step.step_id === session?.current_step_id,
 	);
-	const progressFraction = completion / 100;
+	const progressFraction =
+		counts && counts.effective > 0 ? guidedProgressCount / counts.effective : 0;
 
 	useEffect(() => {
 		const animation = Animated.timing(progress, {
@@ -515,7 +518,7 @@ export default function Guide() {
 					<View style={styles.photoControls}>
 						<View style={styles.progressArea}>
 							<Text style={styles.progressText}>
-								{FLOW_COPY.stepCount(counts.completed, counts.effective)}
+								{FLOW_COPY.stepCount(guidedProgressCount, counts.effective)}
 							</Text>
 							<View style={styles.progressTrack}>
 								<Animated.View
