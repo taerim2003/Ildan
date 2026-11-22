@@ -30,7 +30,7 @@ app/ (화면)
  │        └─ runGuarded(analyzePhoto) → confirm.tsx (분석 구역명 수정·확정)
  ├─ confirm.tsx ──→ buildPlan(confirmed_area_name) → confirmRecord → difficulty.tsx
  ├─ difficulty.tsx ──→ startSession → guide.tsx
- ├─ guide.tsx ──→ progress.ts (완료·보류·일시정지·종료), 미션 제목·물체별 이름·방법·장소 힌트, 후속 안내
+ ├─ guide.tsx ──→ progress.ts (완료·보류·일시정지·종료), 미션 제목·할 일(묶은 미션은 물체 이름 목록), 후속 안내
  │        └─ 종료 → camera.tsx (청소 후 촬영) → compare.tsx → result.tsx → record.tsx
  ├─ records.tsx ──→ lib/db/records.ts (저장 기록 목록)
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ GeminiProxy(Durable Object, 미국) ──→ server/src/vlm.ts ──→ VLM API (지금: Claude Sonnet 5.5)
@@ -87,11 +87,11 @@ app/ (화면)
 
 - `buildPlan(PlanInput)` → `PlanSnapshot`. 입력은 `session_id`, `confirmed_area_name`(표시용), `severity`, `targets`, `analysis_request_id`.
 - `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`. A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다.
-- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목. light는 물체 이름, 예: "계산기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 행동별 기본 문구). 화면은 물체가 하나면 제목 + 할 일, 여럿(heavy 또는 10개 초과로 묶음)이면 제목 + 물체별 이름·할 일 목록.
+- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목. light는 물체 이름, 예: "계산기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 행동별 기본 문구). 화면은 물체가 하나면 제목 + 할 일, 여럿(쓰레기·설거지 합치기, heavy, 10개 초과로 묶음)이면 제목 + 미션 할 일 한 번 + 물체 이름 목록(같은 이름은 한 번).
 - `OptionalTask`: 일반 쓰레기 배출 / 분리수거 / 음식물 배출 / 설거지 / 폐의약품 처리 / 빨래 / 미룬 분리배출(heavy). 물체의 원래 `action`으로 만들고(폐의약품은 `F-3`), 청소를 마친 화면에서 "해당한다면" 조건부 안내만 하며 완료율·시간에 넣지 않습니다. 문구는 `rules.ts`의 `OPTIONAL_TASK_COPY`.
 - 미션 제목·기본 문구·순서·시간과 난이도 규칙은 코드가 아니라 `lib/plan/rules.ts`에 둡니다. 물체별 문장은 VLM이 줍니다.
 - **시간·난이도 수치는 가정값입니다** (규칙 버전은 `rules_version`에 기록, 지금 `draft-3`). B의 UT 결과로 바꿉니다. 시간 = 대상마다 원래 `action` × `quantity`의 [최소, 최대]초 합(실제로 설거지하는 미션이 있으면 식기 시간은 최소 5~10분, VLM 문장에 "설거지해"가 있으면 설거지로 봄), 난이도는 예상 시간 범위의 가운데 값으로 10분 이하 `easy` / 30분 이하 `normal` / 초과 `hard`, heavy면 한 단계 올립니다.
-- 미션 생성(light): **물체(대상) 하나 = 미션 하나**이고 제목은 물체 이름입니다(예: "계산기", "바나나"). 같은 종류 여러 개(예: 볼펜 여러 자루)는 VLM이 처음부터 한 대상("볼펜")으로 묶습니다. 단, 쓰레기(`discard_food`·`discard`·`recycle`)와 설거지(`to_sink`)는 대상이 몇 개든 행동별로 미션 하나로 합칩니다. 순서는 쓰레기(음식물 → 일반 → 분리배출) → 나머지(VLM이 나열한 순서: 위에 쌓인 것·바닥·작은 것 먼저, 수납 장소 안 정리는 뒤) → 침구(`C-4`) → 설거지(항상 마지막). 미션이 `MAX_CORE_STEPS`(10개)를 넘으면 같은 행동·품목 코드끼리 먼저 묶고, 그래도 넘으면 같은 행동끼리 묶습니다. 묶은 미션의 제목은 이름 나열(예: "가위·풀", 20자를 넘으면 "가위 외 2개")이고 물체별 이름·할 일 목록을 보여 줍니다. 내용물 확인(`A-5`)·세탁물(`C-2`) 미션은 따로 만들지 않고 물체별 문장에서 안내합니다.
+- 미션 생성(light): **물체(대상) 하나 = 미션 하나**이고 제목은 물체 이름입니다(예: "계산기", "바나나"). 같은 종류 여러 개(예: 볼펜 여러 자루)는 VLM이 처음부터 한 대상("볼펜")으로 묶습니다. 단, 쓰레기(`discard_food`·`discard`·`recycle`)와 설거지(`to_sink`)는 대상이 몇 개든 행동별로 미션 하나로 합칩니다. 순서는 쓰레기(음식물 → 일반 → 분리배출) → 나머지(VLM이 나열한 순서: 위에 쌓인 것·바닥·작은 것 먼저, 수납 장소 안 정리는 뒤) → 침구(`C-4`) → 설거지(항상 마지막). 미션이 `MAX_CORE_STEPS`(10개)를 넘으면 같은 행동·품목 코드끼리 먼저 묶고, 그래도 넘으면 같은 행동끼리 묶습니다. 묶은 미션의 제목은 이름 나열(예: "가위·풀", 20자를 넘으면 "가위 외 2개")이고 미션 할 일 아래에 물체 이름 목록을 보여 줍니다. 내용물 확인(`A-5`)·세탁물(`C-2`) 미션은 따로 만들지 않고 물체별 문장에서 안내합니다.
 - 미션 생성(heavy): 버릴 것(`discard`·`discard_food`·`recycle`)은 "보이는 쓰레기를 큰 봉투 하나에 담기" 하나로, 정리할 것(`put_away`·`gather`·`straighten`)은 "남은 물건은 한곳에 모아 두기" 하나로 묶어 미션을 최대 4개로 줄입니다. 합친 미션의 물체 문구는 짧은 공통 문구를 씁니다.
 - 같은 입력이면 같은 계획(`plan_id` = `plan-<analysis_request_id>`)입니다.
 
