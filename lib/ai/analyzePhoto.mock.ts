@@ -22,6 +22,7 @@ export async function analyzePhotoMock(_uri: string): Promise<AnalysisResult> {
         action: "discard_food",
         destination: "음식물 봉투",
         instruction: "남은 음식은 음식물 봉투에 비우고 용기는 헹궈 둬요",
+        impact: "high",
       },
       {
         target_id: "t2",
@@ -33,6 +34,7 @@ export async function analyzePhotoMock(_uri: string): Promise<AnalysisResult> {
         action: "put_away",
         destination: null,
         instruction: "덮어서 책상 한쪽에 세워 둬요",
+        impact: "medium",
       },
     ],
   };

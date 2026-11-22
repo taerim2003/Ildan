@@ -8,6 +8,7 @@ import {
   ANALYSIS_STATUSES,
   CATEGORY_CODES,
   CONTENT_STATES,
+  IMPACTS,
   QUANTITIES,
   SEVERITIES,
 } from "../../types/analysis";
@@ -57,6 +58,7 @@ const RESULT_SCHEMA = {
           action: { type: "string", enum: [...ACTIONS] },
           destination: { anyOf: [{ type: "string" }, { type: "null" }] },
           instruction: { type: "string" },
+          impact: { type: "string", enum: [...IMPACTS] },
         },
         required: [
           "target_id",
@@ -68,6 +70,7 @@ const RESULT_SCHEMA = {
           "action",
           "destination",
           "instruction",
+          "impact",
         ],
       },
     },

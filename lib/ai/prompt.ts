@@ -6,7 +6,7 @@
 
 import { CATEGORY_CODES, CATEGORY_NAMES } from "../../types/analysis";
 
-export const PROMPT_VERSION = "A-photo-v0.4-draft.15";
+export const PROMPT_VERSION = "A-photo-v0.4-draft.17";
 
 const CODE_LIST = CATEGORY_CODES.map(
   (code) => `- ${code} ${CATEGORY_NAMES[code]}`,
@@ -132,7 +132,7 @@ target 하나가 청소 단계 하나가 된다. 물건 개수가 아니라 일�
 <값 규칙>
 
 ## 방 상태 severity
-- heavy: 해야 할 일의 총량이 한 번에 하기 버거울 만큼 많다. 정리 대상이 바닥이나 표면 대부분을 덮거나, 쓰레기·물건이 여러 겹 쌓여 있다. heavy이면 앱이 버릴 것과 정리할 것을 크게 합쳐 단계를 줄인다.
+- heavy: 해야 할 일의 총량이 한 번에 하기 버거울 만큼 많다. 정리 대상이 바닥이나 표면 대부분을 덮거나, 쓰레기·물건이 여러 겹 쌓여 있다. 앱은 이 값과 사용자의 청소 의지로 안내 방식을 정한다. severity와 상관없이 쓰레기 종류(음식물·일반·재활용)는 사진에 보이는 대로 나눈다.
 - light: 그 외. 물건이 빽빽해도 원칙 3대로 묶어 몇 단계면 끝나는 곳(꽉 찬 선반·수납장 등)은 light다. 애매하면 light다.
 
 ## 구역명 area
@@ -188,7 +188,13 @@ liquid와 food 각각 다음 중 하나다.
 - gather: 흩어진 여러 개를 한곳에 모으기
 - straighten: 그 자리에서 정돈하기
 버릴 근거가 없으면 버리는 행동을 고르지 않는다(원칙 2). 그 구역에서 쓰는 물건은 보통 straighten, 다른 곳에 두는 물건은 put_away가 어울린다.
-severity가 heavy이면 분리배출을 요구하지 않는다. 버릴 것은 음식물·재활용 구분 없이 discard로 한다.
+
+## 티 나는 정도 impact
+치웠을 때 사진이 얼마나 달라 보이는지를 고른다. 청소를 시작하기 어려워하는 사용자에게는 앱이 이 값이 큰 것부터 몇 개만 골라 보여 준다. 적게 해도 방이 달라진 게 눈에 보여야 계속할 힘이 나기 때문이다.
+- high: 치우면 구역의 인상이 확 바뀐다. 바닥이나 표면을 넓게 차지하거나, 흩어져 눈에 잘 띄거나, 다른 물건을 가리고 있는 것. 예: 소파에 걸쳐진 옷 더미, 바닥에 흩어진 과자 봉지들, 탁자를 덮은 택배 상자와 포장재.
+- medium: 치우면 달라진 게 보이지만 일부만 바뀐다. 예: 탁자 위 컵 두어 개, 의자에 걸린 가방.
+- low: 치워도 사진에서 거의 차이가 안 난다. 작거나, 원래 자리 근처에 있거나, 위치만 조금 바로잡는 것. 예: 책상 위 펜 한 자루, 비뚤게 놓인 리모컨.
+크기만으로 정하지 않는다. 큰 상자를 반듯하게 놓는 것은 low일 수 있고, 작은 쓰레기라도 바닥에 여러 개 흩어져 있으면 high다. 치우는 순서(원칙 6)와는 따로 정한다.
 
 ## 옮길 곳 destination
 - 원칙 4에 따라 사진에 보이는 알맞은 곳이나 공통 여섯 곳의 이름을 쓴다. 그 외에는 null이다.
@@ -201,7 +207,6 @@ severity가 heavy이면 분리배출을 요구하지 않는다. 버릴 것은 �
 - 음식이 남은 용기: action은 discard_food, "음식은 음식물 쓰레기봉투에, 용기는 설거지통에 넣어요"
 - to_sink: 개수대가 보이면 "설거지해요", 안 보이면 "설거지통에 넣어요"
 - 널브러진 옷: action은 to_laundry, destination은 빨래통, "빨 옷은 빨래통에, 아니면 개서 옷장에 넣어요"
-- severity가 heavy일 때 버릴 것: "일단 큰 봉투에 담아요"처럼 짧게
 
 안전
 - 내용물이 unknown인 용기는 내용물을 확인하라고 쓴다.
@@ -218,7 +223,7 @@ severity가 heavy이면 분리배출을 요구하지 않는다. 버릴 것은 �
 
 <출력 형식>
 - 최상위 키는 status, area, severity, targets만 쓴다.
-- 각 target은 target_id, category_code, quantity, contents, bbox, name, action, destination, instruction만 가진다.
+- 각 target은 target_id, category_code, quantity, contents, bbox, name, action, destination, instruction, impact만 가진다.
 - contents는 liquid, food만 가진다.
 - 추가 설명·마크다운은 넣지 않는다.
 - status별 값
@@ -227,6 +232,6 @@ severity가 heavy이면 분리배출을 요구하지 않는다. 버릴 것은 �
   - unreadable: area와 severity는 null, targets는 빈 배열.
 
 예시:
-{"status":"ok","area":"책상 위","severity":"light","targets":[{"target_id":"t1","category_code":"B-2","quantity":"low","contents":{"liquid":"unknown","food":"visible"},"bbox":[0.08,0.25,0.47,0.66],"name":"배달 용기","action":"discard_food","destination":"음식물 봉투","instruction":"음식은 음식물 쓰레기봉투에, 용기는 설거지통에 넣어요"},{"target_id":"t2","category_code":"E-1","quantity":"low","contents":{"liquid":"unknown","food":"unknown"},"bbox":null,"name":"계산기","action":"straighten","destination":null,"instruction":"반듯하게 정리해요"}]}
+{"status":"ok","area":"책상 위","severity":"light","targets":[{"target_id":"t1","category_code":"B-2","quantity":"low","contents":{"liquid":"unknown","food":"visible"},"bbox":[0.08,0.25,0.47,0.66],"name":"배달 용기","action":"discard_food","destination":"음식물 봉투","instruction":"음식은 음식물 쓰레기봉투에, 용기는 설거지통에 넣어요","impact":"high"},{"target_id":"t2","category_code":"E-1","quantity":"low","contents":{"liquid":"unknown","food":"unknown"},"bbox":null,"name":"계산기","action":"straighten","destination":null,"instruction":"반듯하게 정리해요","impact":"low"}]}
 </출력 형식>`;
 }

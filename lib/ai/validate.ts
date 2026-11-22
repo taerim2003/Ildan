@@ -16,6 +16,7 @@ import {
   CATEGORY_NAMES,
   CONTENT_STATES,
   DESTINATION_MAX_LENGTH,
+  IMPACTS,
   INSTRUCTION_MAX_LENGTH,
   NAME_MAX_LENGTH,
   QUANTITIES,
@@ -69,7 +70,7 @@ function cleanBbox(value: unknown): Bbox | null {
 function parseTarget(value: unknown): Target | null {
   if (!isRecord(value)) return null;
   const { target_id, category_code, quantity, contents, bbox } = value;
-  const { name, action, destination, instruction } = value;
+  const { name, action, destination, instruction, impact } = value;
   const cleanedInstruction = cleanText(instruction, INSTRUCTION_MAX_LENGTH)
     ?.replace(/\./g, "")
     .trim();
@@ -94,6 +95,8 @@ function parseTarget(value: unknown): Target | null {
     action,
     destination: cleanText(destination, DESTINATION_MAX_LENGTH),
     instruction: cleanedInstruction || null,
+    // 트랙2의 할 일 고르기에만 쓰는 보조 값이라, 틀려도 대상을 버리지 않고 medium으로 본다.
+    impact: isOneOf(IMPACTS, impact) ? impact : "medium",
   };
 }
 
