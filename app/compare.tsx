@@ -9,12 +9,14 @@ import {
 	View,
 } from "react-native";
 import { AppModal } from "../components/AppModal";
+import { StepHighlight } from "../components/StepHighlight";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, keepPhoto, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { getCompletionMessage } from "../lib/plan/completionCopy";
 import { FLOW_COPY, PHOTO_FLOW_COPY } from "../lib/plan/photoFlowCopy";
 import { countSteps, displayCompletionRate } from "../lib/session/progress";
+import { getComparisonHighlightBoxes } from "../lib/ui/sessionHighlights";
 import type { CleanSession } from "../types/session";
 
 function param(value: string | string[] | undefined): string {
@@ -36,6 +38,7 @@ export default function ComparePhotos() {
 	const [expandedPhoto, setExpandedPhoto] = useState<{
 		uri: string;
 		label: string;
+		showHighlights: boolean;
 	} | null>(null);
 
 	useEffect(() => {
@@ -125,6 +128,7 @@ export default function ComparePhotos() {
 		session.session_id,
 		"compare",
 	);
+	const comparisonBoxes = getComparisonHighlightBoxes(session);
 
 	return (
 		<>
@@ -152,16 +156,26 @@ export default function ComparePhotos() {
 							setExpandedPhoto({
 								uri: session.before_photo_uri,
 								label: FLOW_COPY.before,
+								showHighlights: true,
 							})
 						}
 						accessibilityRole="button"
 						accessibilityLabel={`${FLOW_COPY.before} 사진 크게 보기`}
 					>
-						<Image
-							source={{ uri: session.before_photo_uri }}
-							style={styles.image}
-							resizeMode="cover"
-						/>
+						<View style={styles.image} pointerEvents="none">
+							<Image
+								source={{ uri: session.before_photo_uri }}
+								style={styles.image}
+								resizeMode="contain"
+							/>
+							<StepHighlight
+								boxes={comparisonBoxes}
+								photoWidth={session.photo_width}
+								photoHeight={session.photo_height}
+								resizeMode="contain"
+								variant="outline"
+							/>
+						</View>
 					</Pressable>
 				</View>
 				<View style={styles.imageColumn}>
@@ -178,6 +192,7 @@ export default function ComparePhotos() {
 								setExpandedPhoto({
 									uri: session.after_photo_uri ?? "",
 									label: FLOW_COPY.after,
+									showHighlights: false,
 								})
 							}
 							accessibilityRole="button"
@@ -186,7 +201,7 @@ export default function ComparePhotos() {
 							<Image
 								source={{ uri: session.after_photo_uri }}
 								style={styles.image}
-								resizeMode="cover"
+								resizeMode="contain"
 							/>
 						</Pressable>
 					) : (
@@ -233,12 +248,22 @@ export default function ComparePhotos() {
 			>
 				<Text style={styles.modalLabel}>{expandedPhoto?.label}</Text>
 				{expandedPhoto ? (
-					<Image
-						source={{ uri: expandedPhoto.uri }}
-						style={styles.expandedImage}
-						resizeMode="contain"
-						pointerEvents="none"
-					/>
+					<View style={styles.expandedImage} pointerEvents="none">
+						<Image
+							source={{ uri: expandedPhoto.uri }}
+							style={styles.expandedImage}
+							resizeMode="contain"
+						/>
+						{expandedPhoto.showHighlights ? (
+							<StepHighlight
+								boxes={comparisonBoxes}
+								photoWidth={session.photo_width}
+								photoHeight={session.photo_height}
+								resizeMode="contain"
+								variant="outline"
+							/>
+						) : null}
+					</View>
 				) : null}
 				<View style={styles.closeButton} pointerEvents="none">
 					<Text style={styles.closeButtonText}>×</Text>

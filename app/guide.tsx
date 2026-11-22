@@ -4,6 +4,7 @@ import {
 	Animated,
 	Easing,
 	Image,
+	type LayoutChangeEvent,
 	Platform,
 	Pressable,
 	ScrollView,
@@ -14,7 +15,7 @@ import {
 } from "react-native";
 import { AppModal } from "../components/AppModal";
 import { useAppViewport } from "../components/AppViewport";
-import { type HighlightBox, StepHighlight } from "../components/StepHighlight";
+import { StepHighlight } from "../components/StepHighlight";
 import {
 	getCleaningMotivation,
 	type MotivationLevel,
@@ -40,18 +41,12 @@ import {
 	resumeSession,
 	type StepAction,
 } from "../lib/session/progress";
-import type { CoreStep } from "../types/plan";
+import { getStepHighlightBoxes } from "../lib/ui/sessionHighlights";
+import {
+	getStepCheerLayout,
+	projectHighlightRect,
+} from "../lib/ui/stepHighlightGeometry";
 import type { CleanSession } from "../types/session";
-
-/** 지금 미션의 물체 중 bbox가 있는 것만 하이라이트한다 */
-function highlightBoxes(session: CleanSession, step: CoreStep): HighlightBox[] {
-	return step.items.flatMap((item) => {
-		const bbox = session.targets.find(
-			(target) => target.target_id === item.target_id,
-		)?.bbox;
-		return bbox ? [{ key: item.target_id, bbox, label: item.name }] : [];
-	});
-}
 
 function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
@@ -148,11 +143,8 @@ export default function Guide() {
 	const compact = windowHeight < 700;
 	const [session, setSession] = useState<CleanSession | null>(null);
 	const photoHeight = Math.max(1, Math.min(windowWidth, 390) - 40);
-	const photoAreaTop = (compact ? 36 : 48) + 56;
-	const photoAreaBottom = photoAreaTop + photoHeight;
-	const stepCardTop = photoAreaBottom + 14;
-	const cheerGroupBottom = stepCardTop + 28;
-	const stepCheerOverlayBottom = photoAreaBottom - cheerGroupBottom - 18;
+	const [photoSize, setPhotoSize] = useState({ width: 0, height: 0 });
+	const [stepCheerHeight, setStepCheerHeight] = useState(180);
 	const [nickname, setNickname] = useState("");
 	const [motivationLevel, setMotivationLevel] =
 		useState<MotivationLevel>("medium");
@@ -171,6 +163,14 @@ export default function Guide() {
 	} | null>(null);
 	const stepCheerAnimationStarted = useRef(false);
 	const stepCheerResolve = useRef<(() => void) | null>(null);
+	useEffect(
+		() => () => {
+			stepCheerMotion.stopAnimation();
+			stepCheerResolve.current?.();
+			stepCheerResolve.current = null;
+		},
+		[stepCheerMotion],
+	);
 
 	useEffect(() => {
 		let active = true;
@@ -231,6 +231,33 @@ export default function Guide() {
 	const currentStep = plan?.core_steps.find(
 		(step) => step.step_id === session?.current_step_id,
 	);
+	const currentHighlightBoxes =
+		session && currentStep ? getStepHighlightBoxes(session, [currentStep]) : [];
+	const photoWidth = photoSize.width || photoHeight;
+	const displayedPhotoHeight = photoSize.height || photoHeight;
+	const stepCheerLayout = getStepCheerLayout(
+		session && session.photo_width > 0 && session.photo_height > 0
+			? currentHighlightBoxes.map((box) =>
+					projectHighlightRect(
+						box.bbox,
+						session.photo_width,
+						session.photo_height,
+						photoWidth,
+						displayedPhotoHeight,
+					),
+				)
+			: [],
+		photoWidth,
+		displayedPhotoHeight,
+		stepCheerHeight,
+	);
+	const measurePhoto = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+		setPhotoSize((previous) =>
+			previous.width === layout.width && previous.height === layout.height
+				? previous
+				: { width: layout.width, height: layout.height },
+		);
+	};
 	const progressFraction =
 		counts && counts.effective > 0 ? guidedProgressCount / counts.effective : 0;
 
@@ -356,6 +383,7 @@ export default function Guide() {
 						finish_type: finished.finish_type,
 					});
 			} else {
+				if (cheerAnimation) await cheerAnimation;
 				setSession(updated);
 			}
 		} catch (error) {
@@ -493,7 +521,10 @@ export default function Guide() {
 	return (
 		<View style={[styles.container, compact && styles.compactContainer]}>
 			{!done && session.before_photo_uri ? (
-				<View style={[styles.photoArea, { height: photoHeight }]}>
+				<View
+					style={[styles.photoArea, { height: photoHeight }]}
+					onLayout={measurePhoto}
+				>
 					<Image
 						source={{ uri: session.before_photo_uri }}
 						style={StyleSheet.absoluteFill}
@@ -501,7 +532,7 @@ export default function Guide() {
 					/>
 					{currentStep ? (
 						<StepHighlight
-							boxes={highlightBoxes(session, currentStep)}
+							boxes={currentHighlightBoxes}
 							photoWidth={session.photo_width}
 							photoHeight={session.photo_height}
 						/>
@@ -509,10 +540,15 @@ export default function Guide() {
 					{stepCheer ? (
 						<Animated.View
 							pointerEvents="none"
+							onLayout={({ nativeEvent: { layout } }) =>
+								setStepCheerHeight(layout.height)
+							}
 							style={[
 								styles.stepCheerOverlay,
 								{
-									bottom: stepCheerOverlayBottom,
+									left: stepCheerLayout.left,
+									top: stepCheerLayout.top,
+									width: stepCheerLayout.width,
 									opacity: stepCheerMotion.interpolate({
 										inputRange: [0, 0.25, 1, 2],
 										outputRange: [0, 1, 1, 0],
@@ -538,7 +574,11 @@ export default function Guide() {
 								source={STEP_CHEER_POSES[stepCheer.poseIndex]}
 								accessible={false}
 								resizeMode="contain"
-								style={styles.stepCheerMascot}
+								style={{
+									width: stepCheerLayout.mascotSize,
+									height: stepCheerLayout.mascotSize,
+									alignSelf: stepCheerLayout.mascotAlign,
+								}}
 								onLoad={startStepCheerAnimation}
 								onError={handleStepCheerImageError}
 							/>
@@ -963,16 +1003,14 @@ const styles = StyleSheet.create({
 		gap: 8,
 	},
 	stepCheerOverlay: {
-		...StyleSheet.absoluteFill,
+		position: "absolute",
 		zIndex: 1,
 		alignItems: "center",
-		justifyContent: "flex-end",
-		paddingBottom: 18,
 	},
-	stepCheerMascot: { width: 128, height: 128 },
 	stepCheerMessageBubble: {
 		marginTop: 2,
-		paddingHorizontal: 14,
+		maxWidth: "100%",
+		paddingHorizontal: 10,
 		paddingVertical: 0,
 		borderRadius: 999,
 		backgroundColor: "rgba(255,255,255,0.94)",
