@@ -103,4 +103,8 @@ export const GUIDE_COPY = {
 		"거의 다 왔어요",
 		"한 걸음만 더!",
 	],
+	/** track2는 매 미션 응원하므로 짧고 담백하게 */
+	stepCheerMessagesTrack2: ["좋아요!", "하나 끝냈어요!", "잘하고 있어요!"],
+	/** track2에서 고르지 않은 미션 목록 제목 (청소를 마친 뒤) */
+	extraStepsTitle: "여유 있으면 더 해 볼 것",
 } as const;

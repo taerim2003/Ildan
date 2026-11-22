@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { MOTIVATION_LEVELS, type MotivationLevel } from "../../types/plan";
 
-export const MOTIVATION_LEVELS = ["low", "medium", "high"] as const;
-export type MotivationLevel = (typeof MOTIVATION_LEVELS)[number];
+// 레벨 값은 계획 생성(트랙 판정)도 쓰므로 데이터 계약(types/plan.ts)에 둔다. 기존 import를 위해 다시 내보낸다.
+export { MOTIVATION_LEVELS, type MotivationLevel };
 export type MotivationAnswers = [number, number, number];
 
 export type CleaningMotivation = {

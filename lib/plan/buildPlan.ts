@@ -1,6 +1,7 @@
-// 기본 계획 생성 (MVP B 명세 v0.3 B-01 + 물체별 문구·심각도 확장). AI를 부르지 않는 순수 함수다.
+// 기본 계획 생성 (MVP B 명세 v0.3 B-01 + 물체별 문구·트랙 확장). AI를 부르지 않는 순수 함수다.
 // 같은 입력이면 항상 같은 계획을 만든다 (A-05 재시도 시 같은 계획).
-// 미션은 같은 행동(+목적지)끼리 묶는다. heavy면 버릴 것·정리할 것을 크게 합쳐 미션 수를 줄인다.
+// 미션은 물체 하나 = 미션 하나이고, 쓰레기·설거지만 행동별로 합친다.
+// 트랙(청소 레벨 × 방 상태)에 따라 track2는 치웠을 때 티가 많이 나는 미션만 몇 개 고른다.
 
 import type { Action, Target } from "../../types/analysis";
 import {
@@ -11,6 +12,7 @@ import {
   type PlanInput,
   type PlanSnapshot,
   type StepItem,
+  type Track,
 } from "../../types/plan";
 import {
   ACTION_DEFAULT_INSTRUCTIONS,
@@ -18,18 +20,18 @@ import {
   BEDDING_CATEGORY,
   DIFFICULTY_MINUTE_BOUNDS,
   type Difficulty,
-  HEAVY_ACTION,
-  HEAVY_INSTRUCTIONS,
-  HEAVY_ITEM_INSTRUCTIONS,
-  HEAVY_TITLES,
+  IMPACT_RANK,
   LIGHT_PHASE,
   MAX_CORE_STEPS,
   MERGED_ACTIONS,
   mergedTitle,
   OPTIONAL_TASK_SOURCES,
   RULES_VERSION,
-  stepTitle,
   TIME_RULES,
+  TRACK_RULES,
+  TRACK_TABLE,
+  TRACK2_TRASH_HINT,
+  TRASH_ACTIONS,
   validateRules,
   WASH_INSTRUCTION,
   WASH_KEYWORD,
@@ -53,10 +55,10 @@ function byTargetId(a: Target, b: Target): number {
   return a.target_id.localeCompare(b.target_id, undefined, { numeric: true });
 }
 
-/** light 모드 순서: 쓰레기(행동 순) → 나머지 → 침구 → 설거지. 같은 단계 안에서는 대상 ID(VLM이 나열한 순서) 순. */
-function lightRank(target: Target): number {
+/** 미션 순서: 쓰레기(행동 순) → 나머지 → 침구 → 설거지. 같은 단계 안에서는 대상 ID(VLM이 나열한 순서) 순. */
+function orderRank(target: Target): number {
   if (target.action === "to_sink") return LIGHT_PHASE.dishes * 10;
-  if (target.action === "discard_food" || target.action === "discard" || target.action === "recycle") {
+  if (TRASH_ACTIONS.includes(target.action)) {
     return LIGHT_PHASE.trash * 10 + ACTION_ORDER[target.action];
   }
   if (target.category_code === BEDDING_CATEGORY) return LIGHT_PHASE.bedding * 10;
@@ -64,42 +66,26 @@ function lightRank(target: Target): number {
 }
 
 /**
- * 대상을 미션 단위로 묶는다.
- * light: 물체(대상) 하나 = 미션 하나. 단, 쓰레기와 설거지는 행동별로 미션 하나로 합친다 (MERGED_ACTIONS).
- *        같은 종류 여러 개(예: 볼펜들)는 VLM이 이미 한 대상으로 묶어 준다.
- *        미션이 MAX_CORE_STEPS를 넘으면 비슷한 것끼리 묶는다 (limitSteps).
- * heavy: 버릴 것·정리할 것을 크게 합쳐 미션 수를 줄인다. 순서는 행동 순서 → 대상 ID 순.
+ * 대상을 미션 단위로 묶는다. 물체(대상) 하나 = 미션 하나이고, 쓰레기와 설거지는 행동별로 미션 하나로 합친다
+ * (MERGED_ACTIONS). 같은 종류 여러 개(예: 볼펜들)는 VLM이 이미 한 대상으로 묶어 준다.
+ * 미션이 MAX_CORE_STEPS를 넘으면 비슷한 것끼리 묶는다 (limitSteps).
  */
-function groupTargets(targets: Target[], heavy: boolean): Group[] {
-  if (!heavy) {
-    const sorted = [...targets].sort((a, b) => lightRank(a) - lightRank(b) || byTargetId(a, b));
-    const single: Group[] = [];
-    const mergedByAction = new Map<Action, Group>();
-    for (const target of sorted) {
-      const merged = mergedByAction.get(target.action);
-      if (merged) {
-        merged.targets.push(target);
-        continue;
-      }
-      const group = { action: target.action, targets: [target] };
-      if (MERGED_ACTIONS.includes(target.action)) mergedByAction.set(target.action, group);
-      single.push(group);
-    }
-    const byCategory = limitSteps(single, (t) => `${t.action}|${t.category_code}`);
-    return limitSteps(byCategory, (t) => t.action);
-  }
-
-  const sorted = [...targets].sort(
-    (a, b) => ACTION_ORDER[a.action] - ACTION_ORDER[b.action] || byTargetId(a, b),
-  );
-  const groups = new Map<Action, Group>();
+function groupTargets(targets: Target[]): Group[] {
+  const sorted = [...targets].sort((a, b) => orderRank(a) - orderRank(b) || byTargetId(a, b));
+  const single: Group[] = [];
+  const mergedByAction = new Map<Action, Group>();
   for (const target of sorted) {
-    const action = HEAVY_ACTION[target.action];
-    const group = groups.get(action) ?? { action, targets: [] };
-    group.targets.push(target);
-    groups.set(action, group);
+    const merged = mergedByAction.get(target.action);
+    if (merged) {
+      merged.targets.push(target);
+      continue;
+    }
+    const group = { action: target.action, targets: [target] };
+    if (MERGED_ACTIONS.includes(target.action)) mergedByAction.set(target.action, group);
+    single.push(group);
   }
-  return [...groups.values()].sort((a, b) => ACTION_ORDER[a.action] - ACTION_ORDER[b.action]);
+  const byCategory = limitSteps(single, (t) => `${t.action}|${t.category_code}`);
+  return limitSteps(byCategory, (t) => t.action);
 }
 
 /**
@@ -137,25 +123,13 @@ function limitSteps(groups: Group[], keyOf: (target: Target) => string): Group[]
   return result;
 }
 
-/**
- * 미션 안의 물체 하나. heavy에서 원래 행동과 다른 미션에 합쳐졌거나 "한곳에 모아 두기" 미션이면
- * 합친 미션에 맞는 짧은 문구를 쓴다 (제자리를 정하지 않는 미션이라 VLM의 목적지 문장과 어긋나므로).
- */
-function itemFor(target: Target, groupAction: Action, heavy: boolean): StepItem {
-  const merged = heavy && (target.action !== groupAction || groupAction === "put_away");
-  const instruction = merged
-    ? (HEAVY_ITEM_INSTRUCTIONS[groupAction] ?? ACTION_DEFAULT_INSTRUCTIONS[groupAction])
-    : (target.instruction ?? ACTION_DEFAULT_INSTRUCTIONS[target.action]);
-  return { target_id: target.target_id, name: target.name, instruction };
-}
-
-/**
- * 미션 제목. light는 물체 이름(예: "계산기"), 묶었으면 이름 나열(예: "가위·풀"),
- * heavy는 합친 미션 제목(예: "보이는 쓰레기를 큰 봉투 하나에 담기").
- */
-function titleFor(group: Group, heavy: boolean): string {
-  if (!heavy) return mergedTitle(group.targets.map((t) => t.name));
-  return HEAVY_TITLES[group.action] ?? stepTitle(group.action, null);
+/** 미션 안의 물체 하나. VLM 문장을 쓰고, 없으면 행동별 기본 문구를 쓴다. */
+function itemFor(target: Target): StepItem {
+  return {
+    target_id: target.target_id,
+    name: target.name,
+    instruction: target.instruction ?? ACTION_DEFAULT_INSTRUCTIONS[target.action],
+  };
 }
 
 /** 개수대가 보여 실제로 설거지하는 대상인가 (VLM 문장으로 판단) */
@@ -163,19 +137,16 @@ function isWash(target: Target): boolean {
   return target.action === "to_sink" && (target.instruction ?? "").includes(WASH_KEYWORD);
 }
 
-function stepFor(group: Group, index: number, heavy: boolean): CoreStep {
-  const items = group.targets.map((t) => itemFor(t, group.action, heavy));
-  const groupInstruction = heavy
-    ? HEAVY_INSTRUCTIONS[group.action]
-    : group.targets.some(isWash)
-      ? WASH_INSTRUCTION
-      : undefined;
+function stepFor(group: Group, index: number): CoreStep {
+  const items = group.targets.map(itemFor);
+  const groupInstruction = group.targets.some(isWash) ? WASH_INSTRUCTION : undefined;
   return {
     step_id: `step-${index + 1}-${group.action}`,
     category_code: group.targets[0].category_code,
     action: group.action,
     target_ids: group.targets.map((t) => t.target_id),
-    title: titleFor(group, heavy),
+    // 물체 이름(예: "계산기"), 묶었으면 이름 나열(예: "가위·풀")
+    title: mergedTitle(group.targets.map((t) => t.name)),
     items,
     instruction:
       items.length === 1
@@ -184,55 +155,85 @@ function stepFor(group: Group, index: number, heavy: boolean): CoreStep {
   };
 }
 
-function difficultyOf(minMinutes: number, maxMinutes: number, heavy: boolean): Difficulty {
-  const middle = (minMinutes + maxMinutes) / 2;
-  const base: Difficulty =
-    middle <= DIFFICULTY_MINUTE_BOUNDS.easyMax
-      ? "easy"
-      : middle <= DIFFICULTY_MINUTE_BOUNDS.normalMax
-        ? "normal"
-        : "hard";
-  if (!heavy) return base;
-  return base === "easy" ? "normal" : "hard";
+function bboxArea(target: Target): number {
+  if (!target.bbox) return 0;
+  const [x1, y1, x2, y2] = target.bbox;
+  return (x2 - x1) * (y2 - y1);
 }
 
-/** 청소를 마친 뒤 보여줄 후속 안내 후보. 물체의 원래 행동으로 만든다. */
-function optionalTasksFor(targets: Target[], heavy: boolean): OptionalTask[] {
-  const byKind = new Map<OptionalTaskKind, Target[]>();
-  const add = (kind: OptionalTaskKind, matched: Target[]) => {
-    if (matched.length > 0) byKind.set(kind, matched);
+/**
+ * track2: 치웠을 때 티가 많이 나는 미션(impact)부터 maxSteps개를 고른다.
+ * 같으면 쓰레기 먼저, 그다음 사진에서 넓게 차지하는 것 먼저. 고른 미션은 원래 순서를 유지한다.
+ */
+function pickByImpact(
+  groups: Group[],
+  maxSteps: number,
+): { picked: Group[]; rest: Group[] } {
+  if (groups.length <= maxSteps) return { picked: groups, rest: [] };
+  const score = (group: Group) => ({
+    impact: Math.min(...group.targets.map((t) => IMPACT_RANK[t.impact] ?? IMPACT_RANK.medium)),
+    trash: TRASH_ACTIONS.includes(group.action) ? 0 : 1,
+    area: group.targets.reduce((sum, t) => sum + bboxArea(t), 0),
+  });
+  const ranked = groups
+    .map((group, index) => ({ index, ...score(group) }))
+    .sort((a, b) => a.impact - b.impact || a.trash - b.trash || b.area - a.area || a.index - b.index);
+  const keep = new Set(ranked.slice(0, maxSteps).map((r) => r.index));
+  return {
+    picked: groups.filter((_, index) => keep.has(index)),
+    rest: groups.filter((_, index) => !keep.has(index)),
   };
+}
 
-  for (const [kind, actions] of Object.entries(OPTIONAL_TASK_SOURCES)) {
-    // heavy에서는 분리배출·음식물을 따로 안내하지 않고 sort_later 하나로 미룬다.
-    if (heavy && (kind === "recycling" || kind === "food_waste")) continue;
-    add(
-      kind as OptionalTaskKind,
-      targets.filter((t) => actions?.includes(t.action)),
-    );
-  }
-  if (heavy) {
-    add(
-      "sort_later",
-      targets.filter((t) => HEAVY_ACTION[t.action] === "discard"),
-    );
-  }
-  add(
-    "medicine_disposal",
-    targets.filter((t) => t.category_code === "F-3"),
-  );
+function difficultyOf(minMinutes: number, maxMinutes: number): Difficulty {
+  const middle = (minMinutes + maxMinutes) / 2;
+  if (middle <= DIFFICULTY_MINUTE_BOUNDS.easyMax) return "easy";
+  if (middle <= DIFFICULTY_MINUTE_BOUNDS.normalMax) return "normal";
+  return "hard";
+}
 
+/** 청소를 마친 뒤 보여줄 후속 안내 후보. 계획에 그 행동의 미션이 있을 때만 만든다 (트랙별). */
+function optionalTasksFor(targets: Target[], track: Track): OptionalTask[] {
+  const byKind = new Map<OptionalTaskKind, Target[]>();
+  for (const [kind, actions] of Object.entries(OPTIONAL_TASK_SOURCES[track])) {
+    const matched = targets.filter((t) => actions?.includes(t.action));
+    if (matched.length > 0) byKind.set(kind as OptionalTaskKind, matched);
+  }
   return OPTIONAL_TASK_KINDS.filter((kind) => byKind.has(kind)).map((kind) => ({
     kind,
     target_ids: (byKind.get(kind) ?? []).sort(byTargetId).map((t) => t.target_id),
   }));
 }
 
+/** 예상 시간 = 대상마다 행동 × 양의 시간 범위 합. 설거지를 실제로 하면 식기 시간은 최소 5분. */
+function estimateSeconds(targets: Target[]): [number, number] {
+  let minSeconds = 0;
+  let maxSeconds = 0;
+  let sinkMin = 0;
+  let sinkMax = 0;
+  for (const target of targets) {
+    const [min, max] = TIME_RULES[target.action][target.quantity];
+    if (target.action === "to_sink") {
+      sinkMin += min;
+      sinkMax += max;
+    } else {
+      minSeconds += min;
+      maxSeconds += max;
+    }
+  }
+  if (targets.some(isWash)) {
+    sinkMin = Math.max(sinkMin, WASH_MIN_SECONDS[0]);
+    sinkMax = Math.max(sinkMax, WASH_MIN_SECONDS[1]);
+  }
+  return [minSeconds + sinkMin, maxSeconds + sinkMax];
+}
+
 /**
  * A의 분석 대상(targets)으로 기본 계획을 만든다.
- * - 1미션 = 같은 행동(+목적지)의 대상 묶음. 같은 대상을 두 미션에 넣지 않는다.
- * - 물체별 문장은 VLM 값을 쓰고, 없으면 행동별 기본 문구를 쓴다.
- * - 후속 안내(optional_tasks)는 기본 시간·난이도·완료율에 넣지 않는다.
+ * - 트랙은 청소 레벨 × 방 상태로 정한다 (TRACK_TABLE).
+ * - track2는 티 나는 미션만 골라 core_steps에 두고, 나머지는 extra_steps("여유 있으면")로 둔다.
+ *   쓰레기 미션이 두 종류 이상이면 첫 쓰레기 미션에 탈출구 문구(hint)를 붙인다.
+ * - 시간·난이도·후속 안내는 core_steps의 대상으로만 계산한다.
  */
 export function buildPlan(input: PlanInput): BuildPlanResult {
   if (validateRules().length > 0) return { ok: false, error: "rules_error" };
@@ -248,32 +249,20 @@ export function buildPlan(input: PlanInput): BuildPlanResult {
     return { ok: false, error: "no_applicable_targets" };
   }
 
-  const heavy = input.severity === "heavy";
-  const steps = groupTargets(input.targets, heavy).map((group, index) =>
-    stepFor(group, index, heavy),
-  );
+  const track = TRACK_TABLE[input.motivation_level][input.severity];
+  const groups = groupTargets(input.targets);
+  const steps = groups.map((group, index) => stepFor(group, index));
+  const { picked, rest } = pickByImpact(groups, TRACK_RULES[track].maxSteps);
+  const coreSteps = steps.filter((_, index) => picked.includes(groups[index]));
+  const extraSteps = steps.filter((_, index) => rest.includes(groups[index]));
 
-  // 예상 시간 = 대상마다 원래 행동 × 양의 시간 범위 합. 설거지를 실제로 하면 식기 시간은 최소 5분.
-  let minSeconds = 0;
-  let maxSeconds = 0;
-  let sinkMin = 0;
-  let sinkMax = 0;
-  for (const target of input.targets) {
-    const [min, max] = TIME_RULES[target.action][target.quantity];
-    if (target.action === "to_sink") {
-      sinkMin += min;
-      sinkMax += max;
-    } else {
-      minSeconds += min;
-      maxSeconds += max;
-    }
+  if (track === "track2") {
+    const trashSteps = coreSteps.filter((step) => TRASH_ACTIONS.includes(step.action));
+    if (trashSteps.length >= 2) trashSteps[0].hint = TRACK2_TRASH_HINT;
   }
-  if (input.targets.some(isWash)) {
-    sinkMin = Math.max(sinkMin, WASH_MIN_SECONDS[0]);
-    sinkMax = Math.max(sinkMax, WASH_MIN_SECONDS[1]);
-  }
-  minSeconds += sinkMin;
-  maxSeconds += sinkMax;
+
+  const coreTargets = picked.flatMap((group) => group.targets);
+  const [minSeconds, maxSeconds] = estimateSeconds(coreTargets);
   const estimatedMin = Math.max(1, Math.floor(minSeconds / 60));
   const estimatedMax = Math.max(estimatedMin, Math.ceil(maxSeconds / 60));
 
@@ -282,11 +271,13 @@ export function buildPlan(input: PlanInput): BuildPlanResult {
     plan: {
       plan_id: `plan-${input.analysis_request_id}`,
       rules_version: RULES_VERSION,
-      core_steps: steps,
-      optional_tasks: optionalTasksFor(input.targets, heavy),
-      difficulty: difficultyOf(estimatedMin, estimatedMax, heavy),
+      core_steps: coreSteps,
+      optional_tasks: optionalTasksFor(coreTargets, track),
+      difficulty: difficultyOf(estimatedMin, estimatedMax),
       estimated_minutes_min: estimatedMin,
       estimated_minutes_max: estimatedMax,
+      track,
+      extra_steps: extraSteps,
     },
   };
 }

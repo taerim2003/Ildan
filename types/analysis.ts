@@ -118,6 +118,13 @@ export type ContentState = (typeof CONTENT_STATES)[number];
  */
 export type Bbox = [number, number, number, number];
 
+/**
+ * 치웠을 때 사진이 얼마나 달라 보이는지 (VLM 판단). 청소 의지가 낮은 트랙이 할 일을 몇 개만 고를 때 쓴다.
+ * 값이 없거나 틀리면 medium으로 본다.
+ */
+export const IMPACTS = ["high", "medium", "low"] as const;
+export type Impact = (typeof IMPACTS)[number];
+
 /** 정리 대상 하나 (개별 물건 또는 같은 세부 품목의 가까운 묶음) */
 export type Target = {
   /** 현재 응답 안에서 유일한 ID (예: "t1") */
@@ -136,6 +143,8 @@ export type Target = {
   destination: string | null;
   /** 이 물체를 치우는 방법, 해요체 한 문장. VLM 값이 틀리면 null이고 앱이 행동별 기본 문구를 쓴다 */
   instruction: string | null;
+  /** 치웠을 때 사진이 얼마나 달라 보이는지 */
+  impact: Impact;
 };
 
 /** 구역명 area의 길이 제한 (앞뒤 공백 제거 후) */

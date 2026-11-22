@@ -32,7 +32,20 @@ export type CoreStep = {
   items: StepItem[];
   /** 한 줄 안내. 물체가 하나면 그 물체의 문장, 여럿이면 행동별 기본 문구 */
   instruction: string;
+  /** 할 일 아래에 작게 보여 줄 보조 안내 (예: 트랙2 쓰레기 탈출구). 없으면 생략 */
+  hint?: string;
 };
+
+/** 청소 의지 레벨 (온보딩 설문). low = 1단계, medium = 2단계, high = 3단계 */
+export const MOTIVATION_LEVELS = ["low", "medium", "high"] as const;
+export type MotivationLevel = (typeof MOTIVATION_LEVELS)[number];
+
+/**
+ * 안내 방식 트랙. 청소 레벨 × 방 상태로 정한다 (lib/plan/rules.ts의 TRACK_TABLE).
+ * track1: 지금 기본 안내(전부, 종류별 분리) / track2: 티 나는 것 몇 개만, 매 단계 응원
+ */
+export const TRACKS = ["track1", "track2"] as const;
+export type Track = (typeof TRACKS)[number];
 
 /** 후속 안내 종류 (B 명세 4절 "후속 안내 후보") */
 export const OPTIONAL_TASK_KINDS = [
@@ -63,14 +76,20 @@ export type PlanSnapshot = {
   difficulty: string;
   estimated_minutes_min: number;
   estimated_minutes_max: number;
+  /** 안내 트랙. 2026-11-22 이전에 저장된 계획에는 없으며, 없으면 track1로 본다 */
+  track?: Track;
+  /** 트랙2에서 고르지 않은 미션. 끝난 뒤 "여유 있으면 더 해 볼 것"으로만 보여 주고 완료율·시간에 넣지 않는다 */
+  extra_steps?: CoreStep[];
 };
 
 /** buildPlan의 입력 (A → 계획 생성). 구역명은 표시용이며 규칙 해석에 쓰지 않는다. */
 export type PlanInput = {
   session_id: string;
   confirmed_area_name: string;
-  /** heavy면 버릴 것·정리할 것을 크게 묶어 미션 수를 줄인다 */
+  /** AI가 본 방 상태. 청소 레벨과 함께 트랙을 정한다 */
   severity: Severity;
+  /** 온보딩 설문의 청소 의지 레벨. 저장된 값이 없으면 medium */
+  motivation_level: MotivationLevel;
   targets: Target[];
   analysis_request_id: string;
 };

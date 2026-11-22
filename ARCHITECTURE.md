@@ -60,7 +60,7 @@ app/ (화면)
 |---|---|---|
 | `status` | `ok` / `no_target` / `unreadable` | ok: 정리 대상 1개 이상. no_target: 판독은 되나 대상 없음(제외 품목만 있어도 포함). unreadable: 어둡거나 흐려 판독 불가 |
 | `area` | 한국어 구역명 또는 `null` | ok·no_target은 1~30자(예: "책상 위"). unreadable은 null. 사용자가 확인 화면에서 고칠 수 있음 |
-| `severity` | `light` / `heavy` 또는 `null` | 방 전체 정리 상태. heavy는 대상이 표면 대부분을 덮거나 여러 겹 쌓여 한 번에 치우기 버거운 상태. unreadable은 null. 사용자가 고르지 않고 자동 적용 |
+| `severity` | `light` / `heavy` 또는 `null` | 방 전체 정리 상태. heavy는 대상이 표면 대부분을 덮거나 여러 겹 쌓여 한 번에 치우기 버거운 상태. unreadable은 null. 사용자가 고르지 않고 자동 적용. 청소 레벨과 함께 트랙을 정하며, 쓰레기 종류 분리에는 영향을 주지 않음 |
 | `targets` | `Target[]` | ok는 1개 이상, 나머지는 빈 배열 |
 
 `Target` — 정리 대상 하나(개별 물건 또는 같은 세부 품목의 가까운 묶음)
@@ -76,24 +76,27 @@ app/ (화면)
 | `action` | `discard`(쓰레기봉투) / `discard_food`(음식물) / `recycle`(분리배출) / `to_sink`(설거지할 식기: 개수대가 보이면 설거지, 아니면 설거지통에) / `to_laundry`(빨래통으로) / `put_away`(제자리·수납) / `gather`(한곳에 모아 쌓기) / `straighten`(그 자리에서 정돈) |
 | `destination` | 옮길 곳의 짧은 한국어 이름(20자 이내) 또는 `null`. ① 사진에 실제로 보이는 알맞은 곳(예: "펜꽂이") ② 어디나 있는 여섯 곳(쓰레기봉투·음식물 봉투·분리배출함·개수대·빨래통·옷장)만 쓰고, 그 외(보이지 않는 서랍·선반·책장 등)는 `null` |
 | `instruction` | 이 물체를 치우는 방법, 해요체 한 문장(40자 이내) 또는 `null`(검사 실패 → 앱이 `action`별 기본 문구 사용). `destination`이 `null`이면 장소 이름 없이 지금 있는 자리(책상 위, 바닥 등)에서 치우는 행동만 씀. 물체 이름으로 시작하지 않고(이름은 화면에 따로 보임), 하나뿐인 물건에 "모아"를 쓰지 않음 |
+| `impact` | `high` / `medium` / `low` | 치웠을 때 사진이 얼마나 달라 보이는지(크기만으로 정하지 않음). track2가 미션을 고를 때 씀. 값이 없거나 틀리면 `medium` |
 
 - 코드 `A-5`(액체류)·`C-2`(세탁물)는 파생 안내, `I-1`(대형 가구·가전)은 제외 품목이라 VLM이 출력하지 않습니다.
 - 사용자는 촬영 전에 방 종류나 구역을 고르지 않습니다. 사진만 보내고 VLM이 구역명을 붙입니다.
 - 앱 ↔ 중계 서버: `AnalyzeRequest { imageBase64 }` → `AnalyzeResponse` (`{ ok: true, result }` 또는 `{ ok: false, error: "invalid_input" | "analysis_failed" }`). unreadable도 `ok: true`로 옵니다.
-- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft.15`)입니다. draft.12부터 **원칙 + 이유 + 좋음/나쁨 예시** 형식이며(여섯 원칙: 원래 상태와 다른 것만 / 근거가 보일 때만 단정 / 단계 = 한 번에 끝내는 일 / 갈 곳은 장면에서 / 바로 움직일 수 있는 문장 / 치울 순서), 예시는 테스트 사진에 없는 물건으로 씁니다(과적합 방지). 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
+- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft.17`)입니다. draft.12부터 **원칙 + 이유 + 좋음/나쁨 예시** 형식이며(여섯 원칙: 원래 상태와 다른 것만 / 근거가 보일 때만 단정 / 단계 = 한 번에 끝내는 일 / 갈 곳은 장면에서 / 바로 움직일 수 있는 문장 / 치울 순서), 예시는 테스트 사진에 없는 물건으로 씁니다(과적합 방지). 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
 - 출력 검사(`lib/ai/validate.ts`): 필수 키·코드·선택지(`severity`·`action` 포함), `target_id` 중복, status와 targets의 일관성을 확인하고 하나라도 틀리면 응답 전체를 무효로 봅니다. 무효 응답을 no_target으로 바꾸지 않습니다. bbox만 틀리면 그 대상의 bbox를 null로, `name`·`destination`·`instruction`만 틀리면(빈 값·길이 초과·여러 줄) 그 값만 대체하거나 null로 둡니다.
 - VLM은 Claude Sonnet 5.5입니다(`server/src/vlm.ts`). 프롬프트(`lib/ai/prompt.ts` 원문)는 `system`에 두고 프롬프트 캐시를 걸며, 사진은 `messages`로 보냅니다. 출력은 구조화 출력(JSON 스키마)으로 고정하고, 생각(thinking)은 끄고(`between_tools`) 노력 수준은 `medium`입니다. 안전 분류기가 거절하면 서버 측 대체 모델(`fallbacks: "default"`)로 다시 실행됩니다. Claude는 bbox를 처음부터 0~1로 돌려줍니다(제공자를 바꾸면 좌표 단위를 다시 확인합니다).
 
 ### `PlanSnapshot` / `CoreStep` — 청소 계획 (`types/plan.ts`)
 
-- `buildPlan(PlanInput)` → `PlanSnapshot`. 입력은 `session_id`, `confirmed_area_name`(표시용), `severity`, `targets`, `analysis_request_id`.
-- `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`. A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다.
-- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목. light는 물체 이름, 예: "계산기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 행동별 기본 문구). 화면은 물체가 하나면 제목 + 할 일, 여럿(쓰레기·설거지 합치기, heavy, 10개 초과로 묶음)이면 제목 + 미션 할 일 한 번 + 물체 이름 목록(같은 이름은 한 번).
-- `OptionalTask`: 일반 쓰레기 배출 / 분리수거 / 음식물 배출 / 설거지 / 폐의약품 처리 / 빨래 / 미룬 분리배출(heavy). 물체의 원래 `action`으로 만들고(폐의약품은 `F-3`), 청소를 마친 화면에서 "해당한다면" 조건부 안내만 하며 완료율·시간에 넣지 않습니다. 문구는 `rules.ts`의 `OPTIONAL_TASK_COPY`.
+- `buildPlan(PlanInput)` → `PlanSnapshot`. 입력은 `session_id`, `confirmed_area_name`(표시용), `severity`, `motivation_level`(온보딩 청소 의지 `low`/`medium`/`high`, 없으면 `medium`. 타입 `MotivationLevel`은 `types/plan.ts`에 있고 `lib/db/cleaningMotivation.ts`가 다시 내보냄), `targets`, `analysis_request_id`.
+- `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`, `track`(`track1`/`track2`, 2026-11-22 이전 기록에는 없으며 없으면 `track1`), `extra_steps`(track2에서 고르지 않은 미션, 끝난 뒤 "여유 있으면 더 해 볼 것"으로만 보이고 완료율·시간에 넣지 않음). A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다.
+- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목. light는 물체 이름, 예: "계산기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 행동별 기본 문구), `hint`(선택, 할 일 아래 작은 보조 안내. 예: track2 쓰레기 탈출구). 화면은 물체가 하나면 제목 + 할 일, 여럿(쓰레기·설거지 합치기, 10개 초과로 묶음)이면 제목 + 미션 할 일 한 번 + 물체 이름 목록(같은 이름은 한 번).
+- `OptionalTask`: 종류 목록은 그대로지만 지금 만드는 것은 트랙별로 다음뿐입니다. track1: 쓰레기 미션이 있으면 쓰레기 봉투 배출. track2: 여기에 재활용 미션이 있으면 분리수거 도전, 식기 미션이 있으면 설거지 도전. `core_steps`에 그 행동의 미션이 있을 때만 만들고, 청소를 마친 화면에서만 보여 주며 완료율·시간에 넣지 않습니다. 문구는 `rules.ts`의 `OPTIONAL_TASK_COPY`.
 - 미션 제목·기본 문구·순서·시간과 난이도 규칙은 코드가 아니라 `lib/plan/rules.ts`에 둡니다. 물체별 문장은 VLM이 줍니다.
-- **시간·난이도 수치는 가정값입니다** (규칙 버전은 `rules_version`에 기록, 지금 `draft-3`). B의 UT 결과로 바꿉니다. 시간 = 대상마다 원래 `action` × `quantity`의 [최소, 최대]초 합(실제로 설거지하는 미션이 있으면 식기 시간은 최소 5~10분, VLM 문장에 "설거지해"가 있으면 설거지로 봄), 난이도는 예상 시간 범위의 가운데 값으로 10분 이하 `easy` / 30분 이하 `normal` / 초과 `hard`, heavy면 한 단계 올립니다.
-- 미션 생성(light): **물체(대상) 하나 = 미션 하나**이고 제목은 물체 이름입니다(예: "계산기", "바나나"). 같은 종류 여러 개(예: 볼펜 여러 자루)는 VLM이 처음부터 한 대상("볼펜")으로 묶습니다. 단, 쓰레기(`discard_food`·`discard`·`recycle`)와 설거지(`to_sink`)는 대상이 몇 개든 행동별로 미션 하나로 합칩니다. 순서는 쓰레기(음식물 → 일반 → 분리배출) → 나머지(VLM이 나열한 순서: 위에 쌓인 것·바닥·작은 것 먼저, 수납 장소 안 정리는 뒤) → 침구(`C-4`) → 설거지(항상 마지막). 미션이 `MAX_CORE_STEPS`(10개)를 넘으면 같은 행동·품목 코드끼리 먼저 묶고, 그래도 넘으면 같은 행동끼리 묶습니다. 묶은 미션의 제목은 이름 나열(예: "가위·풀", 20자를 넘으면 "가위 외 2개")이고 미션 할 일 아래에 물체 이름 목록을 보여 줍니다. 내용물 확인(`A-5`)·세탁물(`C-2`) 미션은 따로 만들지 않고 물체별 문장에서 안내합니다.
-- 미션 생성(heavy): 버릴 것(`discard`·`discard_food`·`recycle`)은 "보이는 쓰레기를 큰 봉투 하나에 담기" 하나로, 정리할 것(`put_away`·`gather`·`straighten`)은 "남은 물건은 한곳에 모아 두기" 하나로 묶어 미션을 최대 4개로 줄입니다. 합친 미션의 물체 문구는 짧은 공통 문구를 씁니다.
+- **시간·난이도 수치는 가정값입니다** (규칙 버전은 `rules_version`에 기록, 지금 `draft-4`). B의 UT 결과로 바꿉니다. 시간 = 대상마다 원래 `action` × `quantity`의 [최소, 최대]초 합(실제로 설거지하는 미션이 있으면 식기 시간은 최소 5~10분, VLM 문장에 "설거지해"가 있으면 설거지로 봄), 난이도는 예상 시간 범위의 가운데 값으로 10분 이하 `easy` / 30분 이하 `normal` / 초과 `hard`입니다. 시간·난이도는 `core_steps`의 대상으로만 계산합니다.
+- 미션 생성: **물체(대상) 하나 = 미션 하나**이고 제목은 물체 이름입니다(예: "계산기", "바나나"). 같은 종류 여러 개(예: 볼펜 여러 자루)는 VLM이 처음부터 한 대상("볼펜")으로 묶습니다. 단, 쓰레기(`discard_food`·`discard`·`recycle`)와 설거지(`to_sink`)는 대상이 몇 개든 행동별로 미션 하나로 합칩니다. 순서는 쓰레기(음식물 → 일반 → 분리배출) → 나머지(VLM이 나열한 순서: 위에 쌓인 것·바닥·작은 것 먼저, 수납 장소 안 정리는 뒤) → 침구(`C-4`) → 설거지(항상 마지막). 미션이 `MAX_CORE_STEPS`(10개)를 넘으면 같은 행동·품목 코드끼리 먼저 묶고, 그래도 넘으면 같은 행동끼리 묶습니다. 묶은 미션의 제목은 이름 나열(예: "가위·풀", 20자를 넘으면 "가위 외 2개")이고 미션 할 일 아래에 물체 이름 목록을 보여 줍니다. 내용물 확인(`A-5`)·세탁물(`C-2`) 미션은 따로 만들지 않고 물체별 문장에서 안내합니다.
+- 트랙(`rules.ts`의 `TRACK_TABLE`, 피그마 결정 트리): 청소 레벨 × 방 상태. `low` → 항상 track2, `medium` → light면 track1·heavy면 track2, `high` → 항상 track1. 예전 heavy 모드(미션을 크게 합침)는 없앴습니다.
+  - track1: 지금 기본 안내 그대로(전부, 쓰레기는 종류별). 응원은 완료 2번째마다.
+  - track2: `impact`가 큰 미션부터 최대 3개만 `core_steps`에 둡니다(같으면 쓰레기 먼저, 그다음 bbox 넓이 순, 보여 주는 순서는 원래 순서). 나머지는 `extra_steps`. 쓰레기 미션이 두 종류 이상이면 첫 쓰레기 미션에 `hint` "나누기 힘들면 일단 큰 쓰레기봉투 하나에 모아 두어도 괜찮아요"를 붙입니다. 응원은 매 미션, 짧은 문구(`photoFlowCopy.ts`의 `stepCheerMessagesTrack2`).
 - 같은 입력이면 같은 계획(`plan_id` = `plan-<analysis_request_id>`)입니다.
 
 ### `CleanSession` / `NoTargetRecord` — 기기에 저장하는 기록 (`types/session.ts`)
@@ -137,6 +140,6 @@ app/ (화면)
 - `app/index.tsx` shows three motivation questions and a nickname-personalized photo privacy reassurance screen before the home screen for a new user. A saved nickname identifies a returning user, who goes directly to the home screen.
 - Add `?previewOnboarding=1` to the home URL to preview first-run onboarding without changing saved profile data.
 - `lib/db/cleaningMotivation.ts` stores the three answers and their majority level (`low`, `medium`, `high`) in AsyncStorage. A three-way tie defaults to `medium`.
-- `lib/plan/motivationCopy.ts` owns the questions, choices, and level-specific guidance. `app/guide.tsx` reads the saved level and displays its guidance with each cleaning step.
+- `lib/plan/motivationCopy.ts` owns the questions, choices, and level-specific guidance. `app/guide.tsx` reads the saved level and displays its guidance with each cleaning step. `app/confirm.tsx` also passes the level to `buildPlan` to choose the track.
 - `assets/ssukssak-cheering-mascot.png` is the single-character transparent illustration used on the privacy reassurance screen; `app/index.tsx` gives it a small cheering bounce.
 - `assets/ssukssak-completion-pose-*.png` are flat-vector cheering poses for the cleaning completion screen. `app/guide.tsx` selects a different pose on each visit and gives it a gentle bounce; the natural-sized thumbs-up hand moves subtly between two frames.

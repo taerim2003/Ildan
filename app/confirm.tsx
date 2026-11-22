@@ -9,6 +9,7 @@ import {
 	TextInput,
 	View,
 } from "react-native";
+import { getCleaningMotivation } from "../lib/db/cleaningMotivation";
 import { confirmRecord } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
@@ -89,10 +90,16 @@ export default function ConfirmArea() {
 				analysis_request_id: param(params.analysisRequestId),
 				prompt_version: param(params.promptVersion),
 			};
+			// 청소 레벨은 트랙 판정에만 쓰므로, 못 읽으면 중간(medium)으로 보고 계속한다.
+			const motivation = await getCleaningMotivation().catch((error) => {
+				console.error(error);
+				return null;
+			});
 			const built = buildPlan({
 				session_id: recordId,
 				confirmed_area_name: confirmedArea,
 				severity: analysis.severity,
+				motivation_level: motivation?.level ?? "medium",
 				targets: analysis.targets,
 				analysis_request_id: param(params.analysisRequestId),
 			});

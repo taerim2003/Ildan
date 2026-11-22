@@ -33,7 +33,7 @@ import {
 	GUIDE_COPY,
 	PHOTO_FLOW_COPY,
 } from "../lib/plan/photoFlowCopy";
-import { OPTIONAL_TASK_COPY } from "../lib/plan/rules";
+import { OPTIONAL_TASK_COPY, TRACK_RULES } from "../lib/plan/rules";
 import {
 	applyStepAction,
 	countSteps,
@@ -126,8 +126,7 @@ function nextStepCheerPoseIndex(): number {
 	return nextIndex;
 }
 
-function nextStepCheerMessageIndex(): number {
-	const count = GUIDE_COPY.stepCheerMessages.length;
+function nextStepCheerMessageIndex(count: number): number {
 	const offset =
 		previousStepCheerMessageIndex === null
 			? Math.floor(Math.random() * count)
@@ -204,6 +203,12 @@ export default function Guide() {
 	}, [sessionId]);
 
 	const plan = session?.plan_snapshot;
+	// 트랙이 없는 예전 계획은 track1로 본다
+	const track = plan?.track ?? "track1";
+	const cheerMessages =
+		track === "track2"
+			? GUIDE_COPY.stepCheerMessagesTrack2
+			: GUIDE_COPY.stepCheerMessages;
 	const counts = useMemo(
 		() => (session ? countSteps(session) : null),
 		[session],
@@ -305,8 +310,13 @@ export default function Guide() {
 
 	const handleStepAction = async (action: StepAction) => {
 		if (!session || busy || !session.current_step_id) return;
+		// 응원은 트랙별로 N번째 완료마다 (track1 2번째마다, track2 매번)
+		const completedSoFar = Object.values(session.step_states).filter(
+			(state) => state === "completed",
+		).length;
+		const cheerTurn = (completedSoFar + 1) % TRACK_RULES[track].cheerEvery === 0;
 		const cheerAnimation =
-			action === "completed" && session.before_photo_uri
+			action === "completed" && session.before_photo_uri && cheerTurn
 				? showStepCheer()
 				: null;
 		setBusy(true);
@@ -360,7 +370,7 @@ export default function Guide() {
 		stepCheerMotion.setValue(0);
 		setStepCheer({
 			poseIndex: nextStepCheerPoseIndex(),
-			messageIndex: nextStepCheerMessageIndex(),
+			messageIndex: nextStepCheerMessageIndex(cheerMessages.length),
 		});
 		return new Promise<void>((resolve) => {
 			stepCheerResolve.current = resolve;
@@ -531,7 +541,7 @@ export default function Guide() {
 							/>
 							<View style={styles.stepCheerMessageBubble}>
 								<Text style={styles.stepCheerMessage}>
-									{GUIDE_COPY.stepCheerMessages[stepCheer.messageIndex]}
+									{cheerMessages[stepCheer.messageIndex % cheerMessages.length]}
 								</Text>
 							</View>
 						</Animated.View>
@@ -673,6 +683,35 @@ export default function Guide() {
 							))}
 						</View>
 					) : null}
+					{plan.extra_steps && plan.extra_steps.length > 0 ? (
+						// track2에서 고르지 않은 미션. 해도 되고 안 해도 된다 (완료율에 넣지 않음)
+						<View style={styles.tips}>
+							<Text
+								lineBreakStrategyIOS="hangul-word"
+								textBreakStrategy="highQuality"
+								style={[
+									styles.tipsTitle,
+									Platform.OS === "web"
+										? KEEP_KOREAN_WORDS_TOGETHER
+										: undefined,
+								]}
+							>
+								{GUIDE_COPY.extraStepsTitle}
+							</Text>
+							<Text
+								lineBreakStrategyIOS="hangul-word"
+								textBreakStrategy="highQuality"
+								style={[
+									styles.tip,
+									Platform.OS === "web"
+										? KEEP_KOREAN_WORDS_TOGETHER
+										: undefined,
+								]}
+							>
+								{plan.extra_steps.map((step) => step.title).join(" · ")}
+							</Text>
+						</View>
+					) : null}
 				</View>
 			) : currentStep ? (
 				<View style={[styles.stepCard, compact && styles.compactStepCard]}>
@@ -762,6 +801,19 @@ export default function Guide() {
 							</ScrollView>
 						</>
 					)}
+					{currentStep.hint ? (
+						// 보조 안내 (예: track2 쓰레기 탈출구 문구)
+						<Text
+							lineBreakStrategyIOS="hangul-word"
+							textBreakStrategy="highQuality"
+							style={[
+								styles.stepHint,
+								Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+							]}
+						>
+							{currentStep.hint}
+						</Text>
+					) : null}
 				</View>
 			) : (
 				<View style={styles.stepCard}>
@@ -990,6 +1042,7 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 15,
 		paddingVertical: 13,
 	},
+	stepHint: { color: "#44574B", fontSize: 13, lineHeight: 20, marginTop: 8, paddingHorizontal: 4 },
 	itemList: { flexGrow: 0 },
 	item: {
 		paddingVertical: 8,
