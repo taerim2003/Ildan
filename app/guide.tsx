@@ -725,37 +725,42 @@ export default function Guide() {
 						{withoutPeriods(currentStep.instruction)}
 						</Text>
 					) : (
-						// heavy 모드에서 합친 미션: 물체별 이름과 할 일
-						<ScrollView style={styles.itemList}>
-							{currentStep.items.map((item) => (
-								<View key={item.target_id} style={styles.item}>
-									<Text
-										lineBreakStrategyIOS="hangul-word"
-										textBreakStrategy="highQuality"
-										style={[
-											styles.itemName,
-											Platform.OS === "web"
-												? KEEP_KOREAN_WORDS_TOGETHER
-												: undefined,
-										]}
-									>
-										{item.name}
-									</Text>
-									<Text
-										lineBreakStrategyIOS="hangul-word"
-										textBreakStrategy="highQuality"
-										style={[
-											styles.itemInstruction,
-											Platform.OS === "web"
-												? KEEP_KOREAN_WORDS_TOGETHER
-												: undefined,
-										]}
-									>
-										{withoutPeriods(item.instruction)}
-									</Text>
-								</View>
-							))}
-						</ScrollView>
+						// 합친 미션(쓰레기·설거지·heavy): 할 일은 한 번만, 아래에는 물체 이름만 (같은 이름은 한 번)
+						<>
+							<Text
+								lineBreakStrategyIOS="hangul-word"
+								textBreakStrategy="highQuality"
+								style={[
+									styles.stepInstruction,
+									Platform.OS === "web" ? KEEP_KOREAN_WORDS_TOGETHER : undefined,
+								]}
+							>
+								{withoutPeriods(currentStep.instruction)}
+							</Text>
+							<ScrollView style={styles.itemList}>
+								{currentStep.items
+									.filter(
+										(item, index, items) =>
+											items.findIndex((other) => other.name === item.name) === index,
+									)
+									.map((item) => (
+										<View key={item.target_id} style={styles.item}>
+											<Text
+												lineBreakStrategyIOS="hangul-word"
+												textBreakStrategy="highQuality"
+												style={[
+													styles.itemName,
+													Platform.OS === "web"
+														? KEEP_KOREAN_WORDS_TOGETHER
+														: undefined,
+												]}
+											>
+												{item.name}
+											</Text>
+										</View>
+									))}
+							</ScrollView>
+						</>
 					)}
 				</View>
 			) : (
@@ -992,12 +997,6 @@ const styles = StyleSheet.create({
 		borderBottomColor: "#D7E5DA",
 	},
 	itemName: { color: "#117354", fontSize: 15, fontWeight: "700" },
-	itemInstruction: {
-		color: "#44574B",
-		fontSize: 16,
-		lineHeight: 25,
-		marginTop: 3,
-	},
 	completionMascot: { width: 200, height: 240, marginBottom: 6 },
 	compactCompletionMascot: { width: 145, height: 174 },
 	completionConfetti: { color: "#E9A848", fontSize: 22, marginTop: 4 },

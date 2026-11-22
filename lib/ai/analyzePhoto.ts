@@ -9,15 +9,15 @@ import { parseAnalysisResult } from "./validate";
 
 const MAX_SIDE_PX = 1024;
 const JPEG_QUALITY = 0.7;
-// 분석 대기 제한 (A 명세 A-02): 요청 시작부터 응답 검증까지 15초
-const TIMEOUT_MS = 15_000;
+// 분석 대기 제한 (A 명세 A-02): 요청 시작부터 응답 검증까지 30초 (물건이 많으면 서버 응답만 12초 넘게 걸려 15초에서 늘림)
+const TIMEOUT_MS = 30_000;
 // 배포된 분석 중계 서버. 비밀값이 아니다. 다른 서버를 쓸 때만 .env의 EXPO_PUBLIC_ANALYZE_URL로 바꾼다.
 const DEFAULT_ANALYZE_URL = "https://ildan-analyze.ildan.workers.dev";
 
 export type AnalyzeErrorReason =
   | "image" // 사진을 읽거나 줄이지 못함
   | "network" // 오프라인 등으로 서버에 닿지 못함
-  | "timeout" // 15초 안에 응답이 없음
+  | "timeout" // 30초 안에 응답이 없음
   | "server" // 서버가 실패 응답을 줌
   | "invalid_result"; // 응답이 데이터 계약과 맞지 않음
 
