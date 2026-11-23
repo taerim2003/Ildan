@@ -22,7 +22,9 @@ import {
 	VIEWPORT_COLORS,
 } from "../lib/ui/viewport";
 
-const ViewportContext = createContext(APP_VIEWPORT);
+const ViewportContext = createContext<{ width: number; height: number }>(
+	APP_VIEWPORT,
+);
 const VIEWPORT_FRAME = { x: 0, y: 0, ...APP_VIEWPORT };
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -43,6 +45,12 @@ export function AppViewport({
 		available?.width ?? window.width,
 		available?.height ?? window.height,
 	);
+	const fillMobileWeb = Platform.OS === "web" && window.width <= 600;
+	const availableWidth = available?.width ?? window.width;
+	const canvasWidth = fillMobileWeb
+		? availableWidth / (frame.scale || 1)
+		: APP_VIEWPORT.width;
+	const frameWidth = fillMobileWeb ? availableWidth : frame.width;
 	const onLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
 		setAvailable((previous) =>
 			previous?.width === layout.width && previous.height === layout.height
@@ -59,7 +67,7 @@ export function AppViewport({
 				<View
 					style={[
 						styles.frame,
-						{ width: frame.width, height: frame.height },
+						{ width: frameWidth, height: frame.height },
 						Platform.OS === "web" && window.width > 600 && styles.desktopFrame,
 					]}
 				>
@@ -67,11 +75,28 @@ export function AppViewport({
 						style={[
 							styles.canvas,
 							transparent && styles.transparent,
-							{ transform: [{ scale: frame.scale }] },
+							{ width: canvasWidth, transform: [{ scale: frame.scale }] },
 						]}
 					>
-						<ViewportContext.Provider value={APP_VIEWPORT}>
-							<SafeAreaFrameContext.Provider value={VIEWPORT_FRAME}>
+						<ViewportContext.Provider
+							value={
+								fillMobileWeb
+									? { width: canvasWidth, height: APP_VIEWPORT.height }
+									: APP_VIEWPORT
+							}
+						>
+							<SafeAreaFrameContext.Provider
+								value={
+									fillMobileWeb
+										? {
+												x: 0,
+												y: 0,
+												width: canvasWidth,
+												height: APP_VIEWPORT.height,
+											}
+										: VIEWPORT_FRAME
+								}
+							>
 								<SafeAreaInsetsContext.Provider value={ZERO_INSETS}>
 									{children}
 								</SafeAreaInsetsContext.Provider>
