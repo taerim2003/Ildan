@@ -335,13 +335,8 @@ export default function Guide() {
 	const handleStepAction = async (action: StepAction) => {
 		if (!session || busy || !session.current_step_id) return;
 		// 응원은 트랙별로 N번째 완료마다 (track1 2번째마다, track2 매번)
-		const completedSoFar = Object.values(session.step_states).filter(
-			(state) => state === "completed",
-		).length;
-		const cheerTurn =
-			(completedSoFar + 1) % TRACK_RULES[track].cheerEvery === 0;
 		const cheerAnimation =
-			action === "completed" && session.before_photo_uri && cheerTurn
+			action === "completed" && session.before_photo_uri
 				? showStepCheer()
 				: null;
 		setBusy(true);
@@ -1012,8 +1007,8 @@ const styles = StyleSheet.create({
 		marginBottom: 10,
 		overflow: "hidden",
 	},
-	stepCardScroll: { flex: 1, minHeight: 0 },
-	stepCardContent: { padding: 20 },
+	stepCardScroll: { flex: 1, minHeight: 0, width: "100%" },
+	stepCardContent: { alignSelf: "stretch", flexGrow: 1, padding: 20 },
 	compactStepCard: { padding: 16 },
 	stepRibbon: {
 		alignSelf: "flex-start",

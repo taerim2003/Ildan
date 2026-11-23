@@ -605,9 +605,17 @@ export default function Home() {
 			<View style={styles.homeBadge}>
 				<Text style={styles.homeBadgeText}>🌱 오늘도 쓱싹</Text>
 			</View>
-			<Text variant="encouragement" style={styles.greeting}>
-				{HOME_COPY.greetingWithName(nickname)}
-			</Text>
+			{HOME_COPY.greetingWithName(nickname)
+				.split("\n")
+				.map((line, index) => (
+					<Text
+						key={`${index}-${line}`}
+						variant="encouragement"
+						style={styles.greeting}
+					>
+						{line}
+					</Text>
+				))}
 			<View style={styles.homeActions}>
 				<Link href="/camera" asChild>
 					<Pressable
