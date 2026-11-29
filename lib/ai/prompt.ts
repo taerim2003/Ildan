@@ -6,7 +6,7 @@
 
 import { CATEGORY_CODES, CATEGORY_NAMES } from "../../types/analysis";
 
-export const PROMPT_VERSION = "A-photo-v0.4-draft.20";
+export const PROMPT_VERSION = "A-photo-v0.4-draft.21";
 
 const CODE_LIST = CATEGORY_CODES.map(
   (code) => `- ${code} ${CATEGORY_NAMES[code]}`,
@@ -182,6 +182,7 @@ liquid와 food 각각 다음 중 하나다.
 ## 위치 bbox
 - 방향 보정 원본 사진의 좌상단 (0,0), 우하단 (1,1) 기준 [x1,y1,x2,y2]다. 0≤x1<x2≤1, 0≤y1<y2≤1. 분석용 사진은 원본과 같은 범위·비율이다.
 - 사용자가 손댈 부분만 감싼다. 박스는 사용자에게 "여기"를 가리키는 표시라서, 넓으면 어디를 치우라는지 알 수 없다. 가늘고 긴 것(전선·끈)은 뭉친 부분만, 묶은 target은 그 물건들만 감싼다.
+- 박스 안에 이 target이 아닌 물건이 넓게 들어가면, 같은 종류라도 위치마다 target을 나눠 각각 작은 박스로 감싼다(원칙 3). 같은 종류를 한 단계로 합치는 일은 앱이 하므로 나눠도 단계가 늘지 않는다.
 - 신뢰할 수 없거나 검출하지 못하면 null이다. 좌표만 실패했다고 사진 전체를 unreadable로 하지 않는다.
 
 ## 이름 name
