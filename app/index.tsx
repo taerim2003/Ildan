@@ -283,10 +283,10 @@ export default function Home() {
 
 	const handleFinishOnboarding = async () => {
 		try {
-			if (!previewOnboarding) {
-				await saveCleaningMotivation(motivationAnswers);
-				await saveNickname(nickname);
-			}
+			// 설문 답은 "온보딩 다시 보기"에서도 저장한다 (다시 답하면 다음 계획부터 반영).
+			// 닉네임은 다시 보기에서 빈칸으로 시작하므로 처음 온보딩 때만 저장한다.
+			await saveCleaningMotivation(motivationAnswers);
+			if (!previewOnboarding) await saveNickname(nickname);
 			setIntroStage("home");
 		} catch (error) {
 			console.error(error);
