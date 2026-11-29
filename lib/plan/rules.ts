@@ -2,10 +2,10 @@
 // 물체별 치우는 방법은 VLM이 대상마다 준다. 여기에는 미션 제목, VLM 문장이 없을 때의 기본 문구,
 // 순서, 시간표, 난이도, 후속 안내 문구를 둔다. 시간·난이도 수치는 UT 전 가정값(draft-1)이다.
 
-import type { Action, Impact, Quantity, Severity } from "../../types/analysis";
+import type { Action, CategoryCode, Impact, Quantity, Severity } from "../../types/analysis";
 import type { MotivationLevel, OptionalTaskKind, Track } from "../../types/plan";
 
-export const RULES_VERSION = "draft-4";
+export const RULES_VERSION = "draft-5";
 
 /** 미션 순서 (숫자가 작을수록 먼저). 음식물 → 일반 → 재활용 → 빨래 → 제자리 → 정돈 → 설거지(항상 마지막) */
 export const ACTION_ORDER: Record<Action, number> = {
@@ -29,6 +29,12 @@ export const BEDDING_CATEGORY = "C-4";
 /** light 모드에서 대상이 몇 개든 미션 하나로 합치는 행동 (쓰레기와 설거지) */
 export const MERGED_ACTIONS: readonly Action[] = ["discard_food", "discard", "recycle", "to_sink"];
 
+/**
+ * 프롬프트가 고정 문구를 주는 품목 (옷, 약, 화장품). 떨어진 곳에 있어도 행동이 같으면 미션 하나로 합친다.
+ * 같은 문장이 여러 미션에 되풀이되지 않게 하려는 것이다. 쓰레기·식기의 고정 문구는 MERGED_ACTIONS가 이미 합친다.
+ */
+export const MERGED_CATEGORIES: readonly CategoryCode[] = ["C-1", "F-3", "F-1"];
+
 /** 개수대가 보여 실제로 설거지하는 미션. VLM 문장에 이 말이 있으면 설거지로 보고 최소 시간을 잡는다. */
 export const WASH_KEYWORD = "설거지해";
 export const WASH_INSTRUCTION = "개수대에서 설거지해요";
@@ -36,7 +42,7 @@ export const WASH_INSTRUCTION = "개수대에서 설거지해요";
 export const WASH_MIN_SECONDS: readonly [min: number, max: number] = [300, 600];
 
 /**
- * VLM 문장이 없거나 검사를 통과하지 못했을 때 쓰는 행동별 기본 문구 (40자 이내).
+ * VLM 문장이 없거나 검사를 통과하지 못했을 때 쓰는 행동별 기본 문구 (80자 이내).
  * 물건 하나에도 쓰이므로 "모아" 같은 여러 개 전제 표현은 gather에만 쓴다.
  */
 export const ACTION_DEFAULT_INSTRUCTIONS: Record<Action, string> = {
@@ -45,7 +51,7 @@ export const ACTION_DEFAULT_INSTRUCTIONS: Record<Action, string> = {
   recycle: "분리수거 가방에 재활용 쓰레기를 넣어요",
   to_sink: "설거지통에 넣어요",
   to_laundry: "빨래통에 넣어요",
-  put_away: "제자리에 둬요",
+  put_away: "원래 두는 곳으로 옮겨요",
   gather: "흩어진 것을 한곳에 모아요",
   straighten: "반듯하게 정리해요",
 };
@@ -55,11 +61,25 @@ export const ACTION_DEFAULT_INSTRUCTIONS: Record<Action, string> = {
 /** 기본 미션 최대 개수. 넘으면 같은 행동·품목 코드끼리, 그래도 넘으면 같은 행동끼리 묶는다. */
 export const MAX_CORE_STEPS = 10;
 
-/** 묶은 미션 제목. 이름이 짧으면 나열하고(예: "가위·풀"), 길면 "가위 외 2개" */
+/** 묶은 미션 제목의 최대 길이. 넘으면 "가위 외 2개"로 줄인다. */
+export const MERGED_TITLE_MAX_LENGTH = 20;
+
+/**
+ * 이름 목록을 한국어 표기로 잇는다. 둘이면 "가위 및 풀", 셋 이상이면 "가위, 풀, 자".
+ * 묶은 미션 제목과 화면의 미션 목록에 쓴다.
+ */
+export function joinNames(names: string[]): string {
+  const unique = [...new Set(names)];
+  return unique.length === 2 ? `${unique[0]} 및 ${unique[1]}` : unique.join(", ");
+}
+
+/** 묶은 미션 제목. 이름을 모두 잇고(joinNames), 길면 "가위 외 2개" */
 export function mergedTitle(names: string[]): string {
   const unique = [...new Set(names)];
-  const joined = unique.join("·");
-  return joined.length <= 20 ? joined : `${unique[0]} 외 ${unique.length - 1}개`;
+  const joined = joinNames(unique);
+  return joined.length <= MERGED_TITLE_MAX_LENGTH
+    ? joined
+    : `${unique[0]} 외 ${unique.length - 1}개`;
 }
 
 // --- 트랙 (피그마 결정 트리, 2026-11-22). 예전 heavy 모드를 대신한다. ---
@@ -84,11 +104,25 @@ export const TRACK_RULES: Record<Track, { maxSteps: number; cheerEvery: number }
   track2: { maxSteps: 3, cheerEvery: 1 },
 };
 
+/**
+ * 청소 의지별 미션 수 상한. 트랙 상한보다 작으면 이 값을 쓴다.
+ * 의지가 낮으면 한 번에 하나만 보여 주고, 끝나면 "하나 더 해볼까요?"로 extra_steps에서 하나씩 꺼낸다 (멘토 피드백 2026-11-25).
+ */
+export const MAX_STEPS_BY_LEVEL: Partial<Record<MotivationLevel, number>> = { low: 1 };
+
 /** track2가 미션을 고를 때의 우선순위 (작을수록 먼저) */
 export const IMPACT_RANK: Record<Impact, number> = { high: 0, medium: 1, low: 2 };
 
 /** track2에서 쓰레기 미션이 두 종류 이상일 때, 첫 쓰레기 미션 아래에 한 번 보여 주는 문구 */
 export const TRACK2_TRASH_HINT = "나누기 힘들면 일단 큰 쓰레기봉투 하나에 모아 두어도 괜찮아요";
+
+/**
+ * track2에서 대상이 모두 양이 많은(quantity high) 미션에 붙이는 문구.
+ * track2는 양이 적은 미션부터 고르지만, 방 전체가 그런 미션뿐이면 일부만 하도록 안내한다.
+ */
+export const TRACK2_LARGE_HINT = "다 하지 않아도 돼요. 손에 잡히는 것 5개만 해 봐요";
+/** TRACK2_LARGE_HINT가 붙은 미션의 시간은 이 양으로 계산한다 (5개만 하므로) */
+export const TRACK2_LARGE_TIME_QUANTITY: Quantity = "medium";
 
 // --- 시간표 (draft-1, 가정값). 대상 묶음 하나당 [최소초, 최대초]. ---
 

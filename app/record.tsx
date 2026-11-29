@@ -10,6 +10,7 @@ import {
 import { AppText as Text, AppTextInput as TextInput } from "../components/Typography";
 import { AppModal } from "../components/AppModal";
 import { useAppViewport } from "../components/AppViewport";
+import { ProgressRing } from "../components/ProgressRing";
 import { getRecord, getRecordTitle, saveRecordTitle } from "../lib/db/records";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
@@ -169,9 +170,8 @@ export default function CleaningRecord() {
 							onContentSizeChange={({ nativeEvent }) =>
 								setTitleInputWidth(nativeEvent.contentSize.width)
 							}
-							onEndEditing={({ nativeEvent }) =>
-								persistTitle(nativeEvent.text)
-							}
+							// onEndEditing은 웹에서 불리지 않아 제목이 저장되지 않았다. 입력을 벗어날 때(blur) 저장한다.
+							onBlur={() => persistTitle(title)}
 							style={[
 								styles.logTitle,
 								compact && styles.compactLogTitle,
@@ -233,11 +233,10 @@ export default function CleaningRecord() {
 						)}
 					</View>
 					<View style={[styles.stats, compact && styles.compactStats]}>
-						<View
-							style={[
-								styles.percentCircle,
-								compact && styles.compactPercentCircle,
-							]}
+						<ProgressRing
+							percent={percent}
+							size={compact ? 70 : 84}
+							strokeWidth={compact ? 5 : 6}
 						>
 							<Text style={styles.percent}>
 								{percent === null
@@ -247,7 +246,7 @@ export default function CleaningRecord() {
 							<Text style={styles.percentCaption}>
 								{percent === null ? "" : FLOW_COPY.stepCompletion}
 							</Text>
-						</View>
+						</ProgressRing>
 						<View style={styles.stepStats}>
 							<Text style={styles.stepCount}>
 								{counts?.effective
@@ -452,22 +451,6 @@ const styles = StyleSheet.create({
 		marginVertical: 10,
 	},
 	compactStats: { gap: 10, marginVertical: 6 },
-	percentCircle: {
-		width: 84,
-		height: 84,
-		borderWidth: 6,
-		borderColor: "#117354",
-		borderRadius: 42,
-		alignItems: "center",
-		justifyContent: "center",
-		padding: 4,
-	},
-	compactPercentCircle: {
-		width: 70,
-		height: 70,
-		borderWidth: 5,
-		borderRadius: 35,
-	},
 	percent: {
 		color: "#117354",
 		fontSize: 17,

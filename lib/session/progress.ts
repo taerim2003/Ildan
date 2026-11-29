@@ -1,5 +1,6 @@
 // 청소 진행 계산 (MVP A-06, B-03~B-06, C-09). 화면·저장과 무관한 순수 함수다.
-// 모든 함수는 세션을 고치지 않고 새 세션을 돌려준다. 원본 plan_snapshot은 바꾸지 않는다.
+// 모든 함수는 세션을 고치지 않고 새 세션을 돌려준다. 원본 plan_snapshot은 바꾸지 않는다
+// (예외: addExtraStep은 extra_steps의 미션 하나를 core_steps로 옮긴다).
 // 시각은 호출하는 쪽이 넘긴다 (now: ISO 8601 문자열).
 
 import type { FinishType, StepState } from "../../types/plan";
@@ -176,6 +177,40 @@ export function pauseSession(session: CleanSession, now: string): CleanSession {
 export function resumeSession(session: CleanSession, now: string): CleanSession {
   if (session.state !== "paused") return session;
   return openInterval({ ...session, state: "in_progress", paused_at: null }, now);
+}
+
+/**
+ * "하나 더 해볼까요?" 종료된 세션에서 extra_steps의 첫 미션을 core_steps 끝에 붙이고 다시 진행한다.
+ * 종료 집계는 지우고, 다음 종료(finishSession) 때 다시 확정한다. 남은 미션이 없으면 그대로 돌려준다.
+ */
+export function addExtraStep(session: CleanSession, now: string): CleanSession {
+  const plan = session.plan_snapshot;
+  const next = plan?.extra_steps?.[0];
+  if (session.state !== "finished" || !plan || !next) return session;
+  return openInterval(
+    {
+      ...session,
+      plan_snapshot: {
+        ...plan,
+        core_steps: [...plan.core_steps, next],
+        extra_steps: (plan.extra_steps ?? []).slice(1),
+      },
+      state: "in_progress",
+      current_step_id: next.step_id,
+      step_states: { ...session.step_states, [next.step_id]: "pending" },
+      finish_type: null,
+      finished_at: null,
+      original_core_step_count: null,
+      excluded_core_step_count: null,
+      effective_core_step_count: null,
+      completed_core_step_count: null,
+      completed_step_ids: null,
+      excluded_step_ids: null,
+      deferred_step_ids: null,
+      completion_rate: null,
+    },
+    now,
+  );
 }
 
 /**

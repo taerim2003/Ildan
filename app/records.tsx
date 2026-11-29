@@ -80,11 +80,14 @@ export default function SavedRecords() {
 			.catch((error: unknown) => console.error(error));
 		getRecords()
 			.then(async (saved) => {
+				// 미션을 하나라도 완료했으면 마지막 저장 전에 앱을 닫았어도 보여 준다.
+				// 하나도 완료하지 않은 기록(0%)과 "저장하지 않고 마치기"로 닫은 기록은 보이지 않는다.
 				const archiveRecords = saved.filter(
 					(record) =>
 						record.analysis_status !== "ok" ||
-						(record.finish_type !== "no_applicable_steps" &&
-							Boolean(record.result_saved_at)),
+						(countSteps(record).completed > 0 &&
+							(Boolean(record.result_saved_at) ||
+								record.c_stage !== "closed")),
 				);
 				const [pairs, favoriteIds] = await Promise.all([
 					Promise.all(

@@ -7,6 +7,7 @@ import {
 	StyleSheet,
 	View,
 } from "react-native";
+import { ProgressRing } from "../components/ProgressRing";
 import { AppText as Text } from "../components/Typography";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
@@ -180,14 +181,14 @@ export default function Achievement() {
 				</View>
 			</View>
 			<View style={styles.statsRow}>
-				<View style={styles.percentCircle}>
+				<ProgressRing percent={percent} size={92} strokeWidth={6}>
 					<Text style={styles.percent}>
 						{percent === null ? FLOW_COPY.noApplicableMissions : `${percent}%`}
 					</Text>
 					<Text style={styles.percentCaption}>
 						{percent === null ? "" : FLOW_COPY.stepCompletion}
 					</Text>
-				</View>
+				</ProgressRing>
 				<View style={styles.statsText}>
 					<Text style={styles.stepCount}>
 						{counts.effective === 0
@@ -281,16 +282,6 @@ const styles = StyleSheet.create({
 		gap: 24,
 		marginTop: 24,
 		marginBottom: 20,
-	},
-	percentCircle: {
-		width: 92,
-		height: 92,
-		borderRadius: 46,
-		borderWidth: 6,
-		borderColor: "#117354",
-		alignItems: "center",
-		justifyContent: "center",
-		paddingHorizontal: 6,
 	},
 	percent: {
 		color: "#117354",
