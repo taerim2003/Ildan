@@ -15,23 +15,19 @@ import { AppText as Text } from "../components/Typography";
 import { AppModal } from "../components/AppModal";
 import { useAppViewport } from "../components/AppViewport";
 import { StepHighlight } from "../components/StepHighlight";
-import {
-	getCleaningMotivation,
-	type MotivationLevel,
-} from "../lib/db/cleaningMotivation";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { getCompletionMessage } from "../lib/plan/completionCopy";
-import { MOTIVATION_GUIDE_PROMPT } from "../lib/plan/motivationCopy";
 import {
 	FLOW_COPY,
 	GUIDE_COPY,
 	PHOTO_FLOW_COPY,
 } from "../lib/plan/photoFlowCopy";
-import { OPTIONAL_TASK_COPY, TRACK_RULES } from "../lib/plan/rules";
+import { joinNames, OPTIONAL_TASK_COPY, TRACK_RULES } from "../lib/plan/rules";
 import {
+	addExtraStep,
 	applyStepAction,
 	countSteps,
 	displayCompletionRate,
@@ -141,8 +137,6 @@ export default function Guide() {
 	const [photoSize, setPhotoSize] = useState({ width: 0, height: 0 });
 	const [stepCheerHeight, setStepCheerHeight] = useState(180);
 	const [nickname, setNickname] = useState("");
-	const [motivationLevel, setMotivationLevel] =
-		useState<MotivationLevel>("medium");
 	const [loading, setLoading] = useState(true);
 	const [pausedModal, setPausedModal] = useState(false);
 	const [busy, setBusy] = useState(false);
@@ -186,11 +180,6 @@ export default function Guide() {
 		getNickname()
 			.then((savedNickname) => active && setNickname(savedNickname ?? ""))
 			.catch((error: unknown) => console.error(error));
-		getCleaningMotivation()
-			.then((motivation) => {
-				if (active && motivation) setMotivationLevel(motivation.level);
-			})
-			.catch((error: unknown) => console.error(error));
 		return () => {
 			active = false;
 		};
@@ -208,13 +197,14 @@ export default function Guide() {
 		[session],
 	);
 	const completionRate = counts ? displayCompletionRate(counts) : null;
+	// 진행률은 완료한 미션만 센다 (건너뛴 미션은 넣지 않는다)
 	const guidedProgressCount = counts
-		? Math.min(
-				counts.completed + counts.deferred_step_ids.length,
-				counts.effective,
-			)
+		? Math.min(counts.completed, counts.effective)
 		: 0;
 	const done = session?.state === "finished";
+	// 하나도 완료하지 않고 끝난 날: 화면 하나로 마무리하고 기록을 남기지 않는다
+	const nothingDone = done && (counts?.completed ?? 0) === 0;
+	const hasExtraStep = (plan?.extra_steps?.length ?? 0) > 0;
 	const completionMessage = session
 		? getCompletionMessage(
 				nickname,
@@ -325,6 +315,40 @@ export default function Guide() {
 			}));
 			devLog("after_photo_skipped", { session_id: session.session_id });
 			router.replace({ pathname: "/result", params: { sessionId } });
+		} catch (error) {
+			console.error(error);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const addOneMoreStep = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		try {
+			const updated = await updateSession(session.session_id, (current) =>
+				addExtraStep(current, new Date().toISOString()),
+			);
+			setSession(updated);
+			devLog("extra_step_added", { step_id: updated.current_step_id });
+		} catch (error) {
+			console.error(error);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const finishWithoutRecord = async () => {
+		if (!session || busy) return;
+		setBusy(true);
+		try {
+			await updateSession(session.session_id, (current) => ({
+				...current,
+				c_stage: "closed",
+				result_saved_at: null,
+			}));
+			devLog("result_not_saved", { session_id: session.session_id });
+			router.replace("/");
 		} catch (error) {
 			console.error(error);
 		} finally {
@@ -581,22 +605,27 @@ export default function Guide() {
 					) : null}
 					<View style={styles.photoControls}>
 						<View style={styles.progressArea}>
-							<Text style={styles.progressText}>
-								{FLOW_COPY.stepCount(guidedProgressCount, counts.effective)}
-							</Text>
-							<View style={styles.progressTrack}>
-								<Animated.View
-									style={[
-										styles.progressFill,
-										{
-											width: progress.interpolate({
-												inputRange: [0, 1],
-												outputRange: ["0%", "100%"],
-											}),
-										},
-									]}
-								/>
-							</View>
+							{/* 미션이 하나뿐이면(청소 의지 낮음) "0/1단계" 같은 진행 표시를 보이지 않는다 */}
+							{counts.effective > 1 ? (
+								<>
+									<Text style={styles.progressText}>
+										{FLOW_COPY.stepCount(guidedProgressCount, counts.effective)}
+									</Text>
+									<View style={styles.progressTrack}>
+										<Animated.View
+											style={[
+												styles.progressFill,
+												{
+													width: progress.interpolate({
+														inputRange: [0, 1],
+														outputRange: ["0%", "100%"],
+													}),
+												},
+											]}
+										/>
+									</View>
+								</>
+							) : null}
 						</View>
 						<Pressable
 							style={styles.pauseButton}
@@ -611,7 +640,7 @@ export default function Guide() {
 						</Pressable>
 					</View>
 				</View>
-			) : (
+			) : nothingDone ? null : (
 				<View
 					style={[
 						styles.completionProgress,
@@ -686,7 +715,7 @@ export default function Guide() {
 						{completionMessage}
 					</Text>
 					<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
-					{plan.optional_tasks.length > 0 ? (
+					{!nothingDone && plan.optional_tasks.length > 0 ? (
 						<View style={styles.tips}>
 							<Text
 								style={[
@@ -707,25 +736,6 @@ export default function Guide() {
 							))}
 						</View>
 					) : null}
-					{plan.extra_steps && plan.extra_steps.length > 0 ? (
-						// track2에서 고르지 않은 미션. 해도 되고 안 해도 된다 (완료율에 넣지 않음)
-						<View style={styles.tips}>
-							<Text
-								style={[
-									styles.tipsTitle,
-								]}
-							>
-								{GUIDE_COPY.extraStepsTitle}
-							</Text>
-							<Text
-								style={[
-									styles.tip,
-								]}
-							>
-								{plan.extra_steps.map((step) => step.title).join(" · ")}
-							</Text>
-						</View>
-					) : null}
 				</ScrollView>
 			) : currentStep ? (
 				<View style={styles.stepCard}>
@@ -736,9 +746,6 @@ export default function Guide() {
 							compact && styles.compactStepCard,
 						]}
 					>
-						<View style={styles.stepRibbon}>
-							<Text style={styles.stepRibbonText}>🧹 오늘의 미션</Text>
-						</View>
 						<Text
 							style={[
 								styles.stepTitle,
@@ -747,20 +754,6 @@ export default function Guide() {
 						>
 							{currentStep.title}
 						</Text>
-						<View style={styles.motivationPrompt}>
-							{MOTIVATION_GUIDE_PROMPT[motivationLevel]
-								.split("\n")
-								.map((sentence, index) => (
-									<Text
-										key={`${motivationLevel}-${index}`}
-										style={[
-											styles.motivationPromptText,
-										]}
-									>
-										{sentence}
-									</Text>
-								))}
-						</View>
 						{currentStep.items.length === 1 ? (
 							// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
 							<Text
@@ -772,6 +765,7 @@ export default function Guide() {
 							</Text>
 						) : (
 							// 합친 미션(쓰레기·설거지·heavy): 할 일은 한 번만, 아래에는 물체 이름만 (같은 이름은 한 번)
+							// 제목에 이름이 다 나오면 이름 목록은 보이지 않는다 ("가위 외 2개"로 줄었을 때만 보인다)
 							<>
 								<Text
 									style={[
@@ -780,25 +774,28 @@ export default function Guide() {
 								>
 									{withoutPeriods(currentStep.instruction)}
 								</Text>
-								<View>
-									{currentStep.items
-										.filter(
-											(item, index, items) =>
-												items.findIndex((other) => other.name === item.name) ===
-												index,
-										)
-										.map((item) => (
-											<View key={item.target_id} style={styles.item}>
-												<Text
-													style={[
-														styles.itemName,
-													]}
-												>
-													{item.name}
-												</Text>
-											</View>
-										))}
-								</View>
+								{currentStep.title !==
+								joinNames(currentStep.items.map((item) => item.name)) ? (
+									<View>
+										{currentStep.items
+											.filter(
+												(item, index, items) =>
+													items.findIndex((other) => other.name === item.name) ===
+													index,
+											)
+											.map((item) => (
+												<View key={item.target_id} style={styles.item}>
+													<Text
+														style={[
+															styles.itemName,
+														]}
+													>
+														{item.name}
+													</Text>
+												</View>
+											))}
+									</View>
+								) : null}
 							</>
 						)}
 						{currentStep.hint ? (
@@ -818,18 +815,43 @@ export default function Guide() {
 					<Text style={styles.stepTitle}>{ANALYSIS_COPY.planFailed}</Text>
 				</View>
 			)}
-			{done ? (
+			{done && nothingDone ? (
 				<View style={styles.doneActions}>
 					<Pressable
+						style={[styles.button, busy && styles.disabled]}
+						onPress={() => void finishWithoutRecord()}
+						disabled={busy}
+					>
+						<Text style={styles.buttonText}>{FLOW_COPY.finishToday}</Text>
+					</Pressable>
+				</View>
+			) : done ? (
+				<View style={styles.doneActions}>
+					{hasExtraStep ? (
+						<Pressable
+							style={[
+								styles.button,
+								styles.raisedButton,
+								busy && styles.disabled,
+							]}
+							onPress={() => void addOneMoreStep()}
+							disabled={busy}
+						>
+							<Text style={styles.buttonText}>{GUIDE_COPY.oneMoreStep}</Text>
+						</Pressable>
+					) : null}
+					<Pressable
 						style={[
-							styles.button,
-							styles.raisedButton,
+							hasExtraStep ? styles.skipButton : styles.button,
+							hasExtraStep ? styles.skipAfterPhotoButton : styles.raisedButton,
 							busy && styles.disabled,
 						]}
 						onPress={openAfterPhoto}
 						disabled={busy}
 					>
-						<Text style={styles.buttonText}>
+						<Text
+							style={hasExtraStep ? styles.skipButtonText : styles.buttonText}
+						>
 							{PHOTO_FLOW_COPY.afterCaptureTitle}
 						</Text>
 					</Pressable>
@@ -848,20 +870,21 @@ export default function Guide() {
 					</Pressable>
 				</View>
 			) : (
+				// 세로 공간을 아끼려고 두 버튼을 양옆에 둔다 (왼쪽 넘어가기, 오른쪽 완료)
 				<View style={styles.actions}>
 					<Pressable
-						style={[styles.button, busy && styles.disabled]}
-						onPress={() => void handleStepAction("completed")}
-						disabled={busy}
-					>
-						<Text style={styles.buttonText}>{FLOW_COPY.doneButton}</Text>
-					</Pressable>
-					<Pressable
-						style={[styles.skipButton, busy && styles.disabled]}
+						style={[styles.skipButton, styles.rowButton, busy && styles.disabled]}
 						onPress={() => void handleStepAction("deferred")}
 						disabled={busy}
 					>
 						<Text style={styles.skipButtonText}>{FLOW_COPY.skipStep}</Text>
+					</Pressable>
+					<Pressable
+						style={[styles.button, styles.rowButton, busy && styles.disabled]}
+						onPress={() => void handleStepAction("completed")}
+						disabled={busy}
+					>
+						<Text style={styles.buttonText}>{FLOW_COPY.doneButton}</Text>
 					</Pressable>
 				</View>
 			)}
@@ -1010,35 +1033,12 @@ const styles = StyleSheet.create({
 	stepCardScroll: { flex: 1, minHeight: 0, width: "100%" },
 	stepCardContent: { alignSelf: "stretch", flexGrow: 1, padding: 20 },
 	compactStepCard: { padding: 16 },
-	stepRibbon: {
-		alignSelf: "flex-start",
-		paddingHorizontal: 13,
-		paddingVertical: 7,
-		borderRadius: 999,
-		backgroundColor: "#FFF0C9",
-		marginBottom: 14,
-	},
-	stepRibbonText: { color: "#8C6B2E", fontSize: 13, fontWeight: "700" },
 	stepTitle: {
 		fontSize: 22,
 		lineHeight: 30,
 		fontWeight: "700",
 		color: "#117354",
 		marginBottom: 12,
-	},
-	motivationPrompt: {
-		backgroundColor: "#FFF5DF",
-		borderRadius: 17,
-		paddingHorizontal: 14,
-		paddingVertical: 11,
-		marginBottom: 14,
-	},
-	motivationPromptText: {
-		color: "#82683B",
-		fontSize: 14,
-		lineHeight: 21,
-		fontWeight: "600",
-		textAlign: "left",
 	},
 	compactStepTitle: { fontSize: 20, lineHeight: 26, marginBottom: 8 },
 	stepInstruction: {
@@ -1117,7 +1117,9 @@ const styles = StyleSheet.create({
 		marginBottom: 8,
 	},
 	tip: { color: "#44574B", fontSize: 14, lineHeight: 22, marginTop: 3 },
-	actions: { width: "100%", marginTop: 8 },
+	actions: { width: "100%", marginTop: 8, flexDirection: "row", gap: 10 },
+	/** 양옆에 놓인 안내 버튼: 같은 너비·높이로 나눠 갖는다 */
+	rowButton: { flex: 1, width: "auto", marginTop: 0, justifyContent: "center" },
 	button: {
 		width: "100%",
 		alignItems: "center",

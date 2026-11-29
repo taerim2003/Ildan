@@ -30,7 +30,7 @@ export type CoreStep = {
   title: string;
   /** 물체별 이름과 치우는 방법 */
   items: StepItem[];
-  /** 한 줄 안내. 물체가 하나면 그 물체의 문장, 여럿이면 행동별 기본 문구 */
+  /** 한 줄 안내. 물체가 하나면 그 물체의 문장, 여럿이면 모두 같은 문장일 때 그 문장, 아니면 행동별 기본 문구 */
   instruction: string;
   /** 할 일 아래에 작게 보여 줄 보조 안내 (예: 트랙2 쓰레기 탈출구). 없으면 생략 */
   hint?: string;
@@ -65,7 +65,10 @@ export type OptionalTask = {
   target_ids: string[];
 };
 
-/** A-05에서 보여주고 B가 그대로 실행하는 계획. 시작 후 바꾸지 않는다. */
+/**
+ * A-05에서 보여주고 B가 그대로 실행하는 계획. 시작 후 바꾸지 않는다.
+ * 예외: "하나 더 해볼까요?"를 누르면 extra_steps의 첫 미션을 core_steps 끝으로 옮긴다 (addExtraStep).
+ */
 export type PlanSnapshot = {
   plan_id: string;
   rules_version: string;
@@ -78,7 +81,10 @@ export type PlanSnapshot = {
   estimated_minutes_max: number;
   /** 안내 트랙. 2026-11-22 이전에 저장된 계획에는 없으며, 없으면 track1로 본다 */
   track?: Track;
-  /** 트랙2에서 고르지 않은 미션. 끝난 뒤 "여유 있으면 더 해 볼 것"으로만 보여 주고 완료율·시간에 넣지 않는다 */
+  /**
+   * 트랙2에서 고르지 않은 미션 (고른 순서대로). 끝난 뒤 "하나 더 해볼까요?"를 누르면 앞에서부터 하나씩 core_steps로 옮긴다.
+   * 옮기기 전에는 완료율·시간에 넣지 않는다
+   */
   extra_steps?: CoreStep[];
 };
 

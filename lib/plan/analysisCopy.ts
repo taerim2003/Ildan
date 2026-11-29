@@ -13,7 +13,7 @@ export const ANALYSIS_COPY = {
   retake: "다시 촬영",
   /** 미션 화면 위쪽에 보여줄 구역·시간 요약 */
   planSummary: (area: string, minMinutes: number, maxMinutes: number) =>
-    `${area} · 예상 ${minMinutes}~${maxMinutes}분`,
+    `${area}, 예상 ${minMinutes}~${maxMinutes}분`,
   /** 청소를 마친 뒤 후속 안내 목록의 제목 */
   tipsTitle: "이것까지 시도해보는 건 어때요?",
 } as const;

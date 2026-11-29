@@ -1,5 +1,3 @@
-import type { MotivationLevel } from "../db/cleaningMotivation";
-
 export const MOTIVATION_QUESTIONS = [
 	{
 		question: "청소에 대한 나의 생각은",
@@ -26,13 +24,6 @@ export const MOTIVATION_QUESTIONS = [
 		],
 	},
 ] as const;
-
-export const MOTIVATION_GUIDE_PROMPT: Record<MotivationLevel, string> = {
-	low: "지금은 이 작은 행동 하나면 충분해요\n부담 없이 시작해봐요",
-	medium:
-		"쓱싹과 하나씩 차근차근 해봐요",
-	high: "공간의 변화를 떠올리며 이 단계를 마쳐봐요\n다음 단계도 이어가봐요",
-};
 
 export const MOTIVATION_ONBOARDING_COPY = {
 	description: (nickname: string) => `${nickname}님을 위한 청소 단계를 추천해드릴게요`,
