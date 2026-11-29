@@ -44,7 +44,7 @@ app/ (화면)
  ├─ confirm.tsx ──→ buildPlan(confirmed_area_name) → confirmRecord → difficulty.tsx
  ├─ difficulty.tsx ──→ startSession → guide.tsx
  ├─ guide.tsx ──→ progress.ts (완료, 보류, 일시정지, 종료, 하나 더), 미션 제목과 할 일(묶은 미션의 물체 이름 목록은 제목이 "가위 외 2개"로 줄었을 때만), 후속 안내
- │        └─ 진행률은 완료한 미션만 셈. 미션이 하나뿐이면 진행 표시를 숨김
+ │        └─ 단계 표시 글자는 지금 몇 번째 미션인지(예: 1/1단계), 막대는 완료한 미션만 셈
  │        └─ 마친 뒤 extra_steps가 있으면 "하나 더 해볼까요?" → addExtraStep으로 다시 진행
  │        └─ 하나도 완료하지 않고 끝나면 화면 하나로 마무리하고 기록을 닫음(c_stage closed, result_saved_at null)
  │        └─ components/StepHighlight.tsx (지금 미션 물체들의 bbox를 사진 위에 스포트라이트로 표시. bbox가 없는 물체는 생략)
@@ -100,7 +100,7 @@ app/ (화면)
 - 코드 `A-5`(액체류)·`C-2`(세탁물)는 파생 안내, `I-1`(대형 가구·가전)은 제외 품목이라 VLM이 출력하지 않습니다.
 - 사용자는 촬영 전에 방 종류나 구역을 고르지 않습니다. 사진만 보내고 VLM이 구역명을 붙입니다.
 - 앱 ↔ 중계 서버: `AnalyzeRequest { imageBase64 }` → `AnalyzeResponse` (`{ ok: true, result }` 또는 `{ ok: false, error: "invalid_input" | "analysis_failed" }`). unreadable도 `ok: true`로 옵니다.
-- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft.20`)입니다. draft.12부터 **원칙 + 이유 + 좋음/나쁨 예시** 형식이며(여섯 원칙: 원래 상태와 다른 것만 / 근거가 보일 때만 단정 / 단계 = 한 번에 끝내는 일 / 갈 곳은 장면에서 / 바로 움직일 수 있는 문장 / 치울 순서), 예시는 테스트 사진에 없는 물건으로 씁니다(과적합 방지). 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
+- 프롬프트는 명세서 A v0.3 원문에 방 상태(`severity`)와 물체별 치우는 방법(`name`·`action`·`destination`·`instruction`)을 더한 초안이며, 버전은 `PROMPT_VERSION`(`lib/ai/prompt.ts`, 지금 `A-photo-v0.4-draft.21`)입니다. draft.12부터 **원칙 + 이유 + 좋음/나쁨 예시** 형식이며(여섯 원칙: 원래 상태와 다른 것만 / 근거가 보일 때만 단정 / 단계 = 한 번에 끝내는 일 / 갈 곳은 장면에서 / 바로 움직일 수 있는 문장 / 치울 순서), 예시는 테스트 사진에 없는 물건으로 씁니다(과적합 방지). 기록에 함께 저장합니다. **명세서에 없는 확장**(2026-11-16 결정)이라 노션 명세 반영이 필요합니다.
 - 출력 검사(`lib/ai/validate.ts`): 필수 키·코드·선택지(`severity`·`action` 포함), `target_id` 중복, status와 targets의 일관성을 확인하고 하나라도 틀리면 응답 전체를 무효로 봅니다. 무효 응답을 no_target으로 바꾸지 않습니다. bbox만 틀리면 그 대상의 bbox를 null로, `name`·`destination`·`instruction`만 틀리면(빈 값·길이 초과·여러 줄) 그 값만 대체하거나 null로 둡니다.
 - VLM은 Claude Sonnet 5.5입니다(`server/src/vlm.ts`). 프롬프트(`lib/ai/prompt.ts` 원문)는 `system`에 두고 프롬프트 캐시를 걸며, 사진은 `messages`로 보냅니다. 출력은 구조화 출력(JSON 스키마)으로 고정하고, 생각(thinking)은 끄고(`between_tools`) 노력 수준은 `medium`입니다. 안전 분류기가 거절하면 서버 측 대체 모델(`fallbacks: "default"`)로 다시 실행됩니다. Claude는 bbox를 처음부터 0~1로 돌려줍니다(제공자를 바꾸면 좌표 단위를 다시 확인합니다).
 

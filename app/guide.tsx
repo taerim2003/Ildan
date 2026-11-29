@@ -216,6 +216,13 @@ export default function Guide() {
 	const currentStep = plan?.core_steps.find(
 		(step) => step.step_id === session?.current_step_id,
 	);
+	// 지금 미션이 대상 제외를 뺀 미션 중 몇 번째인지 (단계 표시 글자용, 1부터)
+	const currentStepNumber = Math.max(
+		1,
+		(plan?.core_steps ?? [])
+			.filter((step) => session?.step_states[step.step_id] !== "excluded")
+			.findIndex((step) => step.step_id === session?.current_step_id) + 1,
+	);
 	const currentHighlightBoxes =
 		session && currentStep ? getStepHighlightBoxes(session, [currentStep]) : [];
 	const photoWidth = photoSize.width || photoHeight;
@@ -549,6 +556,8 @@ export default function Guide() {
 							boxes={currentHighlightBoxes}
 							photoWidth={session.photo_width}
 							photoHeight={session.photo_height}
+							areaWidth={photoWidth}
+							areaHeight={displayedPhotoHeight}
 						/>
 					) : null}
 					{stepCheer ? (
@@ -605,27 +614,23 @@ export default function Guide() {
 					) : null}
 					<View style={styles.photoControls}>
 						<View style={styles.progressArea}>
-							{/* 미션이 하나뿐이면(청소 의지 낮음) "0/1단계" 같은 진행 표시를 보이지 않는다 */}
-							{counts.effective > 1 ? (
-								<>
-									<Text style={styles.progressText}>
-										{FLOW_COPY.stepCount(guidedProgressCount, counts.effective)}
-									</Text>
-									<View style={styles.progressTrack}>
-										<Animated.View
-											style={[
-												styles.progressFill,
-												{
-													width: progress.interpolate({
-														inputRange: [0, 1],
-														outputRange: ["0%", "100%"],
-													}),
-												},
-											]}
-										/>
-									</View>
-								</>
-							) : null}
+							{/* 글자는 지금 몇 번째 미션인지(예: 1/1단계), 막대는 완료한 만큼 */}
+							<Text style={styles.progressText}>
+								{FLOW_COPY.stepCount(currentStepNumber, counts.effective)}
+							</Text>
+							<View style={styles.progressTrack}>
+								<Animated.View
+									style={[
+										styles.progressFill,
+										{
+											width: progress.interpolate({
+												inputRange: [0, 1],
+												outputRange: ["0%", "100%"],
+											}),
+										},
+									]}
+								/>
+							</View>
 						</View>
 						<Pressable
 							style={styles.pauseButton}
@@ -746,6 +751,9 @@ export default function Guide() {
 							compact && styles.compactStepCard,
 						]}
 					>
+						<View style={styles.stepRibbon}>
+							<Text style={styles.stepRibbonText}>🧹 오늘의 미션</Text>
+						</View>
 						<Text
 							style={[
 								styles.stepTitle,
@@ -1033,6 +1041,15 @@ const styles = StyleSheet.create({
 	stepCardScroll: { flex: 1, minHeight: 0, width: "100%" },
 	stepCardContent: { alignSelf: "stretch", flexGrow: 1, padding: 20 },
 	compactStepCard: { padding: 16 },
+	stepRibbon: {
+		alignSelf: "flex-start",
+		paddingHorizontal: 13,
+		paddingVertical: 7,
+		borderRadius: 999,
+		backgroundColor: "#FFF0C9",
+		marginBottom: 14,
+	},
+	stepRibbonText: { color: "#8C6B2E", fontSize: 13, fontWeight: "700" },
 	stepTitle: {
 		fontSize: 22,
 		lineHeight: 30,
