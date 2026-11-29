@@ -20,14 +20,26 @@ export function StepHighlight({
 	photoHeight,
 	resizeMode = "cover",
 	variant = "spotlight",
+	areaWidth,
+	areaHeight,
 }: {
 	boxes: HighlightBox[];
 	photoWidth: number;
 	photoHeight: number;
 	resizeMode?: HighlightResizeMode;
 	variant?: "spotlight" | "outline";
+	/**
+	 * 부모가 이미 아는 표시 영역 크기. 넘기면 첫 onLayout을 기다리지 않고 바로 그린다.
+	 * (안내 화면 첫 미션에서 측정이 늦어 완료를 누른 뒤에야 박스가 보이던 문제)
+	 */
+	areaWidth?: number;
+	areaHeight?: number;
 }) {
-	const [size, setSize] = useState({ width: 0, height: 0 });
+	const [measured, setSize] = useState({ width: 0, height: 0 });
+	const size =
+		areaWidth && areaHeight
+			? { width: areaWidth, height: areaHeight }
+			: measured;
 	const [labelSizes, setLabelSizes] = useState<
 		Record<string, { width: number; height: number }>
 	>({});
