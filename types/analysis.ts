@@ -106,7 +106,7 @@ export type Action = (typeof ACTIONS)[number];
 /** 물체 이름·목적지·문장의 최대 길이 (앞뒤 공백 제거 후) */
 export const NAME_MAX_LENGTH = 20;
 export const DESTINATION_MAX_LENGTH = 20;
-export const INSTRUCTION_MAX_LENGTH = 40;
+export const INSTRUCTION_MAX_LENGTH = 80;
 
 /** visible: 실제로 보임 / not_visible: 충분히 보여 없음을 확인 / unknown: 확인 불가·비적용 */
 export const CONTENT_STATES = ["visible", "not_visible", "unknown"] as const;
