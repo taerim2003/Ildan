@@ -35,7 +35,8 @@ export const FLOW_COPY = {
 	confirmArea: "이대로 할게요",
 	areaInputLabel: "사진에서 찾은 구역",
 	areaInputHint: "구역 이름은 1~30자로 입력해 주세요",
-	noTargetNotSaved: "사진에서 정리할 대상을 찾지 못했어요 이번 활동은 기록에 저장하지 않았어요",
+	noTargetNotSaved:
+		"사진에서 정리할 대상을 찾지 못했어요 이번 활동은 기록에 저장하지 않았어요",
 	todayArea: "오늘 정리할 구역",
 	startNow: "지금 시작하기",
 	startingCleaning: "청소 단계를 준비하고 있어요",
@@ -79,7 +80,9 @@ export const FLOW_COPY = {
 	recordNotFound: "저장된 기록을 찾을 수 없어요",
 	recordsTitle: "나의 청소 기록",
 	recordsEyebrowFor: (nickname: string) =>
-		nickname ? `🧺 차곡차곡 모인 ${nickname}의 이야기` : "🧺 차곡차곡 모인 순간",
+		nickname
+			? `🧺 차곡차곡 모인 ${nickname}의 이야기`
+			: "🧺 차곡차곡 모인 순간",
 	recordsDescription: "조금씩 해낸 순간들이 포근하게 모였어요",
 	noRecords: "아직 저장된 청소 기록이 없어요",
 	calendarView: "달력으로 보기",
@@ -96,6 +99,24 @@ export const FLOW_COPY = {
 
 export const GUIDE_COPY = {
 	zeroCompletionThanks: "오늘도 접속해줘서 고마워요",
+	goalProgress: (completed: number, total: number, complete: boolean) =>
+		`오늘의 목표 ${completed}/${total}단계 완료${complete ? "!" : ""}`,
+	partialCompletionTitle: (completed: number) =>
+		`오늘도 ${completed}단계나 해냈어요!`,
+	partialCompletionDescription: [
+		"모두 끝내지 않아도 괜찮아요.",
+		"오늘의 노력도 소중해요.",
+	],
+	fullCompletionTitle: "오늘의 청소를 완료했어요!",
+	fullCompletionDescription: "여기까지 해낸 것만으로도 충분해요.",
+	resumeRemainingSteps: (remaining: number) => `남은 ${remaining}단계 이어하기`,
+	optionalAfterPhoto: "청소 후 사진도 남기기 (선택)",
+	additionalCleaningTitle: "조금 더 정리해보고 싶나요?",
+	additionalCleaningDescription: "여유가 있다면 조금만 더 도전할 수 있어요.",
+	additionalCleaningButton: (steps: number) => `+ ${steps}단계 더 도전하기`,
+	additionalCleaningNotReady:
+		"추가 청소 안내를 준비 중이에요. 오늘 해낸 청소는 그대로 남아 있어요.",
+	resumeFailed: "남은 청소 단계를 불러오지 못했어요. 다시 시도해 주세요.",
 	finishedStepCount: (completed: number, total: number) =>
 		`${completed}/${total}단계 완료!`,
 	stepCheerMessages: [

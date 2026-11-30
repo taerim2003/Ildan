@@ -19,21 +19,25 @@ import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
+import {
+	getCleaningStartOptions,
+	isCleaningMode,
+} from "../lib/plan/cleaningMode";
 import { getCompletionMessage } from "../lib/plan/completionCopy";
+import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
 import {
-	FLOW_COPY,
-	GUIDE_COPY,
-	PHOTO_FLOW_COPY,
-} from "../lib/plan/photoFlowCopy";
-import { OPTIONAL_TASK_COPY } from "../lib/plan/rules";
+	getAdditionalCleaningAvailability,
+	getAdditionalCleaningState,
+	prepareAdditionalCleaningRequest,
+} from "../lib/session/additionalCleaning";
 import {
-	addExtraStep,
 	applyStepAction,
+	closeCompletedSession,
 	countSteps,
-	displayCompletionRate,
 	finishSession,
 	pauseSession,
 	resumeSession,
+	resumeUnfinishedSession,
 	type StepAction,
 } from "../lib/session/progress";
 import { getStepHighlightBoxes } from "../lib/ui/sessionHighlights";
@@ -131,8 +135,15 @@ export default function Guide() {
 	const params = useLocalSearchParams<{
 		sessionId?: string | string[];
 		pausedFinish?: string | string[];
+		cleaningMode?: string | string[];
+		maxSteps?: string | string[];
 	}>();
 	const sessionId = param(params.sessionId);
+	const modeParam = param(params.cleaningMode);
+	const cleaningMode = isCleaningMode(modeParam) ? modeParam : null;
+	const maxSteps = cleaningMode
+		? getCleaningStartOptions(cleaningMode).maxSteps
+		: null;
 	const { width: windowWidth, height: windowHeight } = useAppViewport();
 	const compact = windowHeight < 700;
 	const [session, setSession] = useState<CleanSession | null>(null);
@@ -143,6 +154,8 @@ export default function Guide() {
 	const [loading, setLoading] = useState(true);
 	const [pausedModal, setPausedModal] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [completionError, setCompletionError] = useState("");
+	const completionActionBusy = useRef(false);
 	const [completionMascotIndex, setCompletionMascotIndex] = useState(0);
 	const [completionMascotGestureFrame, setCompletionMascotGestureFrame] =
 		useState(false);
@@ -179,6 +192,8 @@ export default function Guide() {
 						area: record.confirmed_area_name,
 						plan_id: record.plan_snapshot?.plan_id ?? null,
 						step_count: record.plan_snapshot?.core_steps.length ?? 0,
+						// 시작 시 전달한 프런트 메타데이터. URL의 임의 maxSteps는 신뢰하지 않는다.
+						...(cleaningMode ? { cleaningMode, maxSteps } : {}),
 					});
 				}
 			})
@@ -190,7 +205,7 @@ export default function Guide() {
 		return () => {
 			active = false;
 		};
-	}, [sessionId]);
+	}, [sessionId, cleaningMode, maxSteps]);
 
 	const plan = session?.plan_snapshot;
 	// 트랙이 없는 예전 계획은 track1로 본다
@@ -203,7 +218,6 @@ export default function Guide() {
 		() => (session ? countSteps(session) : null),
 		[session],
 	);
-	const completionRate = counts ? displayCompletionRate(counts) : null;
 	// 진행률은 완료한 미션만 센다 (건너뛴 미션은 넣지 않는다)
 	const guidedProgressCount = counts
 		? Math.min(counts.completed, counts.effective)
@@ -211,15 +225,23 @@ export default function Guide() {
 	const done = session?.state === "finished";
 	// 하나도 완료하지 않고 끝난 날: 화면 하나로 마무리하고 기록을 남기지 않는다
 	const nothingDone = done && (counts?.completed ?? 0) === 0;
-	const hasExtraStep =
-		!suppressCleaningSuggestions && (plan?.extra_steps?.length ?? 0) > 0;
+	const { hasRemainingTasks } = getAdditionalCleaningAvailability();
+	const completionState = session
+		? getAdditionalCleaningState(session, hasRemainingTasks)
+		: null;
+	const isGoalComplete = completionState?.isGoalComplete ?? false;
+	const remainingSteps = completionState?.remainingSteps ?? 0;
+	const canSuggestAdditionalCleaning =
+		!suppressCleaningSuggestions &&
+		(completionState?.canSuggestAdditionalCleaning ?? false);
+	const availableAdditionalSteps =
+		completionState?.availableAdditionalSteps ?? 0;
 	const completionMessage = session
-		? getCompletionMessage(
-				nickname,
-				nothingDone ? 0 : completionRate,
-				session.session_id,
-				"afterPhoto",
-			)
+		? nothingDone
+			? getCompletionMessage(nickname, 0, session.session_id, "afterPhoto")
+			: isGoalComplete
+				? GUIDE_COPY.fullCompletionTitle
+				: GUIDE_COPY.partialCompletionTitle(counts?.completed ?? 0)
 		: "";
 	const currentStep = plan?.core_steps.find(
 		(step) => step.step_id === session?.current_step_id,
@@ -309,7 +331,8 @@ export default function Guide() {
 	}, [completionMascotMotion, done, session?.session_id]);
 
 	const openAfterPhoto = () => {
-		if (!session || !counts?.completed) return;
+		if (!session || !counts?.completed || busy || completionActionBusy.current)
+			return;
 		devLog("guide_closed", { session_id: session.session_id });
 		router.replace({
 			pathname: "/camera",
@@ -321,44 +344,87 @@ export default function Guide() {
 		});
 	};
 
-	const skipAfterPhoto = async () => {
-		if (!session || busy || !counts?.completed) return;
+	const finishToday = async () => {
+		if (!session || busy || completionActionBusy.current || !counts?.completed)
+			return;
+		completionActionBusy.current = true;
 		setBusy(true);
+		setCompletionError("");
 		try {
-			await updateSession(session.session_id, (current) => ({
-				...current,
-				after_photo_uri: null,
-				after_captured_at: null,
-				after_photo_status: "skipped",
-				c_stage: "result",
-			}));
-			devLog("after_photo_skipped", { session_id: session.session_id });
-			router.replace({ pathname: "/result", params: { sessionId } });
+			const updated = await updateSession(session.session_id, (current) =>
+				closeCompletedSession(current, new Date().toISOString()),
+			);
+			if (updated.state !== "finished" || !updated.result_saved_at) return;
+			devLog("result_saved", {
+				session_id: updated.session_id,
+				without_photo: !updated.after_photo_uri,
+			});
+			router.replace({ pathname: "/", params: { skipIntro: "1" } });
 		} catch (error) {
 			console.error(error);
+			setCompletionError(FLOW_COPY.saveFailed);
 		} finally {
+			completionActionBusy.current = false;
 			setBusy(false);
 		}
 	};
 
-	const addOneMoreStep = async () => {
-		if (!session || busy || suppressCleaningSuggestions) return;
+	const continueRemainingSteps = async () => {
+		if (
+			!session ||
+			busy ||
+			completionActionBusy.current ||
+			nothingDone ||
+			remainingSteps === 0
+		)
+			return;
+		completionActionBusy.current = true;
 		setBusy(true);
+		setCompletionError("");
 		try {
 			const updated = await updateSession(session.session_id, (current) =>
-				addExtraStep(current, new Date().toISOString()),
+				resumeUnfinishedSession(current, new Date().toISOString()),
 			);
 			setSession(updated);
-			devLog("extra_step_added", { step_id: updated.current_step_id });
+			if (updated.state === "in_progress") {
+				setStoppedFromPause(false);
+				router.setParams({ pausedFinish: undefined });
+				devLog("remaining_steps_resumed", {
+					session_id: updated.session_id,
+					remaining_steps: remainingSteps,
+				});
+			}
 		} catch (error) {
 			console.error(error);
+			setCompletionError(GUIDE_COPY.resumeFailed);
 		} finally {
+			completionActionBusy.current = false;
 			setBusy(false);
 		}
+	};
+
+	const requestAdditionalCleaning = () => {
+		if (
+			!session ||
+			busy ||
+			completionActionBusy.current ||
+			!canSuggestAdditionalCleaning
+		)
+			return;
+		const request = prepareAdditionalCleaningRequest(
+			session,
+			hasRemainingTasks,
+		);
+		if (!request) return;
+		// TODO(additional-cleaning-api): 별도 지시 생성 API가 확정되면 request를 전송한다.
+		// 최초 사진·완료 지시·후보·총 수행 수로 새 지시를 받아 ID/중복/잔여 예산을 검증한 뒤 적용해야 한다.
+		// 기존 /analyze 재호출, addExtraStep 또는 기존 지시 반복으로 대체하지 않는다.
+		// 추가 묶음의 목표 경계/누적 수행 수 복구도 저장 계약 합의 후 연결한다.
+		setCompletionError(GUIDE_COPY.additionalCleaningNotReady);
 	};
 
 	const finishWithoutRecord = async () => {
-		if (!session || busy) return;
+		if (!session || busy || !nothingDone) return;
 		setBusy(true);
 		try {
 			await updateSession(session.session_id, (current) => ({
@@ -666,14 +732,20 @@ export default function Guide() {
 						compact && styles.compactCompletionProgress,
 					]}
 				>
-					<Text style={styles.completionProgressText}>
-						{counts.effective === 0
-							? FLOW_COPY.noApplicableMissions
-							: GUIDE_COPY.finishedStepCount(
-									counts.completed,
-									counts.effective,
-								)}
-					</Text>
+					<View style={styles.goalProgressHeading}>
+						{isGoalComplete ? (
+							<View style={styles.goalCompleteMark} accessible={false}>
+								<Text style={styles.goalCompleteMarkText}>✓</Text>
+							</View>
+						) : null}
+						<Text style={styles.completionProgressText}>
+							{GUIDE_COPY.goalProgress(
+								counts.completed,
+								counts.effective,
+								isGoalComplete,
+							)}
+						</Text>
+					</View>
 					<View style={styles.progressTrack}>
 						<Animated.View
 							style={[
@@ -694,64 +766,137 @@ export default function Guide() {
 					style={styles.doneScroll}
 					contentContainerStyle={styles.doneContent}
 				>
-					<Animated.Image
-						source={
-							completionMascotGestureFrame
-								? COMPLETION_MASCOT_POSES[completionMascotIndex].gesture
-								: COMPLETION_MASCOT_POSES[completionMascotIndex].still
-						}
-						accessible
-						accessibilityLabel="응원하는 쓱싹 마스코트"
-						resizeMode="contain"
-						style={[
-							styles.completionMascot,
-							compact && styles.compactCompletionMascot,
-							{
-								transform: [
-									{
-										translateY: completionMascotMotion.interpolate({
-											inputRange: [0, 1],
-											outputRange: [0, -6],
-										}),
-									},
-									{
-										scale: completionMascotMotion.interpolate({
-											inputRange: [0, 1],
-											outputRange: [0.98, 1.03],
-										}),
-									},
-								],
-							},
-						]}
-					/>
-					<Text
-						variant="encouragement"
-						style={[
-							styles.completionMessage,
-							compact && styles.compactCompletionMessage,
-						]}
-					>
-						{completionMessage}
-					</Text>
-					{nothingDone ? (
-						<View style={styles.zeroCompletionBadge}>
-							<Text style={styles.zeroCompletionBadgeText}>
-								{GUIDE_COPY.zeroCompletionThanks}
-							</Text>
-						</View>
-					) : (
-						<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
-					)}
-					{!nothingDone &&
-					!suppressCleaningSuggestions &&
-					plan.optional_tasks.length > 0 ? (
-						<View style={styles.tips}>
-							<Text style={[styles.tipsTitle]}>{ANALYSIS_COPY.tipsTitle}</Text>
-							{plan.optional_tasks.map((task) => (
-								<Text key={task.kind} style={[styles.tip]}>
-									· {OPTIONAL_TASK_COPY[task.kind]}
+					<View style={styles.completionHero}>
+						<Animated.Image
+							source={
+								completionMascotGestureFrame
+									? COMPLETION_MASCOT_POSES[completionMascotIndex].gesture
+									: COMPLETION_MASCOT_POSES[completionMascotIndex].still
+							}
+							accessible
+							accessibilityLabel="응원하는 쓱싹 마스코트"
+							resizeMode="contain"
+							style={[
+								styles.completionMascot,
+								compact && styles.compactCompletionMascot,
+								{
+									transform: [
+										{
+											translateY: completionMascotMotion.interpolate({
+												inputRange: [0, 1],
+												outputRange: [0, -6],
+											}),
+										},
+										{
+											scale: completionMascotMotion.interpolate({
+												inputRange: [0, 1],
+												outputRange: [0.98, 1.03],
+											}),
+										},
+									],
+								},
+							]}
+						/>
+						<Text
+							variant="encouragement"
+							style={[
+								styles.completionMessage,
+								compact && styles.compactCompletionMessage,
+							]}
+						>
+							{completionMessage}
+						</Text>
+						{!nothingDone ? (
+							<View style={styles.completionDescription}>
+								{(isGoalComplete
+									? [GUIDE_COPY.fullCompletionDescription]
+									: GUIDE_COPY.partialCompletionDescription
+								).map((line) => (
+									<Text key={line} style={styles.completionDescriptionText}>
+										{line}
+									</Text>
+								))}
+							</View>
+						) : null}
+						{nothingDone ? (
+							<View style={styles.zeroCompletionBadge}>
+								<Text style={styles.zeroCompletionBadgeText}>
+									{GUIDE_COPY.zeroCompletionThanks}
 								</Text>
-							))}
+							</View>
+						) : (
+							<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
+						)}
+					</View>
+					{!nothingDone ? (
+						<View style={styles.doneActions}>
+							<Pressable
+								style={[styles.button, busy && styles.disabled]}
+								onPress={() => void finishToday()}
+								disabled={busy}
+								accessibilityRole="button"
+							>
+								<Text style={styles.buttonText}>{FLOW_COPY.finishToday}</Text>
+							</Pressable>
+							{remainingSteps > 0 ? (
+								<Pressable
+									style={[
+										styles.skipButton,
+										styles.resumeRemainingButton,
+										busy && styles.disabled,
+									]}
+									onPress={() => void continueRemainingSteps()}
+									disabled={busy}
+									accessibilityRole="button"
+								>
+									<Text style={styles.resumeRemainingText}>
+										{GUIDE_COPY.resumeRemainingSteps(remainingSteps)}
+									</Text>
+								</Pressable>
+							) : null}
+							{canSuggestAdditionalCleaning ? (
+								<View style={styles.additionalCleaningCard}>
+									<Text style={styles.additionalCleaningTitle}>
+										{GUIDE_COPY.additionalCleaningTitle}
+									</Text>
+									<Text style={styles.additionalCleaningDescription}>
+										{GUIDE_COPY.additionalCleaningDescription}
+									</Text>
+									<Pressable
+										style={[
+											styles.additionalCleaningButton,
+											busy && styles.disabled,
+										]}
+										onPress={requestAdditionalCleaning}
+										disabled={busy}
+										accessibilityRole="button"
+									>
+										<Text style={styles.additionalCleaningButtonText}>
+											{GUIDE_COPY.additionalCleaningButton(
+												availableAdditionalSteps,
+											)}
+										</Text>
+									</Pressable>
+								</View>
+							) : null}
+							<Pressable
+								style={[styles.optionalPhotoButton, busy && styles.disabled]}
+								onPress={openAfterPhoto}
+								disabled={busy}
+								accessibilityRole="button"
+							>
+								<Text style={styles.optionalPhotoIcon} accessible={false}>
+									📷
+								</Text>
+								<Text style={styles.optionalPhotoText}>
+									{GUIDE_COPY.optionalAfterPhoto}
+								</Text>
+							</Pressable>
+							{completionError ? (
+								<Text style={styles.completionError} accessibilityRole="alert">
+									{completionError}
+								</Text>
+							) : null}
 						</View>
 					) : null}
 				</ScrollView>
@@ -796,51 +941,7 @@ export default function Guide() {
 						<Text style={styles.buttonText}>{FLOW_COPY.recordReturnHome}</Text>
 					</Pressable>
 				</View>
-			) : done ? (
-				<View style={styles.doneActions}>
-					{hasExtraStep ? (
-						<Pressable
-							style={[
-								styles.button,
-								styles.raisedButton,
-								busy && styles.disabled,
-							]}
-							onPress={() => void addOneMoreStep()}
-							disabled={busy}
-						>
-							<Text style={styles.buttonText}>{GUIDE_COPY.oneMoreStep}</Text>
-						</Pressable>
-					) : null}
-					<Pressable
-						style={[
-							hasExtraStep ? styles.skipButton : styles.button,
-							hasExtraStep ? styles.skipAfterPhotoButton : styles.raisedButton,
-							busy && styles.disabled,
-						]}
-						onPress={openAfterPhoto}
-						disabled={busy}
-					>
-						<Text
-							style={hasExtraStep ? styles.skipButtonText : styles.buttonText}
-						>
-							{PHOTO_FLOW_COPY.afterCaptureTitle}
-						</Text>
-					</Pressable>
-					<Pressable
-						style={[
-							styles.skipButton,
-							styles.skipAfterPhotoButton,
-							busy && styles.disabled,
-						]}
-						onPress={() => void skipAfterPhoto()}
-						disabled={busy}
-					>
-						<Text style={styles.skipButtonText}>
-							{PHOTO_FLOW_COPY.afterPhotoSkipButton}
-						</Text>
-					</Pressable>
-				</View>
-			) : (
+			) : !done ? (
 				// 세로 공간을 아끼려고 두 버튼을 양옆에 둔다 (왼쪽 넘어가기, 오른쪽 완료)
 				<View style={styles.actions}>
 					<Pressable
@@ -862,7 +963,7 @@ export default function Guide() {
 						<Text style={styles.buttonText}>{FLOW_COPY.doneButton}</Text>
 					</Pressable>
 				</View>
-			)}
+			) : null}
 			<AppModal
 				transparent
 				visible={pausedModal}
@@ -1041,15 +1142,21 @@ const styles = StyleSheet.create({
 		marginTop: 8,
 		paddingHorizontal: 4,
 	},
-	completionMascot: { width: 200, height: 240, marginBottom: 6 },
+	completionMascot: { width: 180, height: 215, marginBottom: 6 },
 	compactCompletionMascot: { width: 145, height: 174 },
 	completionConfetti: { color: "#E9A848", fontSize: 22, marginTop: 4 },
 	doneScroll: { flex: 1, width: "100%", minHeight: 0 },
 	doneContent: {
 		flexGrow: 1,
 		width: "100%",
+		paddingBottom: 8,
+	},
+	completionHero: {
+		flexGrow: 1,
+		width: "100%",
 		justifyContent: "center",
 		alignItems: "center",
+		paddingVertical: 12,
 	},
 	completionProgress: {
 		width: "100%",
@@ -1061,16 +1168,45 @@ const styles = StyleSheet.create({
 	},
 	compactCompletionProgress: { padding: 10, marginBottom: 8 },
 	completionProgressText: {
+		flexShrink: 1,
 		fontSize: 15,
 		fontWeight: "700",
 		color: "#117354",
-		marginBottom: 8,
+		textAlign: "center",
 	},
+	goalProgressHeading: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 8,
+		marginBottom: 8,
+		maxWidth: "100%",
+	},
+	goalCompleteMark: {
+		width: 24,
+		height: 24,
+		borderRadius: 12,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#55A96D",
+	},
+	goalCompleteMarkText: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
 	completionMessage: {
 		maxWidth: 330,
 		fontSize: 23,
 		lineHeight: 35,
 		color: "#117354",
+		textAlign: "center",
+	},
+	completionDescription: {
+		alignItems: "center",
+		marginTop: 12,
+		marginBottom: 10,
+	},
+	completionDescriptionText: {
+		color: "#718078",
+		fontSize: 15,
+		lineHeight: 25,
 		textAlign: "center",
 	},
 	zeroCompletionBadge: {
@@ -1096,20 +1232,79 @@ const styles = StyleSheet.create({
 		textAlign: "center",
 	},
 	compactCompletionMessage: { fontSize: 20, lineHeight: 30 },
-	tips: {
+	additionalCleaningCard: {
 		width: "100%",
 		marginTop: 22,
 		padding: 16,
-		borderRadius: 18,
+		borderRadius: 24,
+		borderWidth: 1,
+		borderColor: "#E2EBD9",
 		backgroundColor: "#F2F8E8",
 	},
-	tipsTitle: {
+	additionalCleaningTitle: {
+		color: "#117354",
+		fontSize: 17,
+		lineHeight: 26,
+		fontWeight: "700",
+	},
+	additionalCleaningDescription: {
+		color: "#697D70",
+		fontSize: 13,
+		lineHeight: 22,
+		marginTop: 8,
+		marginBottom: 14,
+	},
+	additionalCleaningButton: {
+		paddingHorizontal: 14,
+		paddingVertical: 12,
+		borderRadius: 24,
+		borderWidth: 1,
+		borderColor: "#117354",
+		backgroundColor: "#FFFFFF",
+		alignItems: "center",
+	},
+	additionalCleaningButtonText: {
 		color: "#117354",
 		fontSize: 15,
-		fontWeight: "700",
-		marginBottom: 8,
+		fontWeight: "600",
+		textAlign: "center",
 	},
-	tip: { color: "#44574B", fontSize: 14, lineHeight: 22, marginTop: 3 },
+	resumeRemainingButton: {
+		backgroundColor: "#FFF5DC",
+		borderColor: "#F0DFB6",
+		borderBottomColor: "#F0DFB6",
+	},
+	resumeRemainingText: {
+		color: "#117354",
+		fontSize: 16,
+		fontWeight: "600",
+		textAlign: "center",
+	},
+	optionalPhotoButton: {
+		flexDirection: "row",
+		justifyContent: "center",
+		alignItems: "center",
+		gap: 8,
+		paddingVertical: 16,
+		marginTop: 12,
+		minHeight: 48,
+	},
+	optionalPhotoIcon: { color: "#718078", fontSize: 18 },
+	optionalPhotoText: {
+		flexShrink: 1,
+		color: "#718078",
+		fontSize: 13,
+		lineHeight: 22,
+		textDecorationLine: "underline",
+		textAlign: "center",
+	},
+	completionError: {
+		color: "#B54738",
+		fontSize: 13,
+		lineHeight: 21,
+		textAlign: "center",
+		marginVertical: 8,
+	},
 	actions: { width: "100%", marginTop: 8, flexDirection: "row", gap: 10 },
 	/** 양옆에 놓인 안내 버튼: 같은 너비·높이로 나눠 갖는다 */
 	rowButton: { flex: 1, width: "auto", marginTop: 0, justifyContent: "center" },
@@ -1124,7 +1319,6 @@ const styles = StyleSheet.create({
 		borderBottomColor: "#388655",
 		marginTop: 10,
 	},
-	raisedButton: { marginBottom: 8 },
 	buttonText: {
 		color: "#FFFFFF",
 		fontSize: 16,
@@ -1144,7 +1338,6 @@ const styles = StyleSheet.create({
 		borderRadius: 22,
 		marginTop: 8,
 	},
-	skipAfterPhotoButton: { marginTop: 0 },
 	skipButtonText: { color: "#56805E", fontSize: 15, fontWeight: "600" },
 	disabled: { opacity: 0.6 },
 	modalBackdrop: {
