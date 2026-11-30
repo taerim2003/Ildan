@@ -11,8 +11,8 @@ import {
 	StyleSheet,
 	View,
 } from "react-native";
-import { AppText as Text } from "../components/Typography";
 import { useAppViewport } from "../components/AppViewport";
+import { AppText as Text } from "../components/Typography";
 import { AnalyzeError, analyzePhoto } from "../lib/ai/analyzePhoto";
 import { PROMPT_VERSION } from "../lib/ai/prompt";
 import { cancelCurrentRequest, runGuarded } from "../lib/ai/requestGuard";
@@ -50,6 +50,7 @@ export default function CameraScreen() {
 	const params = useLocalSearchParams<{
 		mode?: string | string[];
 		sessionId?: string | string[];
+		pausedFinish?: string | string[];
 	}>();
 	const isAfterPhoto = param(params.mode) === "after";
 	const sessionId = param(params.sessionId);
@@ -70,7 +71,13 @@ export default function CameraScreen() {
 
 	const handleBack = () => {
 		if (isAfterPhoto && sessionId) {
-			router.replace({ pathname: "/guide", params: { sessionId } });
+			router.replace({
+				pathname: "/guide",
+				params: {
+					sessionId,
+					pausedFinish: param(params.pausedFinish) === "1" ? "1" : undefined,
+				},
+			});
 			return;
 		}
 		router.back();
@@ -252,9 +259,7 @@ export default function CameraScreen() {
 						<Text style={styles.backArrow}>‹</Text>
 					</Pressable>
 					<View style={styles.headerText}>
-						<Text
-							style={styles.title}
-						>
+						<Text style={styles.title}>
 							{photoUri
 								? isAfterPhoto
 									? PHOTO_FLOW_COPY.afterPreviewTitle
@@ -290,9 +295,7 @@ export default function CameraScreen() {
 					{problem ? (
 						<Text style={styles.errorText}>{problem.message}</Text>
 					) : null}
-					<Text
-						style={[styles.hint, photoUri && styles.previewHint]}
-					>
+					<Text style={[styles.hint, photoUri && styles.previewHint]}>
 						{photoUri
 							? PHOTO_FLOW_COPY.previewHint
 							: isAfterPhoto

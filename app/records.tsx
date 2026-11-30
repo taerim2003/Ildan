@@ -1,6 +1,5 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
 	Image,
 	Pressable,
@@ -9,8 +8,10 @@ import {
 	type TextProps,
 	View,
 } from "react-native";
-import { AppText as Text } from "../components/Typography";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppModal } from "../components/AppModal";
+import { AppText as Text } from "../components/Typography";
+import { getNickname } from "../lib/db/nickname";
 import {
 	getFavoriteRecordIds,
 	getRecords,
@@ -19,7 +20,6 @@ import {
 } from "../lib/db/records";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
 import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
-import { getNickname } from "../lib/db/nickname";
 import { countSteps, displayCompletionRate } from "../lib/session/progress";
 import type { CleanRecord, CleanSession } from "../types/session";
 
@@ -39,15 +39,7 @@ function recordDateKey(record: CleanRecord): string {
 }
 
 function ArchiveText(props: TextProps) {
-	return (
-		<Text
-			{...props}
-			style={[
-				{ fontWeight: "600" },
-				props.style,
-			]}
-		/>
-	);
+	return <Text {...props} style={[{ fontWeight: "600" }, props.style]} />;
 }
 
 export default function SavedRecords() {
@@ -57,9 +49,9 @@ export default function SavedRecords() {
 	const [favoriteRecordIds, setFavoriteRecordIds] = useState<string[]>([]);
 	const [nickname, setNickname] = useState("");
 	const [loading, setLoading] = useState(true);
-	const [viewMode, setViewMode] = useState<
-		"calendar" | "cards" | "favorites"
-	>("calendar");
+	const [viewMode, setViewMode] = useState<"calendar" | "cards" | "favorites">(
+		"calendar",
+	);
 	const [monthPickerVisible, setMonthPickerVisible] = useState(false);
 	const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
 	const [pickerMonth, setPickerMonth] = useState(1);
@@ -86,8 +78,7 @@ export default function SavedRecords() {
 					(record) =>
 						record.analysis_status !== "ok" ||
 						(countSteps(record).completed > 0 &&
-							(Boolean(record.result_saved_at) ||
-								record.c_stage !== "closed")),
+							(Boolean(record.result_saved_at) || record.c_stage !== "closed")),
 				);
 				const [pairs, favoriteIds] = await Promise.all([
 					Promise.all(
@@ -143,7 +134,8 @@ export default function SavedRecords() {
 		const grouped: Record<string, CleanRecord[]> = {};
 		for (const record of records) {
 			const key = recordDateKey(record);
-			(grouped[key] ??= []).push(record);
+			grouped[key] ??= [];
+			grouped[key].push(record);
 		}
 		return grouped;
 	}, [records]);
@@ -153,10 +145,16 @@ export default function SavedRecords() {
 		const month = calendarMonth.getMonth();
 		const leadingBlanks = new Date(year, month, 1).getDay();
 		const daysInMonth = new Date(year, month + 1, 0).getDate();
-		return [
-			...Array.from({ length: leadingBlanks }, () => null),
-			...Array.from({ length: daysInMonth }, (_, index) => index + 1),
-		] as Array<number | null>;
+		return Array.from(
+			{ length: leadingBlanks + daysInMonth },
+			(_, cellIndex) => {
+				const date = new Date(year, month, cellIndex - leadingBlanks + 1);
+				return {
+					key: dateKey(date),
+					day: cellIndex < leadingBlanks ? null : date.getDate(),
+				};
+			},
+		);
 	}, [calendarMonth]);
 
 	const selectedDateRecords = selectedDate
@@ -168,7 +166,8 @@ export default function SavedRecords() {
 
 	const changeMonth = (offset: number) => {
 		setCalendarMonth(
-			(current) => new Date(current.getFullYear(), current.getMonth() + offset, 1),
+			(current) =>
+				new Date(current.getFullYear(), current.getMonth() + offset, 1),
 		);
 		setSelectedDate(null);
 	};
@@ -207,10 +206,7 @@ export default function SavedRecords() {
 		const percent = counts ? displayCompletionRate(counts) : null;
 		const isFavorite = favoriteRecordIds.includes(record.record_id);
 		return (
-			<View
-				key={record.record_id}
-				style={styles.card}
-			>
+			<View key={record.record_id} style={styles.card}>
 				<Pressable onPress={() => openRecord(record)}>
 					<View style={styles.photoPair}>
 						<Image
@@ -233,7 +229,9 @@ export default function SavedRecords() {
 							<ArchiveText style={styles.logTitle}>
 								{titles[record.record_id] ?? FLOW_COPY.recordsTitle}
 							</ArchiveText>
-							<ArchiveText style={styles.area}>🧹 {record.confirmed_area_name}</ArchiveText>
+							<ArchiveText style={styles.area}>
+								🧹 {record.confirmed_area_name}
+							</ArchiveText>
 							<ArchiveText style={styles.date}>
 								{new Date(record.captured_at).toLocaleDateString("ko-KR")}
 							</ArchiveText>
@@ -281,313 +279,316 @@ export default function SavedRecords() {
 
 	return (
 		<>
-		<ScrollView
-			contentContainerStyle={[
-				styles.container,
-				{ paddingTop: contentTopPadding },
-			]}
-		>
-			<View style={styles.backRow}>
-				<Pressable
-					style={styles.backButton}
-					onPress={() => router.back()}
-					accessibilityRole="button"
-					accessibilityLabel={FLOW_COPY.recordFinishToday}
-				>
-					<ArchiveText style={styles.backText}>‹</ArchiveText>
-				</Pressable>
-			</View>
-			<View style={styles.titleCard}>
-				<View style={styles.titleTopRow}>
-					<ArchiveText style={styles.eyebrow}>{FLOW_COPY.recordsEyebrowFor(nickname)}</ArchiveText>
-					<ArchiveText style={styles.headerSparkle}>✦</ArchiveText>
+			<ScrollView
+				contentContainerStyle={[
+					styles.container,
+					{ paddingTop: contentTopPadding },
+				]}
+			>
+				<View style={styles.backRow}>
+					<Pressable
+						style={styles.backButton}
+						onPress={() => router.back()}
+						accessibilityRole="button"
+						accessibilityLabel={FLOW_COPY.recordFinishToday}
+					>
+						<ArchiveText style={styles.backText}>‹</ArchiveText>
+					</Pressable>
 				</View>
-				<ArchiveText style={styles.description}>{FLOW_COPY.recordsDescription}</ArchiveText>
-			</View>
-			<View style={styles.viewToggle}>
-				<Pressable
-					style={[
-						styles.viewToggleButton,
-						viewMode === "calendar" && styles.viewToggleButtonActive,
-					]}
-					onPress={() => setViewMode("calendar")}
-					accessibilityRole="button"
-				accessibilityLabel={FLOW_COPY.calendarView}
-					accessibilityState={{ selected: viewMode === "calendar" }}
-				>
-					<ArchiveText
-						style={[
-						styles.viewToggleEmoji,
-						viewMode === "calendar" && styles.viewToggleEmojiActive,
-						]}
-					accessible={false}
-					>
-					🗓️
+				<View style={styles.titleCard}>
+					<View style={styles.titleTopRow}>
+						<ArchiveText style={styles.eyebrow}>
+							{FLOW_COPY.recordsEyebrowFor(nickname)}
+						</ArchiveText>
+						<ArchiveText style={styles.headerSparkle}>✦</ArchiveText>
+					</View>
+					<ArchiveText style={styles.description}>
+						{FLOW_COPY.recordsDescription}
 					</ArchiveText>
-				</Pressable>
-				<Pressable
-					style={[
-						styles.viewToggleButton,
-						viewMode === "cards" && styles.viewToggleButtonActive,
-					]}
-					onPress={() => setViewMode("cards")}
-					accessibilityRole="button"
-					accessibilityLabel={FLOW_COPY.cardView}
-					accessibilityState={{ selected: viewMode === "cards" }}
-				>
-					<ArchiveText
-						style={[
-							styles.viewToggleEmoji,
-							viewMode === "cards" && styles.viewToggleEmojiActive,
-						]}
-						accessible={false}
-					>
-						🗂️
-					</ArchiveText>
-				</Pressable>
-				<Pressable
-					style={[
-						styles.viewToggleButton,
-						viewMode === "favorites" && styles.viewToggleButtonActive,
-					]}
-					onPress={() => setViewMode("favorites")}
-					accessibilityRole="button"
-					accessibilityLabel={FLOW_COPY.favoritesView}
-					accessibilityState={{ selected: viewMode === "favorites" }}
-				>
-					<ArchiveText
-						style={[
-							styles.viewToggleEmoji,
-							viewMode === "favorites" && styles.viewToggleEmojiActive,
-						]}
-						accessible={false}
-					>
-						💖
-					</ArchiveText>
-				</Pressable>
-			</View>
-			{loading ? (
-				<ArchiveText style={styles.emptyText}>{FLOW_COPY.loadingRecord}</ArchiveText>
-			) : records.length === 0 ? (
-				<View style={styles.emptyCard}>
-					<ArchiveText style={styles.emptyIcon}>🌱</ArchiveText>
-					<ArchiveText style={styles.emptyText}>{FLOW_COPY.noRecords}</ArchiveText>
 				</View>
-			) : viewMode === "favorites" ? (
-				favoriteRecords.length > 0 ? (
-					favoriteRecords.map(renderRecordCard)
-				) : (
+				<View style={styles.viewToggle}>
+					<Pressable
+						style={[
+							styles.viewToggleButton,
+							viewMode === "calendar" && styles.viewToggleButtonActive,
+						]}
+						onPress={() => setViewMode("calendar")}
+						accessibilityRole="button"
+						accessibilityLabel={FLOW_COPY.calendarView}
+						accessibilityState={{ selected: viewMode === "calendar" }}
+					>
+						<ArchiveText
+							style={[
+								styles.viewToggleEmoji,
+								viewMode === "calendar" && styles.viewToggleEmojiActive,
+							]}
+							accessible={false}
+						>
+							🗓️
+						</ArchiveText>
+					</Pressable>
+					<Pressable
+						style={[
+							styles.viewToggleButton,
+							viewMode === "cards" && styles.viewToggleButtonActive,
+						]}
+						onPress={() => setViewMode("cards")}
+						accessibilityRole="button"
+						accessibilityLabel={FLOW_COPY.cardView}
+						accessibilityState={{ selected: viewMode === "cards" }}
+					>
+						<ArchiveText
+							style={[
+								styles.viewToggleEmoji,
+								viewMode === "cards" && styles.viewToggleEmojiActive,
+							]}
+							accessible={false}
+						>
+							🗂️
+						</ArchiveText>
+					</Pressable>
+					<Pressable
+						style={[
+							styles.viewToggleButton,
+							viewMode === "favorites" && styles.viewToggleButtonActive,
+						]}
+						onPress={() => setViewMode("favorites")}
+						accessibilityRole="button"
+						accessibilityLabel={FLOW_COPY.favoritesView}
+						accessibilityState={{ selected: viewMode === "favorites" }}
+					>
+						<ArchiveText
+							style={[
+								styles.viewToggleEmoji,
+								viewMode === "favorites" && styles.viewToggleEmojiActive,
+							]}
+							accessible={false}
+						>
+							💖
+						</ArchiveText>
+					</Pressable>
+				</View>
+				{loading ? (
+					<ArchiveText style={styles.emptyText}>
+						{FLOW_COPY.loadingRecord}
+					</ArchiveText>
+				) : records.length === 0 ? (
 					<View style={styles.emptyCard}>
-						<ArchiveText style={styles.favoriteEmptyIcon}>♡</ArchiveText>
-						<ArchiveText style={styles.emptyText}>{FLOW_COPY.noFavoriteRecords}</ArchiveText>
+						<ArchiveText style={styles.emptyIcon}>🌱</ArchiveText>
+						<ArchiveText style={styles.emptyText}>
+							{FLOW_COPY.noRecords}
+						</ArchiveText>
 					</View>
-				)
-			) : viewMode === "calendar" ? (
-				<View style={styles.calendarCard}>
-					<View style={styles.monthHeader}>
-						<Pressable
-							style={styles.monthArrow}
-							onPress={() => changeMonth(-1)}
-							accessibilityRole="button"
-							accessibilityLabel="이전 달"
-						>
-							<ArchiveText style={styles.monthArrowText}>‹</ArchiveText>
-						</Pressable>
-						<Pressable
-							style={styles.monthTitleButton}
-							onPress={openMonthPicker}
-							accessibilityRole="button"
-							accessibilityLabel="연도와 월 선택"
-						>
-							<ArchiveText style={styles.monthTitle}>
-								{calendarMonth.getFullYear()}년 {calendarMonth.getMonth() + 1}월
+				) : viewMode === "favorites" ? (
+					favoriteRecords.length > 0 ? (
+						favoriteRecords.map(renderRecordCard)
+					) : (
+						<View style={styles.emptyCard}>
+							<ArchiveText style={styles.favoriteEmptyIcon}>♡</ArchiveText>
+							<ArchiveText style={styles.emptyText}>
+								{FLOW_COPY.noFavoriteRecords}
 							</ArchiveText>
-						</Pressable>
-						<Pressable
-							style={styles.monthArrow}
-							onPress={() => changeMonth(1)}
-							accessibilityRole="button"
-							accessibilityLabel="다음 달"
-						>
-							<ArchiveText style={styles.monthArrowText}>›</ArchiveText>
-						</Pressable>
-					</View>
-					<View style={styles.weekdays}>
-						{["일", "월", "화", "수", "목", "금", "토"].map((day) => (
-							<ArchiveText key={day} style={styles.weekday}>
-								{day}
-							</ArchiveText>
-						))}
-					</View>
-					<View style={styles.calendarGrid}>
-						{calendarCells.map((day, index) => {
-							if (day === null) {
-								return <View key={`blank-${index}`} style={styles.calendarCell} />;
-							}
-							const key = dateKey(
-								new Date(
-									calendarMonth.getFullYear(),
-									calendarMonth.getMonth(),
-									day,
-								),
-							);
-							const dayRecords = recordsByDate[key] ?? [];
-							const selected = selectedDate === key;
-							const hasFavorite = dayRecords.some((record) =>
-								favoriteRecordIds.includes(record.record_id),
-							);
-							return (
-								<Pressable
-									key={key}
-									style={[
-										styles.calendarCell,
-										selected && styles.calendarCellSelected,
-									]}
-									onPress={() => setSelectedDate(key)}
-									accessibilityRole="button"
-									accessibilityLabel={`${calendarMonth.getMonth() + 1}월 ${day}일${dayRecords.length ? `, 기록 ${dayRecords.length}개` : ""}`}
-								>
-									{dayRecords[0] ? (
-										<Image
-											source={{ uri: dayRecords[0].before_photo_uri }}
-											style={styles.calendarPhoto}
-											resizeMode="cover"
-										/>
-									) : null}
-									<ArchiveText
-										style={[
-											styles.calendarDay,
-											dayRecords.length > 0 && styles.calendarDayWithPhoto,
-										]}
-									>
-										{day}
-									</ArchiveText>
-									{dayRecords.length > 1 ? (
-										<View style={styles.dayCount}>
-											<ArchiveText style={styles.dayCountText}>
-												+{dayRecords.length - 1}
-											</ArchiveText>
-										</View>
-									) : null}
-									{hasFavorite ? (
-										<ArchiveText style={styles.calendarFavorite}>♥</ArchiveText>
-									) : null}
-								</Pressable>
-							);
-						})}
-					</View>
-					<View style={styles.selectedDateSection}>
-						{selectedDate ? (
-							<>
-								<ArchiveText style={styles.selectedDateTitle}>
-									{new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
-										"ko-KR",
-										{ month: "long", day: "numeric" },
-									)}
-								</ArchiveText>
-								{selectedDateRecords.length > 0 ? (
-									selectedDateRecords.map(renderRecordCard)
-								) : (
-									<ArchiveText style={styles.selectedDateEmpty}>
-						선택한 날짜에 저장된 기록이 없어요
-									</ArchiveText>
-								)}
-							</>
-						) : (
-							<ArchiveText style={styles.selectedDatePrompt}>
-				날짜를 선택해 기록을 살펴보세요
-							</ArchiveText>
-						)}
-					</View>
-				</View>
-			) : (
-				records.map(renderRecordCard)
-			)}
-		</ScrollView>
-		<AppModal
-			visible={monthPickerVisible}
-			transparent
-			animationType="fade"
-			onRequestClose={() => setMonthPickerVisible(false)}
-		>
-			<View style={styles.pickerOverlay}>
-				<Pressable
-					style={styles.pickerBackdrop}
-					onPress={() => setMonthPickerVisible(false)}
-					accessibilityRole="button"
-					accessibilityLabel="선택 창 닫기"
-				/>
-				<View style={styles.pickerCard}>
-					<ScrollView
-						horizontal
-						showsHorizontalScrollIndicator={false}
-						contentContainerStyle={styles.yearPickerContent}
-						style={styles.yearPickerScroll}
-					>
-						{yearOptions.map((year) => (
+						</View>
+					)
+				) : viewMode === "calendar" ? (
+					<View style={styles.calendarCard}>
+						<View style={styles.monthHeader}>
 							<Pressable
-								key={year}
-								style={[
-									styles.yearChoice,
-									pickerYear === year && styles.yearChoiceSelected,
-								]}
-								onPress={() => setPickerYear(year)}
+								style={styles.monthArrow}
+								onPress={() => changeMonth(-1)}
 								accessibilityRole="button"
-								accessibilityState={{ selected: pickerYear === year }}
+								accessibilityLabel="이전 달"
 							>
-								<ArchiveText
-									style={[
-										styles.yearChoiceText,
-										pickerYear === year && styles.yearChoiceTextSelected,
-									]}
-								>
-									{year}년
+								<ArchiveText style={styles.monthArrowText}>‹</ArchiveText>
+							</Pressable>
+							<Pressable
+								style={styles.monthTitleButton}
+								onPress={openMonthPicker}
+								accessibilityRole="button"
+								accessibilityLabel="연도와 월 선택"
+							>
+								<ArchiveText style={styles.monthTitle}>
+									{calendarMonth.getFullYear()}년 {calendarMonth.getMonth() + 1}
+									월
 								</ArchiveText>
 							</Pressable>
-						))}
-					</ScrollView>
-					<View style={styles.monthPickerGrid}>
-						{Array.from({ length: 12 }, (_, index) => index + 1).map(
-							(month) => (
+							<Pressable
+								style={styles.monthArrow}
+								onPress={() => changeMonth(1)}
+								accessibilityRole="button"
+								accessibilityLabel="다음 달"
+							>
+								<ArchiveText style={styles.monthArrowText}>›</ArchiveText>
+							</Pressable>
+						</View>
+						<View style={styles.weekdays}>
+							{["일", "월", "화", "수", "목", "금", "토"].map((day) => (
+								<ArchiveText key={day} style={styles.weekday}>
+									{day}
+								</ArchiveText>
+							))}
+						</View>
+						<View style={styles.calendarGrid}>
+							{calendarCells.map(({ day, key }) => {
+								if (day === null) {
+									return <View key={key} style={styles.calendarCell} />;
+								}
+								const dayRecords = recordsByDate[key] ?? [];
+								const selected = selectedDate === key;
+								const hasFavorite = dayRecords.some((record) =>
+									favoriteRecordIds.includes(record.record_id),
+								);
+								return (
+									<Pressable
+										key={key}
+										style={[
+											styles.calendarCell,
+											selected && styles.calendarCellSelected,
+										]}
+										onPress={() => setSelectedDate(key)}
+										accessibilityRole="button"
+										accessibilityLabel={`${calendarMonth.getMonth() + 1}월 ${day}일${dayRecords.length ? `, 기록 ${dayRecords.length}개` : ""}`}
+									>
+										{dayRecords[0] ? (
+											<Image
+												source={{ uri: dayRecords[0].before_photo_uri }}
+												style={styles.calendarPhoto}
+												resizeMode="cover"
+											/>
+										) : null}
+										<ArchiveText
+											style={[
+												styles.calendarDay,
+												dayRecords.length > 0 && styles.calendarDayWithPhoto,
+											]}
+										>
+											{day}
+										</ArchiveText>
+										{dayRecords.length > 1 ? (
+											<View style={styles.dayCount}>
+												<ArchiveText style={styles.dayCountText}>
+													+{dayRecords.length - 1}
+												</ArchiveText>
+											</View>
+										) : null}
+										{hasFavorite ? (
+											<ArchiveText style={styles.calendarFavorite}>
+												♥
+											</ArchiveText>
+										) : null}
+									</Pressable>
+								);
+							})}
+						</View>
+						<View style={styles.selectedDateSection}>
+							{selectedDate ? (
+								<>
+									<ArchiveText style={styles.selectedDateTitle}>
+										{new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
+											"ko-KR",
+											{ month: "long", day: "numeric" },
+										)}
+									</ArchiveText>
+									{selectedDateRecords.length > 0 ? (
+										selectedDateRecords.map(renderRecordCard)
+									) : (
+										<ArchiveText style={styles.selectedDateEmpty}>
+											선택한 날짜에 저장된 기록이 없어요
+										</ArchiveText>
+									)}
+								</>
+							) : (
+								<ArchiveText style={styles.selectedDatePrompt}>
+									날짜를 선택해 기록을 살펴보세요
+								</ArchiveText>
+							)}
+						</View>
+					</View>
+				) : (
+					records.map(renderRecordCard)
+				)}
+			</ScrollView>
+			<AppModal
+				visible={monthPickerVisible}
+				transparent
+				animationType="fade"
+				onRequestClose={() => setMonthPickerVisible(false)}
+			>
+				<View style={styles.pickerOverlay}>
+					<Pressable
+						style={styles.pickerBackdrop}
+						onPress={() => setMonthPickerVisible(false)}
+						accessibilityRole="button"
+						accessibilityLabel="선택 창 닫기"
+					/>
+					<View style={styles.pickerCard}>
+						<ScrollView
+							horizontal
+							showsHorizontalScrollIndicator={false}
+							contentContainerStyle={styles.yearPickerContent}
+							style={styles.yearPickerScroll}
+						>
+							{yearOptions.map((year) => (
 								<Pressable
-									key={month}
+									key={year}
 									style={[
-										styles.monthChoice,
-										pickerMonth === month && styles.monthChoiceSelected,
+										styles.yearChoice,
+										pickerYear === year && styles.yearChoiceSelected,
 									]}
-									onPress={() => setPickerMonth(month)}
+									onPress={() => setPickerYear(year)}
 									accessibilityRole="button"
-									accessibilityState={{ selected: pickerMonth === month }}
+									accessibilityState={{ selected: pickerYear === year }}
 								>
 									<ArchiveText
 										style={[
-											styles.monthChoiceText,
-											pickerMonth === month && styles.monthChoiceTextSelected,
+											styles.yearChoiceText,
+											pickerYear === year && styles.yearChoiceTextSelected,
 										]}
 									>
-										{month}월
+										{year}년
 									</ArchiveText>
 								</Pressable>
-							),
-						)}
-					</View>
-					<View style={styles.pickerActions}>
-						<Pressable
-							style={styles.pickerCancel}
-							onPress={() => setMonthPickerVisible(false)}
-						>
-							<ArchiveText style={styles.pickerCancelText}>취소</ArchiveText>
-						</Pressable>
-						<Pressable
-							style={styles.pickerApply}
-							onPress={applyMonthPicker}
-						>
-							<ArchiveText style={styles.pickerApplyText}>이동</ArchiveText>
-						</Pressable>
+							))}
+						</ScrollView>
+						<View style={styles.monthPickerGrid}>
+							{Array.from({ length: 12 }, (_, index) => index + 1).map(
+								(month) => (
+									<Pressable
+										key={month}
+										style={[
+											styles.monthChoice,
+											pickerMonth === month && styles.monthChoiceSelected,
+										]}
+										onPress={() => setPickerMonth(month)}
+										accessibilityRole="button"
+										accessibilityState={{ selected: pickerMonth === month }}
+									>
+										<ArchiveText
+											style={[
+												styles.monthChoiceText,
+												pickerMonth === month && styles.monthChoiceTextSelected,
+											]}
+										>
+											{month}월
+										</ArchiveText>
+									</Pressable>
+								),
+							)}
+						</View>
+						<View style={styles.pickerActions}>
+							<Pressable
+								style={styles.pickerCancel}
+								onPress={() => setMonthPickerVisible(false)}
+							>
+								<ArchiveText style={styles.pickerCancelText}>취소</ArchiveText>
+							</Pressable>
+							<Pressable style={styles.pickerApply} onPress={applyMonthPicker}>
+								<ArchiveText style={styles.pickerApplyText}>이동</ArchiveText>
+							</Pressable>
+						</View>
 					</View>
 				</View>
-			</View>
-		</AppModal>
+			</AppModal>
 		</>
 	);
 }

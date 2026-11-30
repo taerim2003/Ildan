@@ -16,6 +16,7 @@
 | `lib/ui/typography.ts` | 모든 글자·입력창의 공통 산세리프 글꼴과 응원 제목 굵기(700) |
 | `lib/ui/textLayout.ts` | 표시용 개행 정리·단어/이모지 보호·긴 단어 크기 조절 계산. 원문·저장값을 바꾸지 않음 |
 | `DEPLOYMENT.md` | 공동 작업자를 위한 최종 웹 배포 명령·반영 목록·화면 확인 항목 |
+| `biome.json`, `package.json`의 `lint` 스크립트 | 고정 Biome 2.6.8로 앱·공통 코드·타입·서버 소스의 린트를 검사. `ArchiveText`는 실제 Text 래퍼로 등록하며 임시 작업 폴더는 검사 대상에서 제외 |
 | `scripts/check-text-layout.cjs` | 공통 글자 배치·띄어쓰기·긴 단어 조절·읽기 보조·입력 이벤트 회귀 검사 (`node scripts/check-text-layout.cjs`) |
 | `global.css`, `global.d.ts` | 웹 루트 크기·브라우저의 글자 자동 확대 보정과 CSS 가져오기의 TypeScript 선언 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
@@ -47,6 +48,7 @@ app/ (화면)
  │        └─ 단계 표시 글자는 지금 몇 번째 미션인지(예: 1/1단계), 막대는 완료한 미션만 셈
  │        └─ 마친 뒤 extra_steps가 있으면 "하나 더 해볼까요?" → addExtraStep으로 다시 진행
  │        └─ 하나도 완료하지 않고 끝나면 기존 응원 문구·캐릭터, 문구 아래의 노란색 감사 배지(‘오늘도 접속해줘서 고마워요’), ‘처음으로’ 버튼으로 마무리함. finishSession에서 기록을 닫고(c_stage closed, result_saved_at null) 청소 후 촬영과 결과 카드로 이어지지 않음
+ │        └─ 일시정지 후 ‘여기서 마무리하기’로 종료하면 선택 과제와 ‘하나 더 해볼까요?’ 제안을 숨김. 화면의 pausedFinish 매개변수로 새로고침 후에도 이 상태를 유지하며 세션 저장 필드는 추가하지 않음
  │        └─ components/StepHighlight.tsx (지금 미션 물체들의 bbox를 사진 위에 스포트라이트로 표시. bbox가 없는 물체는 생략)
  │        └─ lib/ui/stepHighlightGeometry.ts (하이라이트와 응원이 같은 사진 좌표 사용. 응원 후 다음 미션 표시)
  │        └─ 완료가 1개 이상인 채 종료 → camera.tsx (청소 후 촬영) → compare.tsx → result.tsx → record.tsx. result.tsx는 완료 0개 세션을 guide.tsx 마무리로 돌려보내고 결과 저장을 차단함
@@ -161,5 +163,5 @@ app/ (화면)
 - `lib/db/cleaningMotivation.ts` stores the three answers and their majority level (`low`, `medium`, `high`) in AsyncStorage. A three-way tie defaults to `medium`.
 - `lib/plan/motivationCopy.ts` owns the questions and choices. `app/confirm.tsx` passes the saved level to `buildPlan` to choose the track.
 - `app/index.tsx` applies the same option colors to all three questions: pastel blue (`#DCE7F6`), yellow (`#FFE5B8`), and green (`#CDE9D2`) for choices 1, 2, and 3. Each palette keeps its background, text, and number badge colors after selection.
-- `assets/ssukssak-cheering-mascot.png` is the single-character transparent illustration used on the privacy reassurance screen; `app/index.tsx` gives it a small cheering bounce.
+- `assets/ssukssak-cheering-mascot.png` is the single-character transparent illustration used on the privacy reassurance screen. `app/index.tsx` prefetches it during earlier onboarding and reveals the loaded image together with its title, note, and continue button. The existing cheering bounce starts when the image is ready; image errors still allow the user to continue.
 - `assets/ssukssak-completion-pose-*.png` are flat-vector cheering poses for the cleaning completion screen. `app/guide.tsx` selects a different pose on each visit and gives it a gentle bounce; the natural-sized thumbs-up hand moves subtly between two frames.

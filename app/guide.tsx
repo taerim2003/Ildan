@@ -11,10 +11,10 @@ import {
 	StyleSheet,
 	View,
 } from "react-native";
-import { AppText as Text } from "../components/Typography";
 import { AppModal } from "../components/AppModal";
 import { useAppViewport } from "../components/AppViewport";
 import { StepHighlight } from "../components/StepHighlight";
+import { AppText as Text } from "../components/Typography";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
@@ -25,7 +25,7 @@ import {
 	GUIDE_COPY,
 	PHOTO_FLOW_COPY,
 } from "../lib/plan/photoFlowCopy";
-import { OPTIONAL_TASK_COPY, TRACK_RULES } from "../lib/plan/rules";
+import { OPTIONAL_TASK_COPY } from "../lib/plan/rules";
 import {
 	addExtraStep,
 	applyStepAction,
@@ -128,7 +128,10 @@ function nextStepCheerMessageIndex(count: number): number {
 }
 
 export default function Guide() {
-	const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
+	const params = useLocalSearchParams<{
+		sessionId?: string | string[];
+		pausedFinish?: string | string[];
+	}>();
 	const sessionId = param(params.sessionId);
 	const { width: windowWidth, height: windowHeight } = useAppViewport();
 	const compact = windowHeight < 700;
@@ -150,6 +153,9 @@ export default function Guide() {
 		poseIndex: number;
 		messageIndex: number;
 	} | null>(null);
+	const [stoppedFromPause, setStoppedFromPause] = useState(false);
+	const suppressCleaningSuggestions =
+		stoppedFromPause || param(params.pausedFinish) === "1";
 	const stepCheerAnimationStarted = useRef(false);
 	const stepCheerResolve = useRef<(() => void) | null>(null);
 	useEffect(
@@ -163,6 +169,7 @@ export default function Guide() {
 
 	useEffect(() => {
 		let active = true;
+		setStoppedFromPause(false);
 		getRecord(sessionId)
 			.then((record) => {
 				if (active && record?.analysis_status === "ok") {
@@ -204,7 +211,8 @@ export default function Guide() {
 	const done = session?.state === "finished";
 	// 하나도 완료하지 않고 끝난 날: 화면 하나로 마무리하고 기록을 남기지 않는다
 	const nothingDone = done && (counts?.completed ?? 0) === 0;
-	const hasExtraStep = (plan?.extra_steps?.length ?? 0) > 0;
+	const hasExtraStep =
+		!suppressCleaningSuggestions && (plan?.extra_steps?.length ?? 0) > 0;
 	const completionMessage = session
 		? getCompletionMessage(
 				nickname,
@@ -265,7 +273,7 @@ export default function Guide() {
 	}, [progress, progressFraction]);
 
 	useEffect(() => {
-		if (!done) return;
+		if (!done || !session?.session_id) return;
 		const poseIndex = nextCompletionMascotPoseIndex();
 		setCompletionMascotIndex(poseIndex);
 		setCompletionMascotGestureFrame(false);
@@ -305,7 +313,11 @@ export default function Guide() {
 		devLog("guide_closed", { session_id: session.session_id });
 		router.replace({
 			pathname: "/camera",
-			params: { mode: "after", sessionId: session.session_id },
+			params: {
+				mode: "after",
+				sessionId: session.session_id,
+				pausedFinish: suppressCleaningSuggestions ? "1" : undefined,
+			},
 		});
 	};
 
@@ -330,7 +342,7 @@ export default function Guide() {
 	};
 
 	const addOneMoreStep = async () => {
-		if (!session || busy) return;
+		if (!session || busy || suppressCleaningSuggestions) return;
 		setBusy(true);
 		try {
 			const updated = await updateSession(session.session_id, (current) =>
@@ -517,6 +529,8 @@ export default function Guide() {
 			const updated = await updateSession(session.session_id, (current) =>
 				finishSession(current, new Date().toISOString()),
 			);
+			setStoppedFromPause(true);
+			router.setParams({ pausedFinish: "1" });
 			setSession(updated);
 			setPausedModal(false);
 			devLog("session_finished_early", { session_id: updated.session_id });
@@ -728,22 +742,13 @@ export default function Guide() {
 					) : (
 						<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
 					)}
-					{!nothingDone && plan.optional_tasks.length > 0 ? (
+					{!nothingDone &&
+					!suppressCleaningSuggestions &&
+					plan.optional_tasks.length > 0 ? (
 						<View style={styles.tips}>
-							<Text
-								style={[
-									styles.tipsTitle,
-								]}
-							>
-								{ANALYSIS_COPY.tipsTitle}
-							</Text>
+							<Text style={[styles.tipsTitle]}>{ANALYSIS_COPY.tipsTitle}</Text>
 							{plan.optional_tasks.map((task) => (
-								<Text
-									key={task.kind}
-									style={[
-										styles.tip,
-									]}
-								>
+								<Text key={task.kind} style={[styles.tip]}>
 									· {OPTIONAL_TASK_COPY[task.kind]}
 								</Text>
 							))}
@@ -763,10 +768,7 @@ export default function Guide() {
 							<Text style={styles.stepRibbonText}>🧹 오늘의 미션</Text>
 						</View>
 						<Text
-							style={[
-								styles.stepTitle,
-								compact && styles.compactStepTitle,
-							]}
+							style={[styles.stepTitle, compact && styles.compactStepTitle]}
 						>
 							{currentStep.title}
 						</Text>
@@ -775,13 +777,7 @@ export default function Guide() {
 						</Text>
 						{currentStep.hint ? (
 							// 보조 안내 (예: track2 쓰레기 탈출구 문구)
-							<Text
-								style={[
-									styles.stepHint,
-								]}
-							>
-								{currentStep.hint}
-							</Text>
+							<Text style={[styles.stepHint]}>{currentStep.hint}</Text>
 						) : null}
 					</ScrollView>
 				</View>
@@ -848,7 +844,11 @@ export default function Guide() {
 				// 세로 공간을 아끼려고 두 버튼을 양옆에 둔다 (왼쪽 넘어가기, 오른쪽 완료)
 				<View style={styles.actions}>
 					<Pressable
-						style={[styles.skipButton, styles.rowButton, busy && styles.disabled]}
+						style={[
+							styles.skipButton,
+							styles.rowButton,
+							busy && styles.disabled,
+						]}
 						onPress={() => void handleStepAction("deferred")}
 						disabled={busy}
 					>

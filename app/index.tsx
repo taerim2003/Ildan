@@ -3,13 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import {
 	Animated,
 	Easing,
+	Image,
 	Platform,
 	Pressable,
 	ScrollView,
 	StyleSheet,
 	View,
 } from "react-native";
-import { AppText as Text, AppTextInput as TextInput } from "../components/Typography";
+import {
+	AppText as Text,
+	AppTextInput as TextInput,
+} from "../components/Typography";
 import {
 	type MotivationAnswers,
 	saveCleaningMotivation,
@@ -32,19 +36,57 @@ const MOTIVATION_OPTION_COLORS = [
 	{ background: "#CDE9D2", text: "#276743", badge: "#EEF7F0" },
 ] as const;
 
+const PRIVACY_MASCOT_SOURCE = require("../assets/ssukssak-cheering-mascot.png");
+
 const SYMBOL_REVEAL_FRAMES = [
-	require("../assets/ssukssak-intro-reveal-01.png"),
-	require("../assets/ssukssak-intro-reveal-02.png"),
-	require("../assets/ssukssak-intro-reveal-03.png"),
-	require("../assets/ssukssak-intro-reveal-04.png"),
-	require("../assets/ssukssak-intro-reveal-05.png"),
-	require("../assets/ssukssak-intro-reveal-06.png"),
-	require("../assets/ssukssak-intro-reveal-07.png"),
-	require("../assets/ssukssak-intro-reveal-08.png"),
-	require("../assets/ssukssak-intro-reveal-09.png"),
-	require("../assets/ssukssak-intro-reveal-10.png"),
-	require("../assets/ssukssak-intro-reveal-11.png"),
-	require("../assets/ssukssak-intro-reveal-12.png"),
+	{
+		key: "reveal-01",
+		source: require("../assets/ssukssak-intro-reveal-01.png"),
+	},
+	{
+		key: "reveal-02",
+		source: require("../assets/ssukssak-intro-reveal-02.png"),
+	},
+	{
+		key: "reveal-03",
+		source: require("../assets/ssukssak-intro-reveal-03.png"),
+	},
+	{
+		key: "reveal-04",
+		source: require("../assets/ssukssak-intro-reveal-04.png"),
+	},
+	{
+		key: "reveal-05",
+		source: require("../assets/ssukssak-intro-reveal-05.png"),
+	},
+	{
+		key: "reveal-06",
+		source: require("../assets/ssukssak-intro-reveal-06.png"),
+	},
+	{
+		key: "reveal-07",
+		source: require("../assets/ssukssak-intro-reveal-07.png"),
+	},
+	{
+		key: "reveal-08",
+		source: require("../assets/ssukssak-intro-reveal-08.png"),
+	},
+	{
+		key: "reveal-09",
+		source: require("../assets/ssukssak-intro-reveal-09.png"),
+	},
+	{
+		key: "reveal-10",
+		source: require("../assets/ssukssak-intro-reveal-10.png"),
+	},
+	{
+		key: "reveal-11",
+		source: require("../assets/ssukssak-intro-reveal-11.png"),
+	},
+	{
+		key: "reveal-12",
+		source: require("../assets/ssukssak-intro-reveal-12.png"),
+	},
 ] as const;
 
 // 임시 화면: 개발 환경 확인용
@@ -66,6 +108,9 @@ export default function Home() {
 	);
 	const [motivationQuestionIndex, setMotivationQuestionIndex] = useState(0);
 	const [motivationError, setMotivationError] = useState("");
+	const [privacyMascotState, setPrivacyMascotState] = useState<
+		"loading" | "loaded" | "error"
+	>("loading");
 	const introOpacity = useRef(new Animated.Value(0)).current;
 	const introScale = useRef(new Animated.Value(0.96)).current;
 	const logoOpacity = useRef(new Animated.Value(0)).current;
@@ -77,7 +122,18 @@ export default function Home() {
 	const privacyMascotMotion = useRef(new Animated.Value(0)).current;
 
 	useEffect(() => {
-		if (introStage !== "privacy") return;
+		const source =
+			Platform.OS === "web"
+				? PRIVACY_MASCOT_SOURCE
+				: Image.resolveAssetSource(PRIVACY_MASCOT_SOURCE);
+		const uri = typeof source === "string" ? source : source?.uri;
+		if (uri) {
+			Image.prefetch(uri).catch((error: unknown) => console.error(error));
+		}
+	}, []);
+
+	useEffect(() => {
+		if (introStage !== "privacy" || privacyMascotState !== "loaded") return;
 		const useNativeDriver = Platform.OS !== "web";
 		const animation = Animated.loop(
 			Animated.sequence([
@@ -101,7 +157,7 @@ export default function Home() {
 			animation.stop();
 			privacyMascotMotion.setValue(0);
 		};
-	}, [introStage, privacyMascotMotion]);
+	}, [introStage, privacyMascotMotion, privacyMascotState]);
 
 	useEffect(() => {
 		if (previewOnboarding) return;
@@ -275,6 +331,7 @@ export default function Home() {
 			setMotivationQuestionIndex((index) => index + 1);
 			return;
 		}
+		setPrivacyMascotState("loading");
 		setIntroStage("privacy");
 	};
 
@@ -355,8 +412,8 @@ export default function Home() {
 				<Animated.View style={[styles.logoMark, { opacity: logoOpacity }]}>
 					{SYMBOL_REVEAL_FRAMES.map((frame, index) => (
 						<Animated.Image
-							key={index}
-							source={frame}
+							key={frame.key}
+							source={frame.source}
 							accessible={false}
 							fadeDuration={0}
 							style={[
@@ -414,7 +471,9 @@ export default function Home() {
 				contentContainerStyle={styles.nicknameSetupContainer}
 				keyboardShouldPersistTaps="handled"
 			>
-				<Text variant="encouragement" style={styles.nicknameSetupTitle}>{HOME_COPY.nicknameTitle}</Text>
+				<Text variant="encouragement" style={styles.nicknameSetupTitle}>
+					{HOME_COPY.nicknameTitle}
+				</Text>
 				<Text style={styles.nicknameSetupDescription}>
 					{HOME_COPY.nicknameDescription}
 				</Text>
@@ -454,11 +513,7 @@ export default function Home() {
 				contentContainerStyle={styles.nicknameSetupContainer}
 				keyboardShouldPersistTaps="handled"
 			>
-				<Text
-					style={[
-						styles.motivationDescription,
-					]}
-				>
+				<Text style={[styles.motivationDescription]}>
 					{MOTIVATION_ONBOARDING_COPY.description(nickname)}
 				</Text>
 				<View style={styles.questionProgressPill}>
@@ -467,11 +522,9 @@ export default function Home() {
 					</Text>
 					<Text style={styles.progressFlower}>✿</Text>
 				</View>
-				<Text variant="encouragement"
-					style={[
-						styles.nicknameSetupTitle,
-						styles.motivationQuestionTitle,
-					]}
+				<Text
+					variant="encouragement"
+					style={[styles.nicknameSetupTitle, styles.motivationQuestionTitle]}
 				>
 					{currentQuestion.question}
 				</Text>
@@ -505,12 +558,7 @@ export default function Home() {
 										{ backgroundColor: colors.badge },
 									]}
 								>
-									<Text
-										style={[
-											styles.optionNumber,
-											{ color: colors.text },
-										]}
-									>
+									<Text style={[styles.optionNumber, { color: colors.text }]}>
 										{optionIndex + 1}
 									</Text>
 								</View>
@@ -552,20 +600,28 @@ export default function Home() {
 	}
 
 	if (introStage === "privacy") {
+		const contentReady = privacyMascotState !== "loading";
 		return (
 			<ScrollView
 				style={styles.screen}
 				contentContainerStyle={styles.nicknameSetupContainer}
 			>
-				<Text style={styles.privacySparkle}>✿</Text>
+				{contentReady ? <Text style={styles.privacySparkle}>✿</Text> : null}
 				<Animated.Image
-					source={require("../assets/ssukssak-cheering-mascot.png")}
-					accessible
+					source={PRIVACY_MASCOT_SOURCE}
+					accessible={privacyMascotState === "loaded"}
 					accessibilityLabel="양팔을 들고 응원하는 쓱싹 마스코트"
 					resizeMode="contain"
+					fadeDuration={0}
+					onLoad={() => setPrivacyMascotState("loaded")}
+					onError={(event) => {
+						console.error(event.nativeEvent.error);
+						setPrivacyMascotState("error");
+					}}
 					style={[
 						styles.privacyMascot,
 						{
+							opacity: privacyMascotState === "loaded" ? 1 : 0,
 							transform: [
 								{
 									translateY: privacyMascotMotion.interpolate({
@@ -589,25 +645,29 @@ export default function Home() {
 						},
 					]}
 				/>
-				<Text variant="encouragement" style={styles.privacyTitle}>
-					{MOTIVATION_ONBOARDING_COPY.privacyTitle}
-				</Text>
-				<View style={styles.privacyNote}>
-					<Text style={styles.privacyMessage}>
-						{MOTIVATION_ONBOARDING_COPY.privacyMessage(nickname)}
-					</Text>
-				</View>
-				{motivationError ? (
-					<Text style={styles.nicknameError}>{motivationError}</Text>
+				{contentReady ? (
+					<>
+						<Text variant="encouragement" style={styles.privacyTitle}>
+							{MOTIVATION_ONBOARDING_COPY.privacyTitle}
+						</Text>
+						<View style={styles.privacyNote}>
+							<Text style={styles.privacyMessage}>
+								{MOTIVATION_ONBOARDING_COPY.privacyMessage(nickname)}
+							</Text>
+						</View>
+						{motivationError ? (
+							<Text style={styles.nicknameError}>{motivationError}</Text>
+						) : null}
+						<Pressable
+							style={[styles.button, styles.nicknameButton]}
+							onPress={handleFinishOnboarding}
+						>
+							<Text style={styles.buttonText}>
+								{MOTIVATION_ONBOARDING_COPY.privacyContinue}
+							</Text>
+						</Pressable>
+					</>
 				) : null}
-				<Pressable
-					style={[styles.button, styles.nicknameButton]}
-					onPress={handleFinishOnboarding}
-				>
-					<Text style={styles.buttonText}>
-						{MOTIVATION_ONBOARDING_COPY.privacyContinue}
-					</Text>
-				</Pressable>
 			</ScrollView>
 		);
 	}
@@ -619,12 +679,8 @@ export default function Home() {
 			</View>
 			{HOME_COPY.greetingWithName(nickname)
 				.split("\n")
-				.map((line, index) => (
-					<Text
-						key={`${index}-${line}`}
-						variant="encouragement"
-						style={styles.greeting}
-					>
+				.map((line) => (
+					<Text key={line} variant="encouragement" style={styles.greeting}>
 						{line}
 					</Text>
 				))}
