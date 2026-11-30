@@ -241,5 +241,10 @@ export function finishSession(session: CleanSession, now: string): CleanSession 
     excluded_step_ids: counts.excluded_step_ids,
     deferred_step_ids: counts.deferred_step_ids,
     completion_rate: completionRate(counts),
+    c_stage: counts.completed === 0 ? "closed" : closed.c_stage,
+    after_photo_uri: counts.completed === 0 ? null : closed.after_photo_uri,
+    after_captured_at: counts.completed === 0 ? null : closed.after_captured_at,
+    after_photo_status: counts.completed === 0 ? null : closed.after_photo_status,
+    result_saved_at: counts.completed === 0 ? null : closed.result_saved_at,
   };
 }

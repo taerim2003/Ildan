@@ -107,9 +107,9 @@ export default function SavedRecords() {
 					setRecords(archiveRecords);
 					setTitles(Object.fromEntries(pairs));
 					setFavoriteRecordIds(favoriteIds);
-					if (saved.length > 0) {
+					if (archiveRecords.length > 0) {
 						const earliestYear = Math.min(
-							...saved.map((record) =>
+							...archiveRecords.map((record) =>
 								new Date(record.captured_at).getFullYear(),
 							),
 						);

@@ -95,6 +95,7 @@ export const FLOW_COPY = {
 } as const;
 
 export const GUIDE_COPY = {
+	zeroCompletionThanks: "오늘도 접속해줘서 고마워요",
 	finishedStepCount: (completed: number, total: number) =>
 		`${completed}/${total}단계 완료!`,
 	stepCheerMessages: [

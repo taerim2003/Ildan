@@ -26,6 +26,12 @@ function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
+const MOTIVATION_OPTION_COLORS = [
+	{ background: "#DCE7F6", text: "#425F87", badge: "#F3F7FC" },
+	{ background: "#FFE5B8", text: "#805D2D", badge: "#FFF6E7" },
+	{ background: "#CDE9D2", text: "#276743", badge: "#EEF7F0" },
+] as const;
+
 const SYMBOL_REVEAL_FRAMES = [
 	require("../assets/ssukssak-intro-reveal-01.png"),
 	require("../assets/ssukssak-intro-reveal-02.png"),
@@ -471,6 +477,7 @@ export default function Home() {
 				</Text>
 				<View style={styles.options}>
 					{currentQuestion.options.map((option, optionIndex) => {
+						const colors = MOTIVATION_OPTION_COLORS[optionIndex];
 						const selected =
 							motivationAnswers[motivationQuestionIndex] === optionIndex + 1;
 						return (
@@ -486,18 +493,22 @@ export default function Home() {
 									});
 									setMotivationError("");
 								}}
-								style={[styles.option, selected && styles.optionSelected]}
+								style={[
+									styles.option,
+									{ backgroundColor: colors.background },
+									selected && { borderColor: colors.text },
+								]}
 							>
 								<View
 									style={[
 										styles.optionNumberBadge,
-										selected && styles.optionNumberBadgeSelected,
+										{ backgroundColor: colors.badge },
 									]}
 								>
 									<Text
 										style={[
 											styles.optionNumber,
-											selected && styles.optionNumberSelected,
+											{ color: colors.text },
 										]}
 									>
 										{optionIndex + 1}
@@ -506,6 +517,7 @@ export default function Home() {
 								<Text
 									style={[
 										styles.optionText,
+										{ color: colors.text },
 										selected && styles.optionTextSelected,
 									]}
 								>
@@ -827,14 +839,12 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 		borderColor: "#E4EADB",
 		borderRadius: 20,
-		backgroundColor: "#FFFFFF",
 		shadowColor: "#47724F",
 		shadowOffset: { width: 0, height: 3 },
 		shadowOpacity: 0.06,
 		shadowRadius: 8,
 		elevation: 2,
 	},
-	optionSelected: { borderColor: "#73B77B", backgroundColor: "#F0F8DF" },
 	optionNumberBadge: {
 		width: 34,
 		height: 34,
@@ -842,18 +852,14 @@ const styles = StyleSheet.create({
 		borderRadius: 17,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: "#EFF5E9",
 	},
-	optionNumberBadgeSelected: { backgroundColor: "#D5EF9B" },
-	optionNumber: { color: "#5D8A54", fontSize: 15, fontWeight: "800" },
-	optionNumberSelected: { color: "#326B42" },
+	optionNumber: { fontSize: 15, fontWeight: "800" },
 	optionText: {
 		flex: 1,
 		minWidth: 0,
-		color: "#33443A",
 		fontSize: 14,
 		lineHeight: 20,
 		fontWeight: "500",
 	},
-	optionTextSelected: { color: "#176B3A", fontWeight: "600" },
+	optionTextSelected: { fontWeight: "600" },
 });

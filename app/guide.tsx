@@ -25,7 +25,7 @@ import {
 	GUIDE_COPY,
 	PHOTO_FLOW_COPY,
 } from "../lib/plan/photoFlowCopy";
-import { joinNames, OPTIONAL_TASK_COPY, TRACK_RULES } from "../lib/plan/rules";
+import { OPTIONAL_TASK_COPY, TRACK_RULES } from "../lib/plan/rules";
 import {
 	addExtraStep,
 	applyStepAction,
@@ -208,7 +208,7 @@ export default function Guide() {
 	const completionMessage = session
 		? getCompletionMessage(
 				nickname,
-				completionRate,
+				nothingDone ? 0 : completionRate,
 				session.session_id,
 				"afterPhoto",
 			)
@@ -301,7 +301,7 @@ export default function Guide() {
 	}, [completionMascotMotion, done, session?.session_id]);
 
 	const openAfterPhoto = () => {
-		if (!session) return;
+		if (!session || !counts?.completed) return;
 		devLog("guide_closed", { session_id: session.session_id });
 		router.replace({
 			pathname: "/camera",
@@ -310,7 +310,7 @@ export default function Guide() {
 	};
 
 	const skipAfterPhoto = async () => {
-		if (!session || busy) return;
+		if (!session || busy || !counts?.completed) return;
 		setBusy(true);
 		try {
 			await updateSession(session.session_id, (current) => ({
@@ -355,7 +355,7 @@ export default function Guide() {
 				result_saved_at: null,
 			}));
 			devLog("result_not_saved", { session_id: session.session_id });
-			router.replace("/");
+			router.replace({ pathname: "/", params: { skipIntro: "1" } });
 		} catch (error) {
 			console.error(error);
 		} finally {
@@ -719,7 +719,15 @@ export default function Guide() {
 					>
 						{completionMessage}
 					</Text>
-					<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
+					{nothingDone ? (
+						<View style={styles.zeroCompletionBadge}>
+							<Text style={styles.zeroCompletionBadgeText}>
+								{GUIDE_COPY.zeroCompletionThanks}
+							</Text>
+						</View>
+					) : (
+						<Text style={styles.completionConfetti}>✦ ✿ ✦</Text>
+					)}
 					{!nothingDone && plan.optional_tasks.length > 0 ? (
 						<View style={styles.tips}>
 							<Text
@@ -762,50 +770,9 @@ export default function Guide() {
 						>
 							{currentStep.title}
 						</Text>
-						{currentStep.items.length === 1 ? (
-							// 물체 하나 = 미션 하나: 제목이 물체 이름이라 할 일만 보여준다
-							<Text
-								style={[
-									styles.stepInstruction,
-								]}
-							>
-								{withoutPeriods(currentStep.instruction)}
-							</Text>
-						) : (
-							// 합친 미션(쓰레기·설거지·heavy): 할 일은 한 번만, 아래에는 물체 이름만 (같은 이름은 한 번)
-							// 제목에 이름이 다 나오면 이름 목록은 보이지 않는다 ("가위 외 2개"로 줄었을 때만 보인다)
-							<>
-								<Text
-									style={[
-										styles.stepInstruction,
-									]}
-								>
-									{withoutPeriods(currentStep.instruction)}
-								</Text>
-								{currentStep.title !==
-								joinNames(currentStep.items.map((item) => item.name)) ? (
-									<View>
-										{currentStep.items
-											.filter(
-												(item, index, items) =>
-													items.findIndex((other) => other.name === item.name) ===
-													index,
-											)
-											.map((item) => (
-												<View key={item.target_id} style={styles.item}>
-													<Text
-														style={[
-															styles.itemName,
-														]}
-													>
-														{item.name}
-													</Text>
-												</View>
-											))}
-									</View>
-								) : null}
-							</>
-						)}
+						<Text style={styles.stepInstruction}>
+							{withoutPeriods(currentStep.instruction)}
+						</Text>
 						{currentStep.hint ? (
 							// 보조 안내 (예: track2 쓰레기 탈출구 문구)
 							<Text
@@ -830,7 +797,7 @@ export default function Guide() {
 						onPress={() => void finishWithoutRecord()}
 						disabled={busy}
 					>
-						<Text style={styles.buttonText}>{FLOW_COPY.finishToday}</Text>
+						<Text style={styles.buttonText}>{FLOW_COPY.recordReturnHome}</Text>
 					</Pressable>
 				</View>
 			) : done ? (
@@ -1074,12 +1041,6 @@ const styles = StyleSheet.create({
 		marginTop: 8,
 		paddingHorizontal: 4,
 	},
-	item: {
-		paddingVertical: 8,
-		borderBottomWidth: 1,
-		borderBottomColor: "#D7E5DA",
-	},
-	itemName: { color: "#117354", fontSize: 15, fontWeight: "700" },
 	completionMascot: { width: 200, height: 240, marginBottom: 6 },
 	compactCompletionMascot: { width: 145, height: 174 },
 	completionConfetti: { color: "#E9A848", fontSize: 22, marginTop: 4 },
@@ -1110,6 +1071,21 @@ const styles = StyleSheet.create({
 		fontSize: 23,
 		lineHeight: 35,
 		color: "#117354",
+		textAlign: "center",
+	},
+	zeroCompletionBadge: {
+		maxWidth: "100%",
+		marginTop: 16,
+		paddingHorizontal: 20,
+		paddingVertical: 12,
+		borderRadius: 999,
+		backgroundColor: "#FFF0D6",
+	},
+	zeroCompletionBadgeText: {
+		color: "#8C6B2E",
+		fontSize: 14,
+		lineHeight: 22,
+		fontWeight: "600",
 		textAlign: "center",
 	},
 	pauseMessage: {
