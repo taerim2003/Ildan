@@ -43,13 +43,13 @@ app/ (화면)
  │        └─ runGuarded(analyzePhoto) → confirm.tsx (분석 구역명 수정·확정)
  ├─ confirm.tsx ──→ buildPlan(confirmed_area_name) → confirmRecord → difficulty.tsx
  ├─ difficulty.tsx ──→ startSession → guide.tsx
- ├─ guide.tsx ──→ progress.ts (완료, 보류, 일시정지, 종료, 하나 더), 미션 제목과 할 일(묶은 미션의 물체 이름 목록은 제목이 "가위 외 2개"로 줄었을 때만), 후속 안내
+ ├─ guide.tsx ──→ progress.ts (완료, 보류, 일시정지, 종료, 하나 더), 미션 제목과 할 일, 후속 안내
  │        └─ 단계 표시 글자는 지금 몇 번째 미션인지(예: 1/1단계), 막대는 완료한 미션만 셈
  │        └─ 마친 뒤 extra_steps가 있으면 "하나 더 해볼까요?" → addExtraStep으로 다시 진행
- │        └─ 하나도 완료하지 않고 끝나면 화면 하나로 마무리하고 기록을 닫음(c_stage closed, result_saved_at null)
+ │        └─ 하나도 완료하지 않고 끝나면 기존 응원 문구·캐릭터, 문구 아래의 노란색 감사 배지(‘오늘도 접속해줘서 고마워요’), ‘처음으로’ 버튼으로 마무리함. finishSession에서 기록을 닫고(c_stage closed, result_saved_at null) 청소 후 촬영과 결과 카드로 이어지지 않음
  │        └─ components/StepHighlight.tsx (지금 미션 물체들의 bbox를 사진 위에 스포트라이트로 표시. bbox가 없는 물체는 생략)
  │        └─ lib/ui/stepHighlightGeometry.ts (하이라이트와 응원이 같은 사진 좌표 사용. 응원 후 다음 미션 표시)
- │        └─ 종료 → camera.tsx (청소 후 촬영) → compare.tsx → result.tsx → record.tsx
+ │        └─ 완료가 1개 이상인 채 종료 → camera.tsx (청소 후 촬영) → compare.tsx → result.tsx → record.tsx. result.tsx는 완료 0개 세션을 guide.tsx 마무리로 돌려보내고 결과 저장을 차단함
  ├─ compare.tsx ──→ lib/ui/sessionHighlights.ts (안내된 구역 수집)·components/StepHighlight.tsx (청소 전 사진·확대 사진 테두리)
  ├─ records.tsx ──→ lib/db/records.ts (기록 목록: 미션을 하나라도 완료한 기록. 마지막 저장 전에 앱을 닫았어도 보이고, 0% 기록과 저장하지 않고 닫은 기록은 숨김)
  ├─ result.tsx, record.tsx ──→ components/ProgressRing.tsx (원형 달성률). record.tsx의 제목은 입력을 벗어날 때(blur) 저장
@@ -108,7 +108,7 @@ app/ (화면)
 
 - `buildPlan(PlanInput)` → `PlanSnapshot`. 입력은 `session_id`, `confirmed_area_name`(표시용), `severity`, `motivation_level`(온보딩 청소 의지 `low`/`medium`/`high`, 없으면 `medium`. 타입 `MotivationLevel`은 `types/plan.ts`에 있고 `lib/db/cleaningMotivation.ts`가 다시 내보냄), `targets`, `analysis_request_id`.
 - `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`, `track`(`track1`/`track2`, 2026-11-22 이전 기록에는 없으며 없으면 `track1`), `extra_steps`(track2에서 고르지 않은 미션, 고른 순서대로. 옮기기 전에는 완료율과 시간에 넣지 않음). A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다. 예외: 마친 뒤 "하나 더 해볼까요?"를 누르면 `extra_steps`의 첫 미션을 `core_steps` 끝으로 옮기고 다시 진행합니다(`addExtraStep`, 종료 집계는 다음 종료 때 다시 확정).
-- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목. light는 물체 이름, 예: "계산기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 모두 같은 문장일 때 그 문장, 아니면 행동별 기본 문구), `hint`(선택, 할 일 아래 작은 보조 안내. 예: track2 쓰레기 탈출구). 화면은 물체가 하나면 제목 + 할 일, 여럿(쓰레기, 설거지, 옷, 약, 화장품 합치기, 10개 초과로 묶음)이면 제목 + 미션 할 일 한 번. 물체 이름 목록(같은 이름은 한 번)은 제목이 "가위 외 2개"로 줄었을 때만 보입니다.
+- `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목. light는 물체 이름, 예: "계산기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 모두 같은 문장일 때 그 문장, 아니면 행동별 기본 문구), `hint`(선택, 할 일 아래 작은 보조 안내. 예: track2 쓰레기 탈출구). 화면은 대상 수와 관계없이 제목과 미션 할 일을 한 번씩 표시하고, `hint`가 있으면 보조 안내를 덧붙입니다.
 - `OptionalTask`: 종류 목록은 그대로지만 지금 만드는 것은 트랙별로 다음뿐입니다. track1: 쓰레기 미션이 있으면 쓰레기 봉투 배출. track2: 여기에 재활용 미션이 있으면 분리수거 도전, 식기 미션이 있으면 설거지 도전. `core_steps`에 그 행동의 미션이 있을 때만 만들고, 청소를 마친 화면에서만 보여 주며 완료율·시간에 넣지 않습니다. 문구는 `rules.ts`의 `OPTIONAL_TASK_COPY`.
 - 미션 제목·기본 문구·순서·시간과 난이도 규칙은 코드가 아니라 `lib/plan/rules.ts`에 둡니다. 물체별 문장은 VLM이 줍니다.
 - **시간·난이도 수치는 가정값입니다** (규칙 버전은 `rules_version`에 기록, 지금 `draft-5`). B의 UT 결과로 바꿉니다. 시간 = 대상마다 원래 `action` × `quantity`의 [최소, 최대]초 합(실제로 설거지하는 미션이 있으면 식기 시간은 최소 5~10분, VLM 문장에 "설거지해"가 있으면 설거지로 봄), 난이도는 예상 시간 범위의 가운데 값으로 10분 이하 `easy` / 30분 이하 `normal` / 초과 `hard`입니다. 시간·난이도는 `core_steps`의 대상으로만 계산합니다. track2에서 "5개만" 문구가 붙은 미션은 양이 많은 대상을 `medium`으로 계산합니다.
@@ -160,5 +160,6 @@ app/ (화면)
 - Add `?previewOnboarding=1` to the home URL to preview first-run onboarding without changing saved profile data.
 - `lib/db/cleaningMotivation.ts` stores the three answers and their majority level (`low`, `medium`, `high`) in AsyncStorage. A three-way tie defaults to `medium`.
 - `lib/plan/motivationCopy.ts` owns the questions and choices. `app/confirm.tsx` passes the saved level to `buildPlan` to choose the track.
+- `app/index.tsx` applies the same option colors to all three questions: pastel blue (`#DCE7F6`), yellow (`#FFE5B8`), and green (`#CDE9D2`) for choices 1, 2, and 3. Each palette keeps its background, text, and number badge colors after selection.
 - `assets/ssukssak-cheering-mascot.png` is the single-character transparent illustration used on the privacy reassurance screen; `app/index.tsx` gives it a small cheering bounce.
 - `assets/ssukssak-completion-pose-*.png` are flat-vector cheering poses for the cleaning completion screen. `app/guide.tsx` selects a different pose on each visit and gives it a gentle bounce; the natural-sized thumbs-up hand moves subtly between two frames.

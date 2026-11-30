@@ -42,7 +42,12 @@ export default function Achievement() {
 		let active = true;
 		getRecord(sessionId)
 			.then((record) => {
-				if (active && record?.analysis_status === "ok") setSession(record);
+				if (!active || record?.analysis_status !== "ok") return;
+				if (countSteps(record).completed === 0) {
+					router.replace({ pathname: "/guide", params: { sessionId } });
+					return;
+				}
+				setSession(record);
 			})
 			.catch((error: unknown) => console.error(error));
 		return () => {
@@ -77,7 +82,7 @@ export default function Achievement() {
 		: 0;
 
 	const saveResult = async () => {
-		if (!session || busy) return;
+		if (!session || busy || !counts?.completed) return;
 		setBusy(true);
 		setMessage("");
 		try {
