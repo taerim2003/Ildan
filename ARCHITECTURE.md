@@ -21,7 +21,8 @@
 | `global.css`, `global.d.ts` | 웹 루트 크기·브라우저의 글자 자동 확대 보정과 CSS 가져오기의 TypeScript 선언 |
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
-| `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간, 마친 뒤 남은 미션 하나 더 꺼내기(`addExtraStep`). 화면·저장과 무관한 순수 함수 |
+| `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간, 부분 완료 재개·사진 없이 기록 종료. `additionalCleaning.ts`: 추가 청소 조건·잔여 단계 예산·향후 API 요청 컨텍스트. 화면·저장과 무관한 함수 |
+| `types/cleaningMode.ts`, `lib/plan/cleaningMode.ts` | 프런트엔드 청소량 선택 타입·카드 문구·최대 단계 설정. `light`는 3, `thorough`는 7이며 현재 API·저장 세션의 데이터 계약과 분리 |
 | `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)·기록 목록·제목과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`. 웹은 문서 폴더가 없어 긴 변 1024px로 줄인 JPEG data URL을 기록에 함께 저장) |
 | `lib/dev/` | 개발용 도구. `devLog.ts`: 테스트용 행동 로그(개발 모드에서만 콘솔에 `[devlog] {JSON}` 출력) |
 | `types/` | 데이터 계약 타입 |
@@ -43,15 +44,17 @@ app/ (화면)
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
  │        └─ runGuarded(analyzePhoto) → confirm.tsx (분석 구역명 수정·확정)
  ├─ confirm.tsx ──→ buildPlan(confirmed_area_name) → confirmRecord → difficulty.tsx
- ├─ difficulty.tsx ──→ startSession → guide.tsx
- ├─ guide.tsx ──→ progress.ts (완료, 보류, 일시정지, 종료, 하나 더), 미션 제목과 할 일, 후속 안내
+ ├─ difficulty.tsx ──→ lib/plan/cleaningMode.ts (‘부담없이 짧게’ light/3 / ‘꼼꼼하게 차근차근’ thorough/7 좌우 카드 선택) → 기존 startSession → guide.tsx
+ │        └─ 선택한 cleaningMode·maxSteps는 시작 로그와 guide 화면 매개변수로 전달. guide는 허용된 모드에서 maxSteps를 다시 산출하며 기존 세션에는 모드를 임의로 부여하지 않음
+ ├─ guide.tsx ──→ progress.ts (완료, 보류, 일시정지, 종료, 남은 단계 재개), 미션 제목과 할 일
  │        └─ 단계 표시 글자는 지금 몇 번째 미션인지(예: 1/1단계), 막대는 완료한 미션만 셈
- │        └─ 마친 뒤 extra_steps가 있으면 "하나 더 해볼까요?" → addExtraStep으로 다시 진행
+ │        └─ 완료 화면은 일부 완료/전체 완료를 구분. 일부 완료는 ‘오늘은 여기까지’ 아래 ‘남은 N단계 이어하기’를 세로로 배치하고, 기존 pending/deferred 미션만 resumeUnfinishedSession으로 재개
+ │        └─ additionalCleaning.ts: 현재 목표 100% 완료 && 세션 누적 완료 < 6 && AI가 검증한 잔여 작업 있음일 때만 추가 제안. 현 API는 잔여 작업 여부를 주지 않아 false TODO로 숨김. 기존 extra_steps를 꺼내는 addExtraStep은 이 화면에서 호출하지 않음
  │        └─ 하나도 완료하지 않고 끝나면 기존 응원 문구·캐릭터, 문구 아래의 노란색 감사 배지(‘오늘도 접속해줘서 고마워요’), ‘처음으로’ 버튼으로 마무리함. finishSession에서 기록을 닫고(c_stage closed, result_saved_at null) 청소 후 촬영과 결과 카드로 이어지지 않음
- │        └─ 일시정지 후 ‘여기서 마무리하기’로 종료하면 선택 과제와 ‘하나 더 해볼까요?’ 제안을 숨김. 화면의 pausedFinish 매개변수로 새로고침 후에도 이 상태를 유지하며 세션 저장 필드는 추가하지 않음
+ │        └─ 일시정지 후 ‘여기서 마무리하기’로 종료하면 추가 청소 제안을 숨김. pausedFinish 매개변수로 새로고침 후에도 유지. 기존 미완료 단계 이어하기는 가능하며, 직접 이어하기를 선택하면 이 매개변수를 해제
  │        └─ components/StepHighlight.tsx (지금 미션 물체들의 bbox를 사진 위에 스포트라이트로 표시. bbox가 없는 물체는 생략)
  │        └─ lib/ui/stepHighlightGeometry.ts (하이라이트와 응원이 같은 사진 좌표 사용. 응원 후 다음 미션 표시)
- │        └─ 완료가 1개 이상인 채 종료 → camera.tsx (청소 후 촬영) → compare.tsx → result.tsx → record.tsx. result.tsx는 완료 0개 세션을 guide.tsx 마무리로 돌려보내고 결과 저장을 차단함
+ │        └─ 완료가 1개 이상일 때 ‘오늘은 여기까지’ → closeCompletedSession → 홈. 사진 없이도 closed + result_saved_at을 저장해 기록을 남김. 하단 작은 선택 촬영 링크 → 기존 camera.tsx → compare.tsx → result.tsx → record.tsx 흐름도 유지. result.tsx는 완료 0개의 결과 저장을 차단
  ├─ compare.tsx ──→ lib/ui/sessionHighlights.ts (안내된 구역 수집)·components/StepHighlight.tsx (청소 전 사진·확대 사진 테두리)
  ├─ records.tsx ──→ lib/db/records.ts (기록 목록: 미션을 하나라도 완료한 기록. 마지막 저장 전에 앱을 닫았어도 보이고, 0% 기록과 저장하지 않고 닫은 기록은 숨김)
  ├─ result.tsx, record.tsx ──→ components/ProgressRing.tsx (원형 달성률). record.tsx의 제목은 입력을 벗어날 때(blur) 저장
@@ -69,11 +72,29 @@ app/ (화면)
 - 시작 화면의 닉네임은 `lib/db/nickname.ts`에서 AsyncStorage로 읽고 저장합니다. 사용자가 설정한 값은 앱을 다시 열어도 유지됩니다.
 - `app/camera.tsx`는 카메라 권한과 촬영·미리보기를 제공하고, 분석은 `runGuarded(analyzePhoto)`로 실행합니다. 결과는 구역 확인 화면으로 이어지며, 청소 후 촬영도 같은 화면에서 처리합니다.
 - `confirm.tsx`에서 사용자가 구역명을 확인·수정한 뒤 계획을 만들고 기록을 저장합니다. `difficulty.tsx`는 계획의 난이도와 예상 시간을 보여준 후 세션을 시작합니다.
-- `guide.tsx`는 계획의 미션을 보여주고 `progress.ts`로 완료·건너뛰기·보류·일시정지를 처리합니다. 청소 후 촬영부터 비교·결과·기록 화면으로 이어지며, 기록 목록은 `records.tsx`에서 조회합니다.
+- `guide.tsx`는 계획의 미션을 보여주고 `progress.ts`로 완료·건너뛰기·보류·일시정지·미완료 재개를 처리합니다. 완료 화면에서 바로 종료·기록하거나 선택 촬영부터 비교·결과·기록 화면으로 이어지며, 기록 목록은 `records.tsx`에서 조회합니다.
 
 ## 데이터 계약
 
 분업의 기준입니다. 노션 명세서 v0.3(MVP A·B·C, 2026-11-15)과 화면 명세 v0.4(2026-11-16)를 따릅니다. 타입은 `types/`에 있고, 바꾸려면 먼저 팀에 묻습니다. 필드 이름은 명세서 JSON과 같게 snake_case이고, 시각은 ISO 8601 문자열입니다.
+
+### 청소량 선택의 프런트엔드 메타데이터
+
+- `CleaningMode`는 `light | thorough`, `CleaningStartOptions`는 `{ cleaningMode, maxSteps }`입니다. 최대값은 `lib/plan/cleaningMode.ts` 한 곳에서 3·7로 관리합니다. 방 상태의 `severity: light`나 의지 레벨·안내 트랙과는 별개입니다.
+- 모드 카드는 좌우로 배치하며 ‘부담없이 짧게’는 연한 파랑, ‘꼼꼼하게 차근차근’은 파스텔 노랑으로 구분합니다. 카드를 누르면 선택만 바뀌고, 아래의 ‘지금 시작하기’를 눌렀을 때 기존 청소 시작을 실행합니다. 모드 선택 전에는 시작 버튼을 비활성화하고, 연속 시작은 한 번만 반영합니다. 저장 실패 시 다시 선택하거나 재시도할 수 있습니다.
+- 계획은 `confirm.tsx`에서 이미 생성됩니다. 현재 모드 선택은 `plan_snapshot`, 대상·바운딩 박스, 진행률·기록을 바꾸거나 미션을 잘라내지 않습니다. 기존 `AnalyzeRequest`·응답과 `CleanSession`에는 필드를 추가하지 않습니다.
+- 백엔드 연동 위치는 `app/difficulty.tsx`의 `TODO(cleaning-mode-api)`입니다. 향후 지시 생성 API 계약이 확정되면 `cleaningStartOptions`를 그 요청에 연결해야 합니다. 현재 `/analyze`에 임의로 필드를 추가하거나 기존 계획을 프런트에서 개수만큼 자르지 않습니다.
+- 메타데이터는 청소 시작 및 최초 안내 URL에서 참조할 수 있습니다. 해당 URL 새로고침에는 남지만 별도로 저장하지 않으므로, 기록 ID만으로 재진입하거나 후속 촬영 경로를 거치면 유지되지 않습니다. 장기 보관은 추후 저장 계약을 합의한 뒤 연동합니다.
+
+### 완료 화면과 추가 청소 연동 준비
+
+- `getAdditionalCleaningState`는 기존 `countSteps`로 completedSteps·totalSteps(대상 제외를 뺀 유효 단계)·totalCompletedSteps·remainingSteps·isGoalComplete를 계산합니다. 추가 제안은 현재 목표 전부 완료, 세션 누적 완료 6개 미만, hasRemainingTasks가 모두 참인 양의 완료 세션에서만 가능하며, 일시정지 후 마무리한 경우에도 숨깁니다. 의지 레벨·모드·안내 트랙은 이 조건에 쓰지 않습니다.
+- 사용자가 확정한 최초 모드 상한은 계속 light/3·thorough/7입니다. 추가 제안의 총 6단계 기준과 별도이며 최초 계획이나 AI 지시를 프런트에서 잘라내지 않습니다. 7단계 목표를 완료하면 추가 제안이 없습니다.
+- 완료 0개는 기존 응원·감사·처음으로/무기록 정책을 유지합니다. 1개 이상 일부 완료는 수행 수를 축하하고 남은 미션을 재개할 수 있습니다. 재개는 완료·제외·사진·계획·최초 시작 시각·누적 시간을 보존하고 종료 요약만 초기화하며 활동 구간을 한 번 엽니다. 전체 완료는 완료 축하 문구를 표시합니다.
+- ‘오늘은 여기까지’는 사진 없이 기록을 확정하고 홈으로 돌아갑니다. 완료 1개 이상에서만 저장 시각을 남기므로 기존 아카이브에 보이며, 같은 세션 ID의 기존 기록을 갱신합니다. 선택 촬영 링크는 버튼들 아래에 작게 둡니다. 재개·저장 실패 시 화면에 오류를 표시하며 이동하지 않습니다.
+- `getAdditionalCleaningAvailability`는 `hasRemainingTasks: false`인 명시적 TODO입니다. `extra_steps`나 `optional_tasks`가 있다고 유효 잔여 작업으로 간주하지 않습니다. 기존 일반 후속 안내 배지와 ‘하나 더 해볼까요?’ 버튼은 새 완료 화면에서 제거합니다.
+- `prepareAdditionalCleaningRequest`는 `sessionId`, `beforePhotoUri`, `completedTaskIds`, `completedTasks`, `remainingCandidates`, `totalCompletedSteps`, `requestAdditionalCleaning: true`, `maxAdditionalSteps: min(2, 6 - totalCompletedSteps)`를 준비합니다. 현재 API에 전송하지 않으며 `/analyze` 계약·백엔드·저장 필드는 그대로입니다. URI의 전송 형식은 추후 API 계약에 맞춰 변환해야 합니다.
+- `TODO(additional-cleaning-api)`는 위 모듈과 `guide.tsx`의 추가 요청 핸들러입니다. 백엔드에서 검증한 잔여 작업 여부와 **새로운** 지시·고유 ID·대상 정보를 받아 연결해야 합니다. 중복/이미 완료한 작업과 잔여 예산을 검증하고, 추가 묶음별 목표 경계와 세션 누적 수행 수의 복구 방식을 합의해야 합니다. 현재 버튼은 실제 환경에서 숨겨져 있고 새 지시를 생성하거나 기존 지시를 반복하지 않습니다.
 
 ### `AnalysisResult` — VLM이 돌려주는 분석 결과 (`types/analysis.ts`)
 
@@ -109,9 +130,9 @@ app/ (화면)
 ### `PlanSnapshot` / `CoreStep` — 청소 계획 (`types/plan.ts`)
 
 - `buildPlan(PlanInput)` → `PlanSnapshot`. 입력은 `session_id`, `confirmed_area_name`(표시용), `severity`, `motivation_level`(온보딩 청소 의지 `low`/`medium`/`high`, 없으면 `medium`. 타입 `MotivationLevel`은 `types/plan.ts`에 있고 `lib/db/cleaningMotivation.ts`가 다시 내보냄), `targets`, `analysis_request_id`.
-- `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`, `track`(`track1`/`track2`, 2026-11-22 이전 기록에는 없으며 없으면 `track1`), `extra_steps`(track2에서 고르지 않은 미션, 고른 순서대로. 옮기기 전에는 완료율과 시간에 넣지 않음). A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다. 예외: 마친 뒤 "하나 더 해볼까요?"를 누르면 `extra_steps`의 첫 미션을 `core_steps` 끝으로 옮기고 다시 진행합니다(`addExtraStep`, 종료 집계는 다음 종료 때 다시 확정).
+- `PlanSnapshot`: `plan_id`, `rules_version`, `core_steps`(기본 미션, 고정 순서), `optional_tasks`(후속 안내 후보), `difficulty`, `estimated_minutes_min`/`max`, `track`(`track1`/`track2`, 2026-11-22 이전 기록에는 없으며 없으면 `track1`), `extra_steps`(track2에서 고르지 않은 미션, 고른 순서대로. 옮기기 전에는 완료율과 시간에 넣지 않음). A-05에서 보여준 계획을 B가 그대로 실행하며 시작 후 바꾸지 않습니다. 종전 `addExtraStep`은 extra_steps의 첫 미션을 core_steps로 옮겼으며 이전 저장 계획은 그대로 읽습니다. 새 완료 화면은 이 함수를 호출하지 않고 별도 추가 지시 생성 API 연동을 기다립니다.
 - `CoreStep`: `step_id`(고정), `category_code`(묶음 첫 대상의 코드, 참고용), `action`, `target_ids`, `title`(미션 제목. light는 물체 이름, 예: "계산기"), `items`(물체별 `{target_id, name, instruction}`), `instruction`(물체가 하나면 그 문장, 여럿이면 모두 같은 문장일 때 그 문장, 아니면 행동별 기본 문구), `hint`(선택, 할 일 아래 작은 보조 안내. 예: track2 쓰레기 탈출구). 화면은 대상 수와 관계없이 제목과 미션 할 일을 한 번씩 표시하고, `hint`가 있으면 보조 안내를 덧붙입니다.
-- `OptionalTask`: 종류 목록은 그대로지만 지금 만드는 것은 트랙별로 다음뿐입니다. track1: 쓰레기 미션이 있으면 쓰레기 봉투 배출. track2: 여기에 재활용 미션이 있으면 분리수거 도전, 식기 미션이 있으면 설거지 도전. `core_steps`에 그 행동의 미션이 있을 때만 만들고, 청소를 마친 화면에서만 보여 주며 완료율·시간에 넣지 않습니다. 문구는 `rules.ts`의 `OPTIONAL_TASK_COPY`.
+- `OptionalTask`: 종류 목록은 그대로지만 지금 만드는 것은 트랙별로 다음뿐입니다. track1: 쓰레기 미션이 있으면 쓰레기 봉투 배출. track2: 여기에 재활용 미션이 있으면 분리수거 도전, 식기 미션이 있으면 설거지 도전. `core_steps`에 그 행동의 미션이 있을 때만 만들고 완료율·시간에 넣지 않습니다. 후보 데이터와 `rules.ts`의 `OPTIONAL_TASK_COPY`는 유지하지만 새 완료 화면에는 일반 후속 안내 배지로 표시하지 않습니다.
 - 미션 제목·기본 문구·순서·시간과 난이도 규칙은 코드가 아니라 `lib/plan/rules.ts`에 둡니다. 물체별 문장은 VLM이 줍니다.
 - **시간·난이도 수치는 가정값입니다** (규칙 버전은 `rules_version`에 기록, 지금 `draft-5`). B의 UT 결과로 바꿉니다. 시간 = 대상마다 원래 `action` × `quantity`의 [최소, 최대]초 합(실제로 설거지하는 미션이 있으면 식기 시간은 최소 5~10분, VLM 문장에 "설거지해"가 있으면 설거지로 봄), 난이도는 예상 시간 범위의 가운데 값으로 10분 이하 `easy` / 30분 이하 `normal` / 초과 `hard`입니다. 시간·난이도는 `core_steps`의 대상으로만 계산합니다. track2에서 "5개만" 문구가 붙은 미션은 양이 많은 대상을 `medium`으로 계산합니다.
 - 미션 생성: **물체(대상) 하나 = 미션 하나**이고 제목은 물체 이름입니다(예: "계산기", "바나나"). 같은 종류 여러 개(예: 볼펜 여러 자루)는 VLM이 처음부터 한 대상("볼펜")으로 묶습니다. 단, 쓰레기(`discard_food`·`discard`·`recycle`)와 설거지(`to_sink`)는 대상이 몇 개든 행동별로 미션 하나로 합칩니다. 고정 문구를 받는 옷(`C-1`), 약(`F-3`), 화장품(`F-1`)도 떨어진 곳에 있어도 행동과 품목이 같으면 미션 하나로 합칩니다(`MERGED_CATEGORIES`, 같은 문장이 여러 번 나오지 않게). 순서는 쓰레기(음식물 → 일반 → 분리배출) → 나머지(VLM이 나열한 순서: 위에 쌓인 것·바닥·작은 것 먼저, 수납 장소 안 정리는 뒤) → 침구(`C-4`) → 설거지(항상 마지막). 미션이 `MAX_CORE_STEPS`(10개)를 넘으면 같은 행동·품목 코드끼리 먼저 묶고, 그래도 넘으면 같은 행동끼리 묶습니다. 묶은 미션의 제목은 이름 나열(둘이면 "가위 및 풀", 셋 이상이면 "가위, 풀, 자", 20자를 넘으면 "가위 외 2개", `rules.ts`의 `joinNames`)입니다. 내용물 확인(`A-5`)·세탁물(`C-2`) 미션은 따로 만들지 않고 물체별 문장에서 안내합니다.
@@ -135,7 +156,8 @@ app/ (화면)
 | `analyzePhoto` | `lib/ai/` | 사진 URI → `AnalysisResult` |
 | `buildPlan` | `lib/plan/buildPlan.ts` | `PlanInput` → `{ ok: true, plan }` 또는 `{ ok: false, error }` |
 | `runGuarded` | `lib/ai/requestGuard.ts` | 분석 작업 → 현재 요청이면 결과, 이후 다른 요청·취소가 있었으면 `stale` |
-| `startSession` / `applyStepAction` / `pauseSession` / `resumeSession` / `resumeDeferred` / `finishSession` | `lib/session/progress.ts` | `CleanSession` → 새 `CleanSession` |
+| `startSession` / `applyStepAction` / `pauseSession` / `resumeSession` / `resumeDeferred` / `resumeUnfinishedSession` / `finishSession` / `closeCompletedSession` | `lib/session/progress.ts` | `CleanSession` → 새 `CleanSession` |
+| `getAdditionalCleaningAvailability` / `getAdditionalCleaningState` / `prepareAdditionalCleaningRequest` | `lib/session/additionalCleaning.ts` | 현재 미연동(false) 상태 / 완료·추가 가능 조건 / 향후 요청 컨텍스트 또는 null |
 | `countSteps` / `completionRate` / `displayCompletionRate` / `activeSeconds` | `lib/session/progress.ts` | 집계·완료율·활동 초 |
 | `confirmRecord` / `updateSession` / `getRecord` / `getRecords` / `keepPhoto` | `lib/db/records.ts` | 구역 확정 저장(사진 보관 + 기록) / 세션 갱신 / 단건·목록 조회 / 청소 후 사진 보관 |
 
