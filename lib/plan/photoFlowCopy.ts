@@ -110,7 +110,7 @@ export const GUIDE_COPY = {
 	fullCompletionTitle: "오늘의 청소를 완료했어요!",
 	fullCompletionDescription: "여기까지 해낸 것만으로도 충분해요.",
 	resumeRemainingSteps: (remaining: number) => `남은 ${remaining}단계 이어하기`,
-	optionalAfterPhoto: "청소 후 사진도 남기기 (선택)",
+	optionalAfterPhoto: "청소 후 사진 남기기",
 	additionalCleaningTitle: "조금 더 정리해보고 싶나요?",
 	additionalCleaningDescription: "여유가 있다면 조금만 더 도전할 수 있어요.",
 	additionalCleaningButton: (steps: number) => `+ ${steps}단계 더 도전하기`,
