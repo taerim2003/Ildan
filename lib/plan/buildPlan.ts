@@ -168,7 +168,7 @@ function stepFor(group: Group, index: number): CoreStep {
 }
 
 /**
- * 양이 많은 대상이 들어 있는 미션인가. track2는 이런 미션을 뒤로 미루고, 고르면 "5개만" 문구를 붙인다.
+ * 양이 많은 대상이 들어 있는 미션인가. track2는 이런 미션을 뒤로 미루고, 고르면 "조금씩" 문구를 붙인다.
  * 묶은 미션(예: 옷 더미 + 티셔츠)도 하나라도 양이 많으면 큰 미션이다.
  */
 function isLarge(group: Group): boolean {
@@ -263,8 +263,8 @@ function estimateSeconds(targets: Target[]): [number, number] {
  * - 트랙은 청소 레벨 × 방 상태로 정한다 (TRACK_TABLE).
  * - track2는 티 나는 미션만 골라 core_steps에 두고, 나머지는 extra_steps("하나 더 해볼까요?")로 둔다.
  *   청소 의지가 낮으면 하나만 고른다 (MAX_STEPS_BY_LEVEL).
- *   양이 많은 미션에는 "5개만" 문구를, 쓰레기 미션이 두 종류 이상이면 첫 쓰레기 미션에 탈출구 문구(hint)를 붙인다.
- * - 시간·난이도·후속 안내는 core_steps의 대상으로만 계산한다. "5개만" 미션은 줄인 양으로 계산한다.
+ *   양이 많은 미션에는 "조금씩" 문구를, 쓰레기 미션이 두 종류 이상이면 첫 쓰레기 미션에 탈출구 문구(hint)를 붙인다.
+ * - 시간·난이도·후속 안내는 core_steps의 대상으로만 계산한다. "조금씩" 미션은 줄인 양으로 계산한다.
  */
 export function buildPlan(input: PlanInput): BuildPlanResult {
   if (validateRules().length > 0) return { ok: false, error: "rules_error" };
