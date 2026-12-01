@@ -12,7 +12,7 @@
 | `components/ProgressRing.tsx` | 결과·기록 화면의 원형 달성률. 달성률만큼만 채워지는 원(반원 두 개를 돌려서 그림, 네이티브 모듈 없음) |
 | `components/AppViewport.tsx`, `components/AppModal.tsx` | 안전 영역 안에 390×844 화면을 같은 배율로 맞추는 공통 틀·화면 크기 훅. 모달에도 같은 비율 적용 |
 | `components/Typography.tsx` | 모든 화면·바운딩 박스의 공통 글자(`AppText`)·입력창(`AppTextInput`). 응원 제목의 같은 굵기, 공백 단위 자동 줄바꿈, 칸보다 긴 단어만 측정해 크기 조절. 입력값은 변환하지 않음 |
-| `lib/ui/` | 공통 화면 기준 크기·색상과 비율 계산(`viewport.ts`), 사진 좌표 변환·바운딩 박스 옆 응원 위치(`stepHighlightGeometry.ts`), 안내·비교에 쓰는 대상 박스 수집·중복 제거(`sessionHighlights.ts`) |
+| `lib/ui/` | 공통 화면 기준 크기·색상과 비율 계산(`viewport.ts`), 사진 좌표 변환·바운딩 박스 옆 응원 위치·이름표 위치(`stepHighlightGeometry.ts`), 안내·비교에 쓰는 대상 박스 수집·중복 제거(`sessionHighlights.ts`) |
 | `lib/ui/typography.ts` | 모든 글자·입력창의 공통 산세리프 글꼴과 응원 제목 굵기(700) |
 | `lib/ui/textLayout.ts` | 표시용 개행 정리·단어/이모지 보호·긴 단어 크기 조절 계산. 원문·저장값을 바꾸지 않음 |
 | `DEPLOYMENT.md` | 공동 작업자를 위한 최종 웹 배포 명령·반영 목록·화면 확인 항목 |

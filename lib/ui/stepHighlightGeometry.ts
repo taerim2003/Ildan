@@ -10,6 +10,7 @@ export type HighlightRect = {
 export type HighlightResizeMode = "cover" | "contain";
 
 const BOX_PADDING = 6;
+const LABEL_GAP = 4;
 const CHEER_GAP = 8;
 // 응원 애니메이션의 확대·상하 이동에도 사진 가장자리에서 잘리지 않게 둔다.
 const CHEER_INSET = 14;
@@ -41,6 +42,58 @@ export function projectHighlightRect(
 		right: clamp(offsetX + x2 * photoWidth * scale + BOX_PADDING, 0, width),
 		bottom: clamp(offsetY + y2 * photoHeight * scale + BOX_PADDING, 0, height),
 	};
+}
+
+/**
+ * 이름표 위치를 정한다. 박스 아래·위·옆·안쪽 중에서 이미 놓은 이름표와 박스를 가장 덜 가리는 곳을 고른다.
+ * 같으면 앞의 후보(아래 왼쪽 맞춤)를 쓴다.
+ */
+export function placeHighlightLabels(
+	rects: HighlightRect[],
+	sizes: { width: number; height: number }[],
+	width: number,
+	height: number,
+): { left: number; top: number }[] {
+	const overlap = (a: HighlightRect, b: HighlightRect) =>
+		Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+		Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+	const placed: HighlightRect[] = [];
+	rects.forEach((rect, index) => {
+		const size = sizes[index];
+		const middleLeft = (rect.left + rect.right - size.width) / 2;
+		const middleTop = (rect.top + rect.bottom - size.height) / 2;
+		const tops = [
+			rect.bottom + LABEL_GAP,
+			rect.top - size.height - LABEL_GAP,
+			rect.top + LABEL_GAP,
+			rect.bottom - size.height - LABEL_GAP,
+		].filter((top) => top >= 0 && top + size.height <= height);
+		const lefts = [rect.left, rect.right - size.width, middleLeft];
+		const candidates = [
+			...tops.flatMap((top) => lefts.map((left) => ({ left, top }))),
+			{ left: rect.right + LABEL_GAP, top: middleTop },
+			{ left: rect.left - LABEL_GAP - size.width, top: middleTop },
+		].map(({ left, top }): HighlightRect => {
+			const x = clamp(left, 0, width - size.width);
+			const y = clamp(top, 0, height - size.height);
+			return {
+				left: x,
+				top: y,
+				right: x + size.width,
+				bottom: y + size.height,
+			};
+		});
+		// 이름표끼리 겹치는 것을 박스를 가리는 것보다 훨씬 나쁘게 본다
+		const cost = (candidate: HighlightRect) =>
+			placed.reduce((sum, label) => sum + overlap(candidate, label) * 20, 0) +
+			rects.reduce((sum, other) => sum + overlap(candidate, other), 0);
+		placed.push(
+			candidates.reduce((best, candidate) =>
+				cost(candidate) < cost(best) ? candidate : best,
+			),
+		);
+	});
+	return placed;
 }
 
 /** 여러 대상 중 사진에 가장 크게 보이는 박스 옆에 응원 묶음을 놓는다. */

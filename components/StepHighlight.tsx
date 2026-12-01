@@ -4,6 +4,7 @@ import type { HighlightBox } from "../lib/ui/sessionHighlights";
 import {
 	type HighlightRect,
 	type HighlightResizeMode,
+	placeHighlightLabels,
 	projectHighlightRect,
 } from "../lib/ui/stepHighlightGeometry";
 import { AppText as Text } from "./Typography";
@@ -67,6 +68,15 @@ export function StepHighlight({
 				),
 			)
 		: [];
+	const labelPositions = placeHighlightLabels(
+		rects,
+		rects.map(
+			(_, index) =>
+				labelSizes[boxes[index].key] ?? { width: 0, height: LABEL_HEIGHT },
+		),
+		width,
+		height,
+	);
 
 	return (
 		<View
@@ -93,9 +103,7 @@ export function StepHighlight({
 			{rects.map((rect, index) => {
 				if (rect.right <= rect.left || rect.bottom <= rect.top) return null;
 				const box = boxes[index];
-				const labelSize = labelSizes[box.key];
-				const labelHeight = labelSize?.height ?? LABEL_HEIGHT;
-				const labelBelow = rect.bottom + labelHeight + 4 <= height;
+				const labelPosition = labelPositions[index];
 				return (
 					<View key={box.key}>
 						<View
@@ -111,16 +119,7 @@ export function StepHighlight({
 							]}
 						/>
 						{variant === "spotlight" ? (
-							<View
-								style={[
-									styles.labelAnchor,
-									{
-										top: labelBelow
-											? rect.bottom + 4
-											: Math.max(0, rect.top - labelHeight - 4),
-									},
-								]}
-							>
+							<View style={[styles.labelAnchor, { top: labelPosition.top }]}>
 								<View
 									onLayout={({ nativeEvent: { layout } }) => {
 										setLabelSizes((previous) =>
@@ -140,12 +139,8 @@ export function StepHighlight({
 										styles.label,
 										{
 											maxWidth: Math.max(0, width - 12),
-											marginLeft: labelSize
-												? Math.min(
-														rect.left,
-														Math.max(0, width - labelSize.width),
-													)
-												: 0,
+											// 여백으로 밀면 남은 폭이 줄어 이름이 줄바꿈되므로 이동으로 옮긴다
+											transform: [{ translateX: labelPosition.left }],
 										},
 									]}
 								>
