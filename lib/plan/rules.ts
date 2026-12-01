@@ -120,8 +120,8 @@ export const TRACK2_TRASH_HINT = "나누기 힘들면 일단 큰 쓰레기봉투
  * track2에서 대상이 모두 양이 많은(quantity high) 미션에 붙이는 문구.
  * track2는 양이 적은 미션부터 고르지만, 방 전체가 그런 미션뿐이면 일부만 하도록 안내한다.
  */
-export const TRACK2_LARGE_HINT = "다 하지 않아도 돼요. 손에 잡히는 것 5개만 해 봐요";
-/** TRACK2_LARGE_HINT가 붙은 미션의 시간은 이 양으로 계산한다 (5개만 하므로) */
+export const TRACK2_LARGE_HINT = "다 하지 않아도 돼요. 손에 잡히는 것만 조금씩 해 봐요";
+/** TRACK2_LARGE_HINT가 붙은 미션의 시간은 이 양으로 계산한다 (일부만 하므로) */
 export const TRACK2_LARGE_TIME_QUANTITY: Quantity = "medium";
 
 // --- 시간표 (draft-1, 가정값). 대상 묶음 하나당 [최소초, 최대초]. ---

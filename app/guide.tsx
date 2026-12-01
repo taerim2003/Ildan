@@ -19,10 +19,6 @@ import { getNickname } from "../lib/db/nickname";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY } from "../lib/plan/analysisCopy";
-import {
-	getCleaningStartOptions,
-	isCleaningMode,
-} from "../lib/plan/cleaningMode";
 import { getCompletionMessage } from "../lib/plan/completionCopy";
 import { FLOW_COPY, GUIDE_COPY } from "../lib/plan/photoFlowCopy";
 import {
@@ -31,6 +27,7 @@ import {
 	prepareAdditionalCleaningRequest,
 } from "../lib/session/additionalCleaning";
 import {
+	addExtraStep,
 	applyStepAction,
 	closeCompletedSession,
 	countSteps,
@@ -135,15 +132,8 @@ export default function Guide() {
 	const params = useLocalSearchParams<{
 		sessionId?: string | string[];
 		pausedFinish?: string | string[];
-		cleaningMode?: string | string[];
-		maxSteps?: string | string[];
 	}>();
 	const sessionId = param(params.sessionId);
-	const modeParam = param(params.cleaningMode);
-	const cleaningMode = isCleaningMode(modeParam) ? modeParam : null;
-	const maxSteps = cleaningMode
-		? getCleaningStartOptions(cleaningMode).maxSteps
-		: null;
 	const { width: windowWidth, height: windowHeight } = useAppViewport();
 	const compact = windowHeight < 700;
 	const [session, setSession] = useState<CleanSession | null>(null);
@@ -192,8 +182,6 @@ export default function Guide() {
 						area: record.confirmed_area_name,
 						plan_id: record.plan_snapshot?.plan_id ?? null,
 						step_count: record.plan_snapshot?.core_steps.length ?? 0,
-						// 시작 시 전달한 프런트 메타데이터. URL의 임의 maxSteps는 신뢰하지 않는다.
-						...(cleaningMode ? { cleaningMode, maxSteps } : {}),
 					});
 				}
 			})
@@ -205,7 +193,7 @@ export default function Guide() {
 		return () => {
 			active = false;
 		};
-	}, [sessionId, cleaningMode, maxSteps]);
+	}, [sessionId]);
 
 	const plan = session?.plan_snapshot;
 	// 트랙이 없는 예전 계획은 track1로 본다
@@ -234,6 +222,11 @@ export default function Guide() {
 	const canSuggestAdditionalCleaning =
 		!suppressCleaningSuggestions &&
 		(completionState?.canSuggestAdditionalCleaning ?? false);
+	// 정해진 미션을 다 끝냈고 고르지 않은 미션(extra_steps, track2에만 있음)이 남았으면 하나 더 제안한다
+	const hasExtraStep =
+		!suppressCleaningSuggestions &&
+		isGoalComplete &&
+		(plan?.extra_steps?.length ?? 0) > 0;
 	const availableAdditionalSteps =
 		completionState?.availableAdditionalSteps ?? 0;
 	const completionMessage = session
@@ -387,6 +380,27 @@ export default function Guide() {
 					remaining_steps: remainingSteps,
 				});
 			}
+		} catch (error) {
+			console.error(error);
+			setCompletionError(GUIDE_COPY.resumeFailed);
+		} finally {
+			completionActionBusy.current = false;
+			setBusy(false);
+		}
+	};
+
+	const addOneMoreStep = async () => {
+		if (!session || busy || completionActionBusy.current || !hasExtraStep)
+			return;
+		completionActionBusy.current = true;
+		setBusy(true);
+		setCompletionError("");
+		try {
+			const updated = await updateSession(session.session_id, (current) =>
+				addExtraStep(current, new Date().toISOString()),
+			);
+			setSession(updated);
+			devLog("extra_step_added", { step_id: updated.current_step_id });
 		} catch (error) {
 			console.error(error);
 			setCompletionError(GUIDE_COPY.resumeFailed);
@@ -823,6 +837,22 @@ export default function Guide() {
 					</View>
 					{!nothingDone ? (
 						<View style={styles.doneActions}>
+							{hasExtraStep ? (
+								<Pressable
+									style={[
+										styles.skipButton,
+										styles.fullCompletionAction,
+										busy && styles.disabled,
+									]}
+									onPress={() => void addOneMoreStep()}
+									disabled={busy}
+									accessibilityRole="button"
+								>
+									<Text style={styles.resumeRemainingText}>
+										{GUIDE_COPY.oneMoreStep}
+									</Text>
+								</Pressable>
+							) : null}
 							<Pressable
 								style={[
 									styles.button,

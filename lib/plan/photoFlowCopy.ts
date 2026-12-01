@@ -46,6 +46,9 @@ export const FLOW_COPY = {
 	noTargetNotSaved:
 		"사진에서 정리할 대상을 찾지 못했어요 이번 활동은 기록에 저장하지 않았어요",
 	todayArea: "오늘 정리할 구역",
+	/** 시작 전에 알려 주는 단계 수. track2이고 하나뿐이면 oneSmallStep을 쓴다 */
+	plannedSteps: (count: number) => `오늘은 총 ${count}단계예요`,
+	oneSmallStep: "딱 1단계만 해봐요",
 	startNow: "지금 시작하기",
 	startingCleaning: "청소 단계를 준비하고 있어요",
 	estimatedRange: (min: number, max: number) => `${min}–${max}분 예상`,
@@ -138,5 +141,5 @@ export const GUIDE_COPY = {
 	/** track2는 매 미션 응원하므로 짧고 담백하게 */
 	stepCheerMessagesTrack2: ["좋아요!", "하나 끝냈어요!", "잘하고 있어요!"],
 	/** 마친 뒤 남은 미션(extra_steps)을 하나 더 꺼내는 버튼 */
-	oneMoreStep: "하나 더 해볼까요?",
+	oneMoreStep: "조금 더 해볼까요?",
 } as const;

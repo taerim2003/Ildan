@@ -1,7 +1,6 @@
 import type { CleanSession } from "../../types/session";
 import { countSteps } from "./progress";
 
-// 최초 모드의 상한(light 3 / thorough 7)과 독립적인 추가 제안 기준이다.
 export const ADDITIONAL_CLEANING_LIMIT = 6;
 
 export function getAdditionalCleaningAvailability() {
