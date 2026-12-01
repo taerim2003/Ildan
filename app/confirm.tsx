@@ -1,13 +1,10 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
-	Image,
-	Pressable,
-	ScrollView,
-	StyleSheet,
-	View,
-} from "react-native";
-import { AppText as Text, AppTextInput as TextInput } from "../components/Typography";
+	AppText as Text,
+	AppTextInput as TextInput,
+} from "../components/Typography";
 import { getCleaningMotivation } from "../lib/db/cleaningMotivation";
 import { confirmRecord } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
@@ -180,8 +177,16 @@ export default function ConfirmArea() {
 						/>
 					</View>
 				</View>
-				<Text style={styles.prompt}>{FLOW_COPY.areaPrompt}</Text>
-				{message ? <Text style={styles.message}>{message}</Text> : null}
+				<Text style={[styles.prompt, noTargetHandled && styles.noTargetPrompt]}>
+					{FLOW_COPY.areaPrompt}
+				</Text>
+				{message ? (
+					<Text
+						style={[styles.message, noTargetHandled && styles.noTargetMessage]}
+					>
+						{message}
+					</Text>
+				) : null}
 				<View style={styles.actions}>
 					{noTargetHandled ? (
 						<Pressable
@@ -236,6 +241,8 @@ const styles = StyleSheet.create({
 	areaInput: { color: "#116F50", fontSize: 21, fontWeight: "700", padding: 0 },
 	prompt: { color: "#687B6F", fontSize: 14, marginTop: 18, marginBottom: 20 },
 	message: { color: "#116F50", fontSize: 14, marginTop: 4 },
+	noTargetPrompt: { marginBottom: 8 },
+	noTargetMessage: { marginTop: 0, marginBottom: 20 },
 	actions: { flexDirection: "row", gap: 12 },
 	primaryButton: {
 		flex: 1.6,
