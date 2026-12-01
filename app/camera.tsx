@@ -16,10 +16,11 @@ import { AppText as Text } from "../components/Typography";
 import { AnalyzeError, analyzePhoto } from "../lib/ai/analyzePhoto";
 import { PROMPT_VERSION } from "../lib/ai/prompt";
 import { cancelCurrentRequest, runGuarded } from "../lib/ai/requestGuard";
+import { saveRecordAfterPhoto } from "../lib/db/recordAfterPhoto";
 import { newRecordId } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
 import { ANALYSIS_COPY, ANALYZE_ERROR_COPY } from "../lib/plan/analysisCopy";
-import { PHOTO_FLOW_COPY } from "../lib/plan/photoFlowCopy";
+import { FLOW_COPY, PHOTO_FLOW_COPY } from "../lib/plan/photoFlowCopy";
 
 type AnalysisProblem = { message: string; canRetry: boolean };
 
@@ -51,12 +52,18 @@ export default function CameraScreen() {
 		mode?: string | string[];
 		sessionId?: string | string[];
 		pausedFinish?: string | string[];
+		returnTo?: string | string[];
+		recordSource?: string | string[];
 	}>();
 	const isAfterPhoto = param(params.mode) === "after";
 	const sessionId = param(params.sessionId);
+	const returnToRecord = isAfterPhoto && param(params.returnTo) === "record";
+	const recordSource =
+		param(params.recordSource) === "archive" ? "archive" : "completion";
 	const { width: windowWidth } = useAppViewport();
 	const cameraRef = useRef<CameraView | null>(null);
 	const recordIdRef = useRef<string | null>(null);
+	const recordPhotoSaveBusy = useRef(false);
 	const [permission, requestPermission] = useCameraPermissions();
 	const [photoUri, setPhotoUri] = useState<string | null>(null);
 	const [framedPhotoUri, setFramedPhotoUri] = useState<string | null>(null);
@@ -70,6 +77,14 @@ export default function CameraScreen() {
 	useEffect(() => () => cancelCurrentRequest(), []);
 
 	const handleBack = () => {
+		if (recordPhotoSaveBusy.current || (returnToRecord && analyzing)) return;
+		if (returnToRecord) {
+			router.replace({
+				pathname: "/record",
+				params: { sessionId, source: recordSource },
+			});
+			return;
+		}
 		if (isAfterPhoto && sessionId) {
 			router.replace({
 				pathname: "/guide",
@@ -84,8 +99,28 @@ export default function CameraScreen() {
 	};
 
 	const handleAnalyze = async () => {
-		if (!photoUri || analyzing) return;
+		if (!photoUri || analyzing || recordPhotoSaveBusy.current) return;
 		const selectedPhotoUri = framedPhotoUri ?? photoUri;
+		if (returnToRecord) {
+			recordPhotoSaveBusy.current = true;
+			setAnalyzing(true);
+			setProblem(null);
+			try {
+				await saveRecordAfterPhoto(sessionId, selectedPhotoUri);
+				devLog("record_after_photo_saved", { session_id: sessionId });
+				router.replace({
+					pathname: "/record",
+					params: { sessionId, source: recordSource },
+				});
+			} catch (error) {
+				console.error(error);
+				setProblem({ message: FLOW_COPY.saveFailed, canRetry: true });
+			} finally {
+				recordPhotoSaveBusy.current = false;
+				setAnalyzing(false);
+			}
+			return;
+		}
 		if (isAfterPhoto) {
 			router.replace({
 				pathname: "/compare",
@@ -143,6 +178,7 @@ export default function CameraScreen() {
 	};
 
 	const handleRetake = () => {
+		if (recordPhotoSaveBusy.current) return;
 		devLog("retake");
 		cancelCurrentRequest();
 		setAnalyzing(false);
@@ -224,7 +260,9 @@ export default function CameraScreen() {
 				)}
 				<Pressable style={styles.backButton} onPress={handleBack}>
 					<Text style={styles.backButtonText}>
-						{PHOTO_FLOW_COPY.permissionBack}
+						{returnToRecord
+							? FLOW_COPY.recordFinishToday
+							: PHOTO_FLOW_COPY.permissionBack}
 					</Text>
 				</Pressable>
 			</View>
@@ -254,7 +292,11 @@ export default function CameraScreen() {
 						style={styles.backCircle}
 						onPress={handleBack}
 						accessibilityRole="button"
-						accessibilityLabel={PHOTO_FLOW_COPY.backAccessibilityLabel}
+						accessibilityLabel={
+							returnToRecord
+								? FLOW_COPY.recordFinishToday
+								: PHOTO_FLOW_COPY.backAccessibilityLabel
+						}
 					>
 						<Text style={styles.backArrow}>‹</Text>
 					</Pressable>
@@ -305,7 +347,11 @@ export default function CameraScreen() {
 					{photoUri && analyzing ? (
 						<View style={styles.previewActions}>
 							<ActivityIndicator color="#FFFFFF" size="large" />
-							<Text style={styles.hint}>{ANALYSIS_COPY.analyzing}</Text>
+							<Text style={styles.hint}>
+								{returnToRecord
+									? FLOW_COPY.savingRecord
+									: ANALYSIS_COPY.analyzing}
+							</Text>
 						</View>
 					) : photoUri ? (
 						<View style={styles.previewActions}>
@@ -315,11 +361,13 @@ export default function CameraScreen() {
 									onPress={() => void handleAnalyze()}
 								>
 									<Text style={styles.continueButtonText}>
-										{isAfterPhoto
-											? PHOTO_FLOW_COPY.afterPhotoContinueButton
-											: problem
-												? ANALYSIS_COPY.retry
-												: PHOTO_FLOW_COPY.continueButton}
+										{returnToRecord
+											? PHOTO_FLOW_COPY.saveAfterPhotoButton
+											: isAfterPhoto
+												? PHOTO_FLOW_COPY.afterPhotoContinueButton
+												: problem
+													? ANALYSIS_COPY.retry
+													: PHOTO_FLOW_COPY.continueButton}
 									</Text>
 								</Pressable>
 							)}

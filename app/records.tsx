@@ -1,5 +1,5 @@
-import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
 	Image,
 	Pressable,
@@ -63,63 +63,70 @@ export default function SavedRecords() {
 		return new Date(now.getFullYear(), now.getMonth(), 1);
 	});
 	const [selectedDate, setSelectedDate] = useState<string | null>(null);
+	const initialMonthLoaded = useRef(false);
 	const contentTopPadding = Math.max(24, insets.top + 12);
 
-	useEffect(() => {
-		let active = true;
-		getNickname()
-			.then((savedNickname) => active && setNickname(savedNickname ?? ""))
-			.catch((error: unknown) => console.error(error));
-		getRecords()
-			.then(async (saved) => {
-				// 미션을 하나라도 완료했으면 마지막 저장 전에 앱을 닫았어도 보여 준다.
-				// 하나도 완료하지 않은 기록(0%)과 "저장하지 않고 마치기"로 닫은 기록은 보이지 않는다.
-				const archiveRecords = saved.filter(
-					(record) =>
-						record.analysis_status !== "ok" ||
-						(countSteps(record).completed > 0 &&
-							(Boolean(record.result_saved_at) || record.c_stage !== "closed")),
-				);
-				const [pairs, favoriteIds] = await Promise.all([
-					Promise.all(
-						archiveRecords.map(async (record) => [
-							record.record_id,
-							(await getRecordTitle(record.record_id)) ??
-								FLOW_COPY.logTitleForDate(
+	useFocusEffect(
+		useCallback(() => {
+			let active = true;
+			getNickname()
+				.then((savedNickname) => active && setNickname(savedNickname ?? ""))
+				.catch((error: unknown) => console.error(error));
+			getRecords()
+				.then(async (saved) => {
+					// 미션을 하나라도 완료했으면 마지막 저장 전에 앱을 닫았어도 보여 준다.
+					// 하나도 완료하지 않은 기록(0%)과 "저장하지 않고 마치기"로 닫은 기록은 보이지 않는다.
+					const archiveRecords = saved.filter(
+						(record) =>
+							record.analysis_status !== "ok" ||
+							(countSteps(record).completed > 0 &&
+								(Boolean(record.result_saved_at) ||
+									record.c_stage !== "closed")),
+					);
+					const [pairs, favoriteIds] = await Promise.all([
+						Promise.all(
+							archiveRecords.map(async (record) => [
+								record.record_id,
+								(await getRecordTitle(record.record_id)) ??
+									FLOW_COPY.logTitleForDate(
+										new Date(record.captured_at).getFullYear(),
+										new Date(record.captured_at).getMonth() + 1,
+										new Date(record.captured_at).getDate(),
+									),
+							]),
+						),
+						getFavoriteRecordIds(),
+					]);
+					if (active) {
+						setRecords(archiveRecords);
+						setTitles(Object.fromEntries(pairs));
+						setFavoriteRecordIds(favoriteIds);
+						if (archiveRecords.length > 0) {
+							const earliestYear = Math.min(
+								...archiveRecords.map((record) =>
 									new Date(record.captured_at).getFullYear(),
-									new Date(record.captured_at).getMonth() + 1,
-									new Date(record.captured_at).getDate(),
 								),
-						]),
-					),
-					getFavoriteRecordIds(),
-				]);
-				if (active) {
-					setRecords(archiveRecords);
-					setTitles(Object.fromEntries(pairs));
-					setFavoriteRecordIds(favoriteIds);
-					if (archiveRecords.length > 0) {
-						const earliestYear = Math.min(
-							...archiveRecords.map((record) =>
-								new Date(record.captured_at).getFullYear(),
-							),
-						);
-						setFirstRecordYear(earliestYear);
+							);
+							setFirstRecordYear(earliestYear);
+						}
+						if (!initialMonthLoaded.current) {
+							if (archiveRecords.length > 0) {
+								const latestDate = new Date(archiveRecords[0].captured_at);
+								setCalendarMonth(
+									new Date(latestDate.getFullYear(), latestDate.getMonth(), 1),
+								);
+							}
+							initialMonthLoaded.current = true;
+						}
 					}
-					if (archiveRecords.length > 0) {
-						const latestDate = new Date(archiveRecords[0].captured_at);
-						setCalendarMonth(
-							new Date(latestDate.getFullYear(), latestDate.getMonth(), 1),
-						);
-					}
-				}
-			})
-			.catch((error: unknown) => console.error(error))
-			.finally(() => active && setLoading(false));
-		return () => {
-			active = false;
-		};
-	}, []);
+				})
+				.catch((error: unknown) => console.error(error))
+				.finally(() => active && setLoading(false));
+			return () => {
+				active = false;
+			};
+		}, []),
+	);
 
 	const yearOptions = useMemo(() => {
 		const currentYear = new Date().getFullYear();

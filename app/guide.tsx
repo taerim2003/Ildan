@@ -330,21 +330,7 @@ export default function Guide() {
 		};
 	}, [completionMascotMotion, done, session?.session_id]);
 
-	const openAfterPhoto = () => {
-		if (!session || !counts?.completed || busy || completionActionBusy.current)
-			return;
-		devLog("guide_closed", { session_id: session.session_id });
-		router.replace({
-			pathname: "/camera",
-			params: {
-				mode: "after",
-				sessionId: session.session_id,
-				pausedFinish: suppressCleaningSuggestions ? "1" : undefined,
-			},
-		});
-	};
-
-	const finishToday = async () => {
+	const finishToday = async (destination: "home" | "record" = "home") => {
 		if (!session || busy || completionActionBusy.current || !counts?.completed)
 			return;
 		completionActionBusy.current = true;
@@ -359,7 +345,14 @@ export default function Guide() {
 				session_id: updated.session_id,
 				without_photo: !updated.after_photo_uri,
 			});
-			router.replace({ pathname: "/", params: { skipIntro: "1" } });
+			router.replace(
+				destination === "record"
+					? {
+							pathname: "/record",
+							params: { sessionId: updated.session_id, source: "completion" },
+						}
+					: { pathname: "/", params: { skipIntro: "1" } },
+			);
 		} catch (error) {
 			console.error(error);
 			setCompletionError(FLOW_COPY.saveFailed);
@@ -831,13 +824,47 @@ export default function Guide() {
 					{!nothingDone ? (
 						<View style={styles.doneActions}>
 							<Pressable
-								style={[styles.button, busy && styles.disabled]}
+								style={[
+									styles.button,
+									isGoalComplete && styles.fullCompletionAction,
+									busy && styles.disabled,
+								]}
 								onPress={() => void finishToday()}
 								disabled={busy}
 								accessibilityRole="button"
 							>
-								<Text style={styles.buttonText}>{FLOW_COPY.finishToday}</Text>
+								<Text
+									style={[
+										styles.buttonText,
+										isGoalComplete && styles.fullCompletionActionText,
+									]}
+								>
+									{GUIDE_COPY.completionHome}
+								</Text>
 							</Pressable>
+							{isGoalComplete ? (
+								<Pressable
+									style={[
+										styles.button,
+										styles.fullCompletionAction,
+										styles.todayRecordButton,
+										busy && styles.disabled,
+									]}
+									onPress={() => void finishToday("record")}
+									disabled={busy}
+									accessibilityRole="button"
+								>
+									<Text
+										style={[
+											styles.buttonText,
+											styles.fullCompletionActionText,
+											styles.todayRecordButtonText,
+										]}
+									>
+										{GUIDE_COPY.todayRecord}
+									</Text>
+								</Pressable>
+							) : null}
 							{remainingSteps > 0 ? (
 								<Pressable
 									style={[
@@ -879,19 +906,18 @@ export default function Guide() {
 									</Pressable>
 								</View>
 							) : null}
-							<Pressable
-								style={[styles.optionalPhotoButton, busy && styles.disabled]}
-								onPress={openAfterPhoto}
-								disabled={busy}
-								accessibilityRole="button"
-							>
-								<Text style={styles.optionalPhotoIcon} accessible={false}>
-									📷
-								</Text>
-								<Text style={styles.optionalPhotoText}>
-									{GUIDE_COPY.optionalAfterPhoto}
-								</Text>
-							</Pressable>
+							{!isGoalComplete ? (
+								<Pressable
+									style={[styles.recordLinkButton, busy && styles.disabled]}
+									onPress={() => void finishToday("record")}
+									disabled={busy}
+									accessibilityRole="button"
+								>
+									<Text style={styles.recordLinkText}>
+										{GUIDE_COPY.todayRecord}
+									</Text>
+								</Pressable>
+							) : null}
 							{completionError ? (
 								<Text style={styles.completionError} accessibilityRole="alert">
 									{completionError}
@@ -1280,17 +1306,14 @@ const styles = StyleSheet.create({
 		fontWeight: "600",
 		textAlign: "center",
 	},
-	optionalPhotoButton: {
-		flexDirection: "row",
+	recordLinkButton: {
 		justifyContent: "center",
 		alignItems: "center",
-		gap: 8,
 		paddingVertical: 16,
 		marginTop: 12,
 		minHeight: 48,
 	},
-	optionalPhotoIcon: { color: "#718078", fontSize: 18 },
-	optionalPhotoText: {
+	recordLinkText: {
 		flexShrink: 1,
 		color: "#718078",
 		fontSize: 13,
@@ -1325,6 +1348,13 @@ const styles = StyleSheet.create({
 		fontWeight: "600",
 		textAlign: "center",
 	},
+	fullCompletionAction: { minHeight: 58, justifyContent: "center" },
+	fullCompletionActionText: { lineHeight: 24 },
+	todayRecordButton: {
+		backgroundColor: "#FFE5B8",
+		borderBottomColor: "#E5C58E",
+	},
+	todayRecordButtonText: { color: "#117354" },
 	skipButton: {
 		width: "100%",
 		alignItems: "center",
