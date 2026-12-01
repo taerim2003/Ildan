@@ -23,7 +23,7 @@
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간, 부분 완료 재개·사진 없이 기록 종료. `additionalCleaning.ts`: 추가 청소 조건·잔여 단계 예산·향후 API 요청 컨텍스트. 화면·저장과 무관한 함수 |
 | `types/cleaningMode.ts`, `lib/plan/cleaningMode.ts` | 프런트엔드 청소량 선택 타입·카드 문구·최대 단계 설정. `light`는 3, `thorough`는 7이며 현재 API·저장 세션의 데이터 계약과 분리 |
-| `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)·기록 목록·제목과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`. 웹은 문서 폴더가 없어 긴 변 1024px로 줄인 JPEG data URL을 기록에 함께 저장) |
+| `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)·기록 목록·제목과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`. 웹은 문서 폴더가 없어 긴 변 1024px로 줄인 JPEG data URL을 기록에 함께 저장). `recordAfterPhoto.ts`: 카메라·사진첩 공통 후사진 추가 검증·보관 |
 | `lib/dev/` | 개발용 도구. `devLog.ts`: 테스트용 행동 로그(개발 모드에서만 콘솔에 `[devlog] {JSON}` 출력) |
 | `types/` | 데이터 계약 타입 |
 | `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/geminiProxy.ts`: 미국에 고정된 Durable Object에서 VLM 호출, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
@@ -43,21 +43,26 @@ app/ (화면)
  │        └─ 시작 시 워드마크 3초 → 로고 3초 → 닉네임 설정 → 인사말·시작 버튼
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
  │        └─ runGuarded(analyzePhoto) → confirm.tsx (분석 구역명 수정·확정)
+ │        └─ 기록의 사진 추가 선택 창에서 카메라로 진입(returnTo=record) → 미리보기 확인 시 saveRecordAfterPhoto → keepPhoto·updateSession으로 후사진만 보관하고 원래 출처의 record.tsx로 복귀. 이 경로는 분석 API·비교·결과 화면을 다시 실행하지 않음
  ├─ confirm.tsx ──→ buildPlan(confirmed_area_name) → confirmRecord → difficulty.tsx
  ├─ difficulty.tsx ──→ lib/plan/cleaningMode.ts (‘부담없이 짧게’ light/3 / ‘꼼꼼하게 차근차근’ thorough/7 좌우 카드 선택) → 기존 startSession → guide.tsx
  │        └─ 선택한 cleaningMode·maxSteps는 시작 로그와 guide 화면 매개변수로 전달. guide는 허용된 모드에서 maxSteps를 다시 산출하며 기존 세션에는 모드를 임의로 부여하지 않음
  ├─ guide.tsx ──→ progress.ts (완료, 보류, 일시정지, 종료, 남은 단계 재개), 미션 제목과 할 일
  │        └─ 단계 표시 글자는 지금 몇 번째 미션인지(예: 1/1단계), 막대는 완료한 미션만 셈
- │        └─ 완료 화면은 일부 완료/전체 완료를 구분. 일부 완료는 ‘오늘은 여기까지’ 아래 ‘남은 N단계 이어하기’를 세로로 배치하고, 기존 pending/deferred 미션만 resumeUnfinishedSession으로 재개
+ │        └─ 완료 화면은 일부 완료/전체 완료를 구분. 일부 완료는 ‘🏠 메인 화면으로’ 아래 ‘남은 N단계 이어하기’를 세로로 배치하고 하단에 작은 ‘🧾오늘의 기록’ 링크 표시. 이어하기는 기존 pending/deferred 미션만 resumeUnfinishedSession으로 재개
+ │        └─ 전체 완료는 초록 ‘🏠 메인 화면으로’와 같은 크기의 파스텔 노랑 ‘🧾오늘의 기록’을 세로 배치. 둘 다 기존 세션을 closeCompletedSession으로 저장한 후 각각 홈/같은 세션의 record.tsx(source=completion)로 이동. 이 화면에는 직접 촬영 링크가 없으며 기록 카드에서 촬영/사진첩으로 추가
  │        └─ additionalCleaning.ts: 현재 목표 100% 완료 && 세션 누적 완료 < 6 && AI가 검증한 잔여 작업 있음일 때만 추가 제안. 현 API는 잔여 작업 여부를 주지 않아 false TODO로 숨김. 기존 extra_steps를 꺼내는 addExtraStep은 이 화면에서 호출하지 않음
  │        └─ 하나도 완료하지 않고 끝나면 기존 응원 문구·캐릭터, 문구 아래의 노란색 감사 배지(‘오늘도 접속해줘서 고마워요’), ‘처음으로’ 버튼으로 마무리함. finishSession에서 기록을 닫고(c_stage closed, result_saved_at null) 청소 후 촬영과 결과 카드로 이어지지 않음
  │        └─ 일시정지 후 ‘여기서 마무리하기’로 종료하면 추가 청소 제안을 숨김. pausedFinish 매개변수로 새로고침 후에도 유지. 기존 미완료 단계 이어하기는 가능하며, 직접 이어하기를 선택하면 이 매개변수를 해제
  │        └─ components/StepHighlight.tsx (지금 미션 물체들의 bbox를 사진 위에 스포트라이트로 표시. bbox가 없는 물체는 생략)
  │        └─ lib/ui/stepHighlightGeometry.ts (하이라이트와 응원이 같은 사진 좌표 사용. 응원 후 다음 미션 표시)
- │        └─ 완료가 1개 이상일 때 ‘오늘은 여기까지’ → closeCompletedSession → 홈. 사진 없이도 closed + result_saved_at을 저장해 기록을 남김. 하단 작은 선택 촬영 링크 → 기존 camera.tsx → compare.tsx → result.tsx → record.tsx 흐름도 유지. result.tsx는 완료 0개의 결과 저장을 차단
+ │        └─ 일부·전체 완료의 메인/기록 버튼 → closeCompletedSession. 사진 없이도 closed + result_saved_at을 저장해 기록을 남기고 각각 홈/현재 세션의 기록 카드로 이동. Guide 완료 화면에서 직접 촬영으로 이동하지 않으며 기록 카드에서 사진 추가를 선택. result.tsx는 완료 0개의 결과 저장을 차단
  ├─ compare.tsx ──→ lib/ui/sessionHighlights.ts (안내된 구역 수집)·components/StepHighlight.tsx (청소 전 사진·확대 사진 테두리)
  ├─ records.tsx ──→ lib/db/records.ts (기록 목록: 미션을 하나라도 완료한 기록. 마지막 저장 전에 앱을 닫았어도 보이고, 0% 기록과 저장하지 않고 닫은 기록은 숨김)
+ │        └─ 화면 복귀 시 기록·제목·즐겨찾기를 다시 조회해 추가한 후사진을 반영. 초기 달만 한 번 설정하고 선택한 달·날짜·보기 방식은 유지
  ├─ result.tsx, record.tsx ──→ components/ProgressRing.tsx (원형 달성률). record.tsx의 제목은 입력을 벗어날 때(blur) 저장
+ │        └─ record.tsx는 후사진이 없으면 청소 전 사진 오른쪽에 완료 미션만 배치하고 하단에 작은 📷 ‘청소 후 사진 추가하기’ 버튼 표시. 후사진이 있으면 전후 사진을 좌우에, 완료 미션은 아래에 표시. 배치는 완료율이 아닌 후사진 존재 여부로 결정
+ │        └─ 사진 추가 → 공통 AppModal에서 카메라/사진첩 선택. 사진첩은 expo-image-picker의 시스템 선택기로 이미지 1장 선택 → saveRecordAfterPhoto → 현재 기록·레이아웃 갱신. 취소는 무저장
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ GeminiProxy(Durable Object, 미국) ──→ server/src/vlm.ts ──→ VLM API (지금: Claude Sonnet 5.5)
  │        └─ AnalysisResult          (lib/ai/validate.ts로 검사)   (lib/ai/prompt.ts 사용)
  │        └─ lib/ai/requestGuard.runGuarded(...)로 감싸면 늦은 응답을 버림
@@ -91,7 +96,11 @@ app/ (화면)
 - `getAdditionalCleaningState`는 기존 `countSteps`로 completedSteps·totalSteps(대상 제외를 뺀 유효 단계)·totalCompletedSteps·remainingSteps·isGoalComplete를 계산합니다. 추가 제안은 현재 목표 전부 완료, 세션 누적 완료 6개 미만, hasRemainingTasks가 모두 참인 양의 완료 세션에서만 가능하며, 일시정지 후 마무리한 경우에도 숨깁니다. 의지 레벨·모드·안내 트랙은 이 조건에 쓰지 않습니다.
 - 사용자가 확정한 최초 모드 상한은 계속 light/3·thorough/7입니다. 추가 제안의 총 6단계 기준과 별도이며 최초 계획이나 AI 지시를 프런트에서 잘라내지 않습니다. 7단계 목표를 완료하면 추가 제안이 없습니다.
 - 완료 0개는 기존 응원·감사·처음으로/무기록 정책을 유지합니다. 1개 이상 일부 완료는 수행 수를 축하하고 남은 미션을 재개할 수 있습니다. 재개는 완료·제외·사진·계획·최초 시작 시각·누적 시간을 보존하고 종료 요약만 초기화하며 활동 구간을 한 번 엽니다. 전체 완료는 완료 축하 문구를 표시합니다.
-- ‘오늘은 여기까지’는 사진 없이 기록을 확정하고 홈으로 돌아갑니다. 완료 1개 이상에서만 저장 시각을 남기므로 기존 아카이브에 보이며, 같은 세션 ID의 기존 기록을 갱신합니다. 선택 촬영 링크는 버튼들 아래에 작게 둡니다. 재개·저장 실패 시 화면에 오류를 표시하며 이동하지 않습니다.
+- 일부·전체 완료의 ‘🏠 메인 화면으로’는 사진 없이 기록을 확정하고 홈으로 돌아갑니다. ‘🧾오늘의 기록’은 같은 저장 처리를 기다린 뒤 현재 세션 ID의 기록 카드로 바로 이동합니다. 전체 완료의 두 버튼은 동일한 잠금·크기·글자 줄 높이를 사용하며 기록 버튼만 파스텔 노랑입니다. 일부 완료는 메인·이어하기 버튼 아래에 작은 기록 링크를 둡니다. 완료 1개 이상에서만 저장 시각을 남기므로 기존 아카이브에 보이며, 새 기록 ID를 만들지 않습니다. Guide 완료 화면에 직접 촬영 링크는 없으며 사진 추가는 기록 카드 안에서 카메라/사진첩을 선택합니다. 재개·저장 실패 시 화면에 오류를 표시하며 이동하지 않습니다.
+- 후사진 없는 기록 상세는 ‘청소 전 사진 + 오늘 해낸 일’의 좌우 구성으로 빈 사진 자리를 대신합니다. 완료 목록은 step_states가 completed인 기존 미션만 표시하며 보류·제외는 넣지 않습니다. 후사진이 있으면 기존 전후 사진 좌우 구성과 하단 완료 목록을 사용합니다. 긴 목록은 카드/외부 화면 높이에 맞춰 자연스럽게 늘어나며 항목을 잘라내지 않습니다.
+- 기록 상세의 ‘청소 후 사진 추가하기’는 완료가 1개 이상인 finished 세션이면서 후사진이 없을 때만 노출합니다. 선택 창에서 ‘카메라로 촬영하기’ 또는 ‘사진첩에서 선택하기’를 고릅니다. 카메라는 returnTo=record·recordSource=archive/completion을 전달하며 취소 시 원래 기록으로 돌아갑니다. 사진첩은 시스템 선택기를 버튼 동작에서 바로 호출하고 이미지 1장만 선택하며 임의로 잘라내지 않습니다. 선택 취소는 기록을 변경하지 않습니다.
+- 카메라 미리보기의 ‘사진 저장하기’와 사진첩 선택 완료는 공통 saveRecordAfterPhoto를 사용합니다. 기존 세션과 최신 저장 상태를 검증하고 after_photo_uri·after_captured_at·after_photo_status만 변경합니다. 최초 사진·계획·단계 상태·시간·c_stage·result_saved_at은 그대로 두며 새 기록을 만들지 않습니다. 선택·저장 중 중복 입력을 막고 실패하면 오류를 표시한 뒤 재시도할 수 있습니다. 기존 camera → compare → result 모듈과 기록 출처가 아닌 후사진 경로도 유지합니다.
+- 사진첩 선택은 사용자가 승인한 Expo SDK 58 호환 의존성 expo-image-picker(~58.0.10)를 사용합니다. app.json의 권한 설정이나 기존 저장 필드는 변경하지 않습니다. 카메라와 갤러리 선택을 모두 실제 기기에서 검증해야 합니다.
 - `getAdditionalCleaningAvailability`는 `hasRemainingTasks: false`인 명시적 TODO입니다. `extra_steps`나 `optional_tasks`가 있다고 유효 잔여 작업으로 간주하지 않습니다. 기존 일반 후속 안내 배지와 ‘하나 더 해볼까요?’ 버튼은 새 완료 화면에서 제거합니다.
 - `prepareAdditionalCleaningRequest`는 `sessionId`, `beforePhotoUri`, `completedTaskIds`, `completedTasks`, `remainingCandidates`, `totalCompletedSteps`, `requestAdditionalCleaning: true`, `maxAdditionalSteps: min(2, 6 - totalCompletedSteps)`를 준비합니다. 현재 API에 전송하지 않으며 `/analyze` 계약·백엔드·저장 필드는 그대로입니다. URI의 전송 형식은 추후 API 계약에 맞춰 변환해야 합니다.
 - `TODO(additional-cleaning-api)`는 위 모듈과 `guide.tsx`의 추가 요청 핸들러입니다. 백엔드에서 검증한 잔여 작업 여부와 **새로운** 지시·고유 ID·대상 정보를 받아 연결해야 합니다. 중복/이미 완료한 작업과 잔여 예산을 검증하고, 추가 묶음별 목표 경계와 세션 누적 수행 수의 복구 방식을 합의해야 합니다. 현재 버튼은 실제 환경에서 숨겨져 있고 새 지시를 생성하거나 기존 지시를 반복하지 않습니다.
