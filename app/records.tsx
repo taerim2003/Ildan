@@ -211,22 +211,60 @@ export default function SavedRecords() {
 		const session = isSession(record) ? record : null;
 		const counts = session ? countSteps(session) : null;
 		const percent = counts ? displayCompletionRate(counts) : null;
+		const showTaskSummary = session !== null && !session.after_photo_uri;
+		const completedSteps = showTaskSummary
+			? (session.plan_snapshot?.core_steps.filter(
+					(step) => session.step_states[step.step_id] === "completed",
+				) ?? [])
+			: [];
 		const isFavorite = favoriteRecordIds.includes(record.record_id);
 		return (
 			<View key={record.record_id} style={styles.card}>
 				<Pressable onPress={() => openRecord(record)}>
 					<View style={styles.photoPair}>
-						<Image
-							source={{ uri: record.before_photo_uri }}
-							style={styles.photo}
-							resizeMode="cover"
-						/>
+						<View
+							style={showTaskSummary ? styles.summaryBeforePhoto : styles.photo}
+						>
+							<Image
+								source={{ uri: record.before_photo_uri }}
+								style={StyleSheet.absoluteFill}
+								resizeMode="cover"
+							/>
+						</View>
 						{session?.after_photo_uri ? (
 							<Image
 								source={{ uri: session.after_photo_uri }}
 								style={styles.photo}
 								resizeMode="cover"
 							/>
+						) : showTaskSummary ? (
+							<View style={styles.taskSummary}>
+								<ArchiveText style={styles.taskSummaryTitle}>
+									{FLOW_COPY.todayLog}
+								</ArchiveText>
+								{completedSteps.map((step) => (
+									<View key={step.step_id} style={styles.taskRow}>
+										<ArchiveText style={styles.taskCheck}>✓</ArchiveText>
+										<ArchiveText style={styles.taskTitle}>
+											{step.title}
+										</ArchiveText>
+									</View>
+								))}
+								<View style={styles.taskStats}>
+									<ArchiveText style={[styles.percent, styles.taskPercent]}>
+										{percent === null
+											? FLOW_COPY.noApplicableMissions
+											: `${percent}%`}
+									</ArchiveText>
+									<ArchiveText style={[styles.steps, styles.taskSteps]}>
+										{counts &&
+											GUIDE_COPY.finishedStepCount(
+												counts.completed,
+												counts.effective,
+											)}
+									</ArchiveText>
+								</View>
+							</View>
 						) : (
 							<View style={[styles.photo, styles.noAfter]} />
 						)}
@@ -243,25 +281,32 @@ export default function SavedRecords() {
 								{new Date(record.captured_at).toLocaleDateString("ko-KR")}
 							</ArchiveText>
 						</View>
-						<ArchiveText style={styles.percent}>
-							{percent === null
-								? FLOW_COPY.noApplicableMissions
-								: `${percent}%`}
-						</ArchiveText>
+						{!showTaskSummary && (
+							<ArchiveText style={styles.percent}>
+								{percent === null
+									? FLOW_COPY.noApplicableMissions
+									: `${percent}%`}
+							</ArchiveText>
+						)}
 					</View>
-					<ArchiveText style={styles.steps}>
-						{counts?.effective === 0
-							? FLOW_COPY.noApplicableMissions
-							: counts
-								? GUIDE_COPY.finishedStepCount(
-										counts.completed,
-										counts.effective,
-									)
-								: ANALYSIS_COPY.noTarget}
-					</ArchiveText>
+					{!showTaskSummary && (
+						<ArchiveText style={styles.steps}>
+							{counts?.effective === 0
+								? FLOW_COPY.noApplicableMissions
+								: counts
+									? GUIDE_COPY.finishedStepCount(
+											counts.completed,
+											counts.effective,
+										)
+									: ANALYSIS_COPY.noTarget}
+						</ArchiveText>
+					)}
 				</Pressable>
 				<Pressable
-					style={styles.favoriteButton}
+					style={[
+						styles.favoriteButton,
+						showTaskSummary && styles.favoriteButtonOnBeforePhoto,
+					]}
 					onPress={() => void toggleFavorite(record.record_id)}
 					accessibilityRole="button"
 					accessibilityLabel={
@@ -881,6 +926,7 @@ const styles = StyleSheet.create({
 		borderColor: "#F2DCE0",
 		zIndex: 1,
 	},
+	favoriteButtonOnBeforePhoto: { left: 20, right: undefined },
 	favoriteHeart: { color: "#8D9A91", fontSize: 24, lineHeight: 29 },
 	favoriteHeartActive: { color: "#E85B78" },
 	favoriteEmptyIcon: {
@@ -895,7 +941,44 @@ const styles = StyleSheet.create({
 		overflow: "hidden",
 	},
 	photo: { flex: 1, height: 138 },
+	summaryBeforePhoto: { flex: 1, minHeight: 138 },
 	noAfter: { backgroundColor: "#DDEBE1" },
+	taskSummary: {
+		flex: 1,
+		minWidth: 0,
+		padding: 12,
+		borderRadius: 19,
+		backgroundColor: "#EAF3DC",
+	},
+	taskSummaryTitle: {
+		color: "#117354",
+		fontSize: 14,
+		fontWeight: "700",
+		marginBottom: 8,
+	},
+	taskRow: {
+		flexDirection: "row",
+		alignItems: "flex-start",
+		gap: 6,
+		paddingVertical: 7,
+		borderBottomWidth: 1,
+		borderBottomColor: "#D6E5CC",
+	},
+	taskCheck: {
+		width: 18,
+		height: 18,
+		borderRadius: 9,
+		overflow: "hidden",
+		backgroundColor: "#117354",
+		color: "#FFFFFF",
+		fontSize: 12,
+		lineHeight: 18,
+		textAlign: "center",
+	},
+	taskTitle: { flex: 1, minWidth: 0, color: "#365344", fontSize: 13 },
+	taskStats: { alignItems: "stretch", gap: 6, marginTop: 10 },
+	taskPercent: { textAlign: "center" },
+	taskSteps: { alignSelf: "stretch", marginTop: 0, textAlign: "center" },
 	summary: {
 		flexDirection: "row",
 		alignItems: "center",
