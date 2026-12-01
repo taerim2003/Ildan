@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
 	photoSourceCard: {
 		padding: 20,
 		borderRadius: 24,
-		backgroundColor: "#FFF9F0",
+		backgroundColor: "#FFFFFF",
 	},
 	photoSourceTitle: {
 		fontSize: 20,
