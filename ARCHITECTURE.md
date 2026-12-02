@@ -10,6 +10,7 @@
 | `assets/` | 앱 아이콘·스플래시 이미지·로고·인트로 빗자루 애니메이션 이미지 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트. `StepHighlight.tsx`: 안내 사진의 물체 스포트라이트·이름표, 전후 비교 사진의 테두리 표시. cover·contain 좌표 지원 |
 | `components/ProgressRing.tsx` | 결과·기록 화면의 원형 달성률. 달성률만큼만 채워지는 원(반원 두 개를 돌려서 그림, 네이티브 모듈 없음) |
+| `components/AnimatedMascot.tsx`, `lib/ui/mascot.ts` | 사용자 스티커 보드 기반 쓱싹이 6개 포즈의 공통 소스와 반복 움직임. 시작 전·비교 로딩의 캐릭터는 화면에 들어오면 위아래 이동·기울이기를 반복하고 화면을 떠날 때 정지·초기화 |
 | `components/AppViewport.tsx`, `components/AppModal.tsx` | 안전 영역 안에 390×844 화면을 같은 배율로 맞추는 공통 틀·화면 크기 훅. 모달에도 같은 비율 적용 |
 | `components/Typography.tsx` | 모든 화면·바운딩 박스의 공통 글자(`AppText`)·입력창(`AppTextInput`). 응원 제목의 같은 굵기, 공백 단위 자동 줄바꿈, 칸보다 긴 단어만 측정해 크기 조절. 입력값은 변환하지 않음 |
 | `lib/ui/` | 공통 화면 기준 크기·색상과 비율 계산(`viewport.ts`), 사진 좌표 변환·바운딩 박스 옆 응원 위치·이름표 위치(`stepHighlightGeometry.ts`), 안내·비교에 쓰는 대상 박스 수집·중복 제거(`sessionHighlights.ts`) |
@@ -22,7 +23,7 @@
 | `lib/ai/` | 사진 분석 호출(`analyzePhoto`), 프롬프트 파일, 출력 검사, mock, 요청 ID·늦은 응답 무시(`requestGuard.ts`) |
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간, 부분 완료 재개·사진 없이 기록 종료. `additionalCleaning.ts`: 추가 청소 조건·잔여 단계 예산·향후 API 요청 컨텍스트. 화면·저장과 무관한 함수 |
-| `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)·기록 목록·제목과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`. 웹은 문서 폴더가 없어 긴 변 1024px로 줄인 JPEG data URL을 기록에 함께 저장). `recordAfterPhoto.ts`: 카메라·사진첩 공통 후사진 추가 검증·보관 |
+| `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)·기록 목록·제목과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`. 웹은 문서 폴더가 없어 긴 변 1024px로 줄인 JPEG data URL을 기록에 함께 저장). `recordAfterPhoto.ts`: 카메라·사진첩 공통 후사진 추가·교체 검증과 저장 실패 정리 |
 | `lib/dev/` | 개발용 도구. `devLog.ts`: 테스트용 행동 로그(개발 모드에서만 콘솔에 `[devlog] {JSON}` 출력) |
 | `types/` | 데이터 계약 타입 |
 | `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/geminiProxy.ts`: 미국에 고정된 Durable Object에서 VLM 호출, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
@@ -34,6 +35,8 @@
 ```
 app/ (화면)
  ├─ 모든 화면·StepHighlight.tsx ──→ components/Typography.tsx → lib/ui/typography.ts·textLayout.ts (공통 글꼴·굵기·공백 단위 줄바꿈)
+ ├─ index.tsx·guide.tsx ──→ lib/ui/mascot.ts (새 캐릭터 소스와 기존 인트로·온보딩·단계별 응원·완료 애니메이션)
+ ├─ difficulty.tsx·compare.tsx ──→ components/AnimatedMascot.tsx → lib/ui/mascot.ts (작은 캐릭터·로딩 캐릭터도 움직임 유지)
  ├─ _layout.tsx ──→ components/AppViewport.tsx → lib/ui/viewport.ts (공통 비율·안전 영역)
  │        └─ camera.tsx·guide.tsx·record.tsx는 useAppViewport로 공통 화면 크기 사용
  │        └─ 모달은 components/AppModal.tsx로 같은 비율 적용
@@ -42,9 +45,10 @@ app/ (화면)
  │        └─ 시작 시 워드마크 3초 → 로고 3초 → 닉네임 설정 → 인사말·시작 버튼
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
  │        └─ runGuarded(analyzePhoto) → confirm.tsx (분석 구역명 수정·확정)
- │        └─ 기록의 사진 추가 선택 창에서 카메라로 진입(returnTo=record) → 미리보기 확인 시 saveRecordAfterPhoto → keepPhoto·updateSession으로 후사진만 보관하고 원래 출처의 record.tsx로 복귀. 이 경로는 분석 API·비교·결과 화면을 다시 실행하지 않음
+ │        └─ 기록의 사진 추가·변경 선택 창에서 카메라로 진입(returnTo=record) → 미리보기 확인 시 saveRecordAfterPhoto → keepPhoto·updateSession으로 후사진만 보관하고 원래 출처의 record.tsx로 복귀. 이 경로는 분석 API·비교·결과 화면을 다시 실행하지 않음
  ├─ confirm.tsx ──→ buildPlan(confirmed_area_name) → confirmRecord → difficulty.tsx
  ├─ difficulty.tsx ──→ startSession → guide.tsx
+ │        └─ 청소 전 사진 아래 연두 카드에 구역명·새 손 흔드는 쓱싹이, 흰 미션 카드에 실제 core_steps.length 숫자 원과 응원 문구를 표시. 추가/선택 미션은 세지 않으며 ‘총 N단계’ 문구 없이 시작 전에 안내
  ├─ guide.tsx ──→ progress.ts (완료, 보류, 일시정지, 종료, 남은 단계 재개), 미션 제목과 할 일
  │        └─ 단계 표시 글자는 지금 몇 번째 미션인지(예: 1/1단계), 막대는 완료한 미션만 셈
  │        └─ 완료 화면은 일부 완료/전체 완료를 구분. 일부 완료는 ‘🏠 메인 화면으로’ 아래 ‘🧹 남은 N단계 이어하기’를 세로로 배치하고 하단에 작은 ‘🔖 오늘의 기록’ 링크 표시. 이어하기는 기존 pending/deferred 미션만 resumeUnfinishedSession으로 재개
@@ -60,8 +64,8 @@ app/ (화면)
  │        └─ 화면 복귀 시 기록·제목·즐겨찾기를 다시 조회해 추가한 후사진을 반영. 초기 달만 한 번 설정하고 선택한 달·날짜·보기 방식은 유지
  │        └─ 달력·카드·즐겨찾기는 같은 목록 카드를 사용. 후사진이 없으면 왼쪽 청소 전 사진·오른쪽 완료 미션 목록과 달성률·완료 단계 수를 표시하며 긴 목록에 맞춰 높이가 늘어남. 후사진이 있으면 기존 전후 사진 좌우 구성과 하단 통계를 유지
  ├─ result.tsx, record.tsx ──→ components/ProgressRing.tsx (원형 달성률). record.tsx의 제목은 입력을 벗어날 때(blur) 저장
- │        └─ record.tsx는 후사진이 없으면 청소 전 사진 오른쪽에 완료 미션만 배치하고 하단에 작은 📷 ‘청소 후 사진 추가하기’ 버튼 표시. 후사진이 있으면 전후 사진을 좌우에, 완료 미션은 아래에 표시. 배치는 완료율이 아닌 후사진 존재 여부로 결정
- │        └─ 사진 추가 → 공통 AppModal에서 카메라/사진첩 선택. 사진첩은 expo-image-picker의 시스템 선택기로 이미지 1장 선택 → saveRecordAfterPhoto → 현재 기록·레이아웃 갱신. 취소는 무저장
+ │        └─ record.tsx는 후사진이 없으면 청소 전 사진 오른쪽에 완료 미션만 배치. 후사진이 있으면 전후 사진을 좌우에, 완료 미션은 아래에 표시. 카드 하단 같은 위치에 흰 배경·연두색 테두리의 📷 ‘청소 후 사진 추가하기’/‘청소 후 사진 변경하기’ 버튼 표시
+ │        └─ 사진 추가·변경 → 공통 AppModal에서 카메라/사진첩 선택. 사진첩은 expo-image-picker의 시스템 선택기로 이미지 1장 선택 → saveRecordAfterPhoto → 현재 기록·레이아웃 갱신. 취소·실패는 기존 사진 유지
  ├─ lib/ai/analyzePhoto(사진) ──→ server/src/index.ts ──→ GeminiProxy(Durable Object, 미국) ──→ server/src/vlm.ts ──→ VLM API (지금: Claude Sonnet 5.5)
  │        └─ AnalysisResult          (lib/ai/validate.ts로 검사)   (lib/ai/prompt.ts 사용)
  │        └─ lib/ai/requestGuard.runGuarded(...)로 감싸면 늦은 응답을 버림
@@ -75,7 +79,7 @@ app/ (화면)
 - 화면에 보이는 문구는 모두 `lib/plan/`의 규칙·문구 설정 파일에서 가져옵니다.
 - 시작 화면의 닉네임은 `lib/db/nickname.ts`에서 AsyncStorage로 읽고 저장합니다. 사용자가 설정한 값은 앱을 다시 열어도 유지됩니다.
 - `app/camera.tsx`는 카메라 권한과 촬영·미리보기를 제공하고, 분석은 `runGuarded(analyzePhoto)`로 실행합니다. 결과는 구역 확인 화면으로 이어지며, 청소 후 촬영도 같은 화면에서 처리합니다.
-- `confirm.tsx`에서 사용자가 구역명을 확인·수정한 뒤 계획을 만들고 기록을 저장합니다. `difficulty.tsx`는 계획의 단계 수(track2이고 1개면 수 대신 ‘딱 1단계만 해봐요’), 난이도, 예상 시간을 보여준 후 세션을 시작합니다.
+- `confirm.tsx`에서 사용자가 구역명을 확인·수정한 뒤 계획을 만들고 기록을 저장합니다. `difficulty.tsx`는 저장된 기본 미션 수를 두 트랙 모두 숫자 원과 ‘단계’ 단위로 표시합니다. 1개이면 ‘딱 한 걸음만 함께해요!’, 여러 개이면 ‘한 단계씩 차근차근 함께해요!’로 안내하며 난이도·예상 시간·기존 시작 처리는 유지합니다. 문구는 photoFlowCopy.ts, 작은 캐릭터는 공통 AnimatedMascot의 wave 포즈를 사용합니다.
 - `guide.tsx`는 계획의 미션을 보여주고 `progress.ts`로 완료·건너뛰기·보류·일시정지·미완료 재개를 처리합니다. 완료 화면에서 바로 종료·기록하거나 선택 촬영부터 비교·결과·기록 화면으로 이어지며, 기록 목록은 `records.tsx`에서 조회합니다.
 
 ## 데이터 계약
@@ -88,8 +92,10 @@ app/ (화면)
 - 완료 0개는 기존 응원·감사·처음으로/무기록 정책을 유지합니다. 1개 이상 일부 완료는 수행 수를 축하하고 남은 미션을 재개할 수 있습니다. 재개는 완료·제외·사진·계획·최초 시작 시각·누적 시간을 보존하고 종료 요약만 초기화하며 활동 구간을 한 번 엽니다. 전체 완료는 완료 축하 문구를 표시합니다.
 - 일부·전체 완료의 ‘🏠 메인 화면으로’는 사진 없이 기록을 확정하고 홈으로 돌아갑니다. ‘🔖 오늘의 기록’은 같은 저장 처리를 기다린 뒤 현재 세션 ID의 기록 카드로 바로 이동합니다. 전체 완료의 두 버튼은 동일한 잠금·크기·글자 줄 높이를 사용하며 기록 버튼만 파스텔 노랑입니다. 일부 완료는 메인·이어하기 버튼 아래에 작은 기록 링크를 둡니다. 완료 1개 이상에서만 저장 시각을 남기므로 기존 아카이브에 보이며, 새 기록 ID를 만들지 않습니다. Guide 완료 화면에 직접 촬영 링크는 없으며 사진 추가는 기록 카드 안에서 카메라/사진첩을 선택합니다. 재개·저장 실패 시 화면에 오류를 표시하며 이동하지 않습니다.
 - 후사진 없는 기록 상세는 ‘청소 전 사진 + 오늘 해낸 일’의 좌우 구성으로 빈 사진 자리를 대신합니다. 완료 목록은 step_states가 completed인 기존 미션만 표시하며 보류·제외는 넣지 않습니다. 후사진이 있으면 기존 전후 사진 좌우 구성과 하단 완료 목록을 사용합니다. 긴 목록은 카드/외부 화면 높이에 맞춰 자연스럽게 늘어나며 항목을 잘라내지 않습니다.
-- 기록 상세의 ‘청소 후 사진 추가하기’는 완료가 1개 이상인 finished 세션이면서 후사진이 없을 때만 노출합니다. 선택 창에서 ‘카메라로 촬영하기’ 또는 ‘사진첩에서 선택하기’를 고릅니다. 카메라는 returnTo=record·recordSource=archive/completion을 전달하며 취소 시 원래 기록으로 돌아갑니다. 사진첩은 시스템 선택기를 버튼 동작에서 바로 호출하고 이미지 1장만 선택하며 임의로 잘라내지 않습니다. 선택 취소는 기록을 변경하지 않습니다.
+- 기록 상세는 완료가 1개 이상인 finished 세션에서 카드 하단 같은 위치에 후사진이 없으면 ‘청소 후 사진 추가하기’, 있으면 ‘청소 후 사진 변경하기’를 노출합니다. 두 경우 모두 흰 배경·연두색 테두리·둥근 모서리·카메라 아이콘을 사용하며 같은 선택 창에서 ‘카메라로 촬영하기’ 또는 ‘사진첩에서 선택하기’를 고릅니다. 카메라는 returnTo=record·recordSource=archive/completion을 전달하며 취소 시 원래 기록으로 돌아갑니다. 사진첩은 시스템 선택기를 버튼 동작에서 바로 호출하고 이미지 1장만 선택하며 임의로 잘라내지 않습니다. 선택 취소는 기록을 변경하지 않습니다.
 - 카메라 미리보기의 ‘사진 저장하기’와 사진첩 선택 완료는 공통 saveRecordAfterPhoto를 사용합니다. 기존 세션과 최신 저장 상태를 검증하고 after_photo_uri·after_captured_at·after_photo_status만 변경합니다. 최초 사진·계획·단계 상태·시간·c_stage·result_saved_at은 그대로 두며 새 기록을 만들지 않습니다. 선택·저장 중 중복 입력을 막고 실패하면 오류를 표시한 뒤 재시도할 수 있습니다. 기존 camera → compare → result 모듈과 기록 출처가 아닌 후사진 경로도 유지합니다.
+- 기록의 후사진은 keepPhoto의 unique 옵션으로 UUID가 붙은 새 파일에 보관한 뒤 기록 URI를 저장합니다. 저장이 성공한 뒤에만 이전 후사진을 정리하며 청소 전 사진은 삭제하지 않습니다. 복사·기록 저장이 실패하면 새 파일만 정리하고 기존 후사진을 보존합니다. 새 URI로 이미지 캐시를 갱신하고, 기록 상세는 저장 결과로 즉시 갱신하며 목록은 복귀 시 재조회합니다. 웹은 기존 data URL 저장을 사용하고 앱 재실행 후에도 같은 기록의 변경 사진을 읽습니다. 기존 keepPhoto의 기본 동작과 저장 필드는 바꾸지 않습니다.
+- 후사진 업로드·교체 API는 현재 없으며 기기 로컬 저장으로 동작합니다. 향후 서버 동기화가 필요하면 recordAfterPhoto.ts의 TODO(photo-replacement-api)에서 기존 기록 식별자를 기준으로 후사진만 교체하는 API 계약을 합의해 연결합니다. 현재 분석 API나 백엔드 파일은 수정하지 않습니다.
 - 사진첩 선택은 사용자가 승인한 Expo SDK 58 호환 의존성 expo-image-picker(~58.0.10)를 사용합니다. app.json의 권한 설정이나 기존 저장 필드는 변경하지 않습니다. 카메라와 갤러리 선택을 모두 실제 기기에서 검증해야 합니다.
 - `getAdditionalCleaningAvailability`는 `hasRemainingTasks: false`인 명시적 TODO입니다. `extra_steps`나 `optional_tasks`가 있다고 유효 잔여 작업으로 간주하지 않습니다. 기존 일반 후속 안내 배지는 새 완료 화면에서 제거합니다. ‘조금 더 해볼까요?’ 버튼은 이 제안과 별개로, 전체 완료했고 `extra_steps`가 남았을 때 표시합니다(일시정지 후 마무리하면 숨김). 6단계 기준은 쓰지 않습니다.
 - `prepareAdditionalCleaningRequest`는 `sessionId`, `beforePhotoUri`, `completedTaskIds`, `completedTasks`, `remainingCandidates`, `totalCompletedSteps`, `requestAdditionalCleaning: true`, `maxAdditionalSteps: min(2, 6 - totalCompletedSteps)`를 준비합니다. 현재 API에 전송하지 않으며 `/analyze` 계약·백엔드·저장 필드는 그대로입니다. URI의 전송 형식은 추후 API 계약에 맞춰 변환해야 합니다.
@@ -184,5 +190,6 @@ app/ (화면)
 - `lib/db/cleaningMotivation.ts` stores the three answers and their majority level (`low`, `medium`, `high`) in AsyncStorage. A three-way tie defaults to `medium`.
 - `lib/plan/motivationCopy.ts` owns the questions and choices. `app/confirm.tsx` passes the saved level to `buildPlan` to choose the track.
 - `app/index.tsx` applies the same option colors to all three questions: pastel blue (`#DCE7F6`), yellow (`#FFE5B8`), and green (`#CDE9D2`) for choices 1, 2, and 3. Each palette keeps its background, text, and number badge colors after selection.
-- `assets/ssukssak-cheering-mascot.png` is the single-character transparent illustration used on the privacy reassurance screen. `app/index.tsx` prefetches it during earlier onboarding and reveals the loaded image together with its title, note, and continue button. The existing cheering bounce starts when the image is ready; image errors still allow the user to continue.
-- `assets/ssukssak-completion-pose-*.png` are flat-vector cheering poses for the cleaning completion screen. `app/guide.tsx` selects a different pose on each visit and gives it a gentle bounce; the natural-sized thumbs-up hand moves subtly between two frames.
+- `assets/ssukssak-v2-*.png` are six transparent poses based on the user's character sticker board: sweep, cheer, wave, thumbs, box, and star. All rendered mascot sources come from `lib/ui/mascot.ts`; wordmark and symbol-only intro reveal frames remain separate. The previous character artwork is no longer referenced by app screens.
+- `app/index.tsx` prefetches the new cheer pose during earlier onboarding and reveals the loaded image together with its title, note, and continue button. The existing cheering bounce starts when the image is ready; image errors still allow the user to continue. Its intro broom entrance and sweep use the new sweep pose with the existing motion.
+- `app/guide.tsx` rotates the new completion and step-cheer poses while preserving the existing animated bounce, per-step entrance, bounding-box placement, and transition timing. The separate same-image gesture timer is removed. `AnimatedMascot` supplies a focus-scoped movement loop to difficulty and comparison loading screens.

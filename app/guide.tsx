@@ -37,6 +37,7 @@ import {
 	resumeUnfinishedSession,
 	type StepAction,
 } from "../lib/session/progress";
+import { MASCOT_SOURCES } from "../lib/ui/mascot";
 import { getStepHighlightBoxes } from "../lib/ui/sessionHighlights";
 import {
 	getStepCheerLayout,
@@ -53,27 +54,18 @@ function withoutPeriods(value: string): string {
 }
 
 const COMPLETION_MASCOT_POSES = [
-	{
-		still: require("../assets/ssukssak-completion-pose-thumbs.png"),
-		gesture: require("../assets/ssukssak-completion-pose-thumbs-forward.png"),
-	},
-	{
-		still: require("../assets/ssukssak-completion-pose-wave.png"),
-		gesture: require("../assets/ssukssak-completion-pose-wave.png"),
-	},
-	{
-		still: require("../assets/ssukssak-completion-pose-cheer.png"),
-		gesture: require("../assets/ssukssak-completion-pose-cheer.png"),
-	},
+	MASCOT_SOURCES.thumbs,
+	MASCOT_SOURCES.wave,
+	MASCOT_SOURCES.cheer,
 ] as const;
 
 const STEP_CHEER_POSES = [
-	require("../assets/ssukssak-step-cheer-01.png"),
-	require("../assets/ssukssak-step-cheer-02.png"),
-	require("../assets/ssukssak-step-cheer-03.png"),
-	require("../assets/ssukssak-step-cheer-04.png"),
-	require("../assets/ssukssak-step-cheer-05.png"),
-	require("../assets/ssukssak-step-cheer-06.png"),
+	MASCOT_SOURCES.sweep,
+	MASCOT_SOURCES.cheer,
+	MASCOT_SOURCES.wave,
+	MASCOT_SOURCES.thumbs,
+	MASCOT_SOURCES.box,
+	MASCOT_SOURCES.star,
 ] as const;
 
 let previousCompletionMascotPoseIndex: number | null = null;
@@ -147,8 +139,6 @@ export default function Guide() {
 	const [completionError, setCompletionError] = useState("");
 	const completionActionBusy = useRef(false);
 	const [completionMascotIndex, setCompletionMascotIndex] = useState(0);
-	const [completionMascotGestureFrame, setCompletionMascotGestureFrame] =
-		useState(false);
 	const progress = useRef(new Animated.Value(0)).current;
 	const completionMascotMotion = useRef(new Animated.Value(0)).current;
 	const stepCheerMotion = useRef(new Animated.Value(0)).current;
@@ -291,14 +281,7 @@ export default function Guide() {
 		if (!done || !session?.session_id) return;
 		const poseIndex = nextCompletionMascotPoseIndex();
 		setCompletionMascotIndex(poseIndex);
-		setCompletionMascotGestureFrame(false);
 		const useNativeDriver = Platform.OS !== "web";
-		const frameTimer =
-			poseIndex === 0
-				? setInterval(() => {
-						setCompletionMascotGestureFrame((forward) => !forward);
-					}, 520)
-				: null;
 		const animation = Animated.loop(
 			Animated.sequence([
 				Animated.timing(completionMascotMotion, {
@@ -318,7 +301,6 @@ export default function Guide() {
 		animation.start();
 		return () => {
 			animation.stop();
-			if (frameTimer) clearInterval(frameTimer);
 			completionMascotMotion.setValue(0);
 		};
 	}, [completionMascotMotion, done, session?.session_id]);
@@ -775,11 +757,7 @@ export default function Guide() {
 				>
 					<View style={styles.completionHero}>
 						<Animated.Image
-							source={
-								completionMascotGestureFrame
-									? COMPLETION_MASCOT_POSES[completionMascotIndex].gesture
-									: COMPLETION_MASCOT_POSES[completionMascotIndex].still
-							}
+							source={COMPLETION_MASCOT_POSES[completionMascotIndex]}
 							accessible
 							accessibilityLabel="응원하는 쓱싹 마스코트"
 							resizeMode="contain"

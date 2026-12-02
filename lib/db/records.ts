@@ -102,19 +102,29 @@ async function toWebPhotoDataUrl(uri: string): Promise<string> {
 
 /**
  * 임시 사진을 앱 문서 폴더로 복사해 영구 경로를 돌려준다.
- * 같은 기록·종류로 다시 부르면 덮어쓴다 (재시도해도 사진이 하나만 남는다).
+ * 기본은 같은 기록·종류로 다시 부르면 덮어쓴다.
+ * unique는 기존 사진을 보존한 채 별도 경로에 복사한다.
  * 웹은 문서 폴더가 없으므로 줄인 data URL을 돌려준다.
  */
 export async function keepPhoto(
 	tempUri: string,
 	recordId: string,
 	kind: "before" | "after",
+	options: { unique?: boolean } = {},
 ): Promise<string> {
 	if (Platform.OS === "web") return toWebPhotoDataUrl(tempUri);
 	const dir = new Directory(Paths.document, PHOTO_DIR_NAME);
 	dir.create({ intermediates: true, idempotent: true });
-	const target = new File(dir, `${recordId}-${kind}.jpg`);
-	await new File(tempUri).copy(target, { overwrite: true });
+	const unique = options.unique === true;
+	const suffix = unique ? `-${randomUUID()}` : "";
+	const target = new File(dir, `${recordId}-${kind}${suffix}.jpg`);
+	const targetExisted = unique && target.exists;
+	try {
+		await new File(tempUri).copy(target, { overwrite: !unique });
+	} catch (error) {
+		if (unique && !targetExisted) deletePhoto(target.uri);
+		throw error;
+	}
 	return target.uri;
 }
 
