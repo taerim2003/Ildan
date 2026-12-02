@@ -5,12 +5,15 @@ export const PHOTO_FLOW_COPY = {
 	afterPhotoContinueButton: "전후 모습 비교하기",
 	saveAfterPhotoButton: "사진 저장하기",
 	recordAfterPhotoButton: "청소 후 사진 추가하기",
+	recordAfterPhotoChangeButton: "청소 후 사진 변경하기",
 	photoSourceTitle: "사진을 어떻게 추가할까요?",
+	photoSourceChangeTitle: "사진을 어떻게 변경할까요?",
 	takeAfterPhoto: "카메라로 촬영하기",
 	chooseAfterPhoto: "사진첩에서 선택하기",
 	cancelPhotoSource: "취소",
-	addingAfterPhoto: "사진을 추가하고 있어요",
 	addAfterPhotoFailed: "사진을 추가하지 못했어요. 다시 시도해 주세요.",
+	changeAfterPhotoFailed:
+		"사진을 변경하지 못했어요. 기존 사진은 유지돼요. 다시 시도해 주세요.",
 	afterPhotoSkipButton: "다음에 할게요",
 	retakeAfterButton: "다시 촬영하기",
 	afterPhotoSubtitle: "정리한 구역을 같은 위치에서 찍어주세요",
@@ -46,9 +49,12 @@ export const FLOW_COPY = {
 	noTargetNotSaved:
 		"사진에서 정리할 대상을 찾지 못했어요 이번 활동은 기록에 저장하지 않았어요",
 	todayArea: "오늘 정리할 구역",
-	/** 시작 전에 알려 주는 단계 수. track2이고 하나뿐이면 oneSmallStep을 쓴다 */
-	plannedSteps: (count: number) => `오늘은 총 ${count}단계예요`,
-	oneSmallStep: "딱 1단계만 해봐요",
+	missionPreviewTitle: "오늘의 쓱싹 미션",
+	/** 시작 전에 알려 주는 실제 기본 미션 수 */
+	plannedSteps: (count: number) => `${count}단계`,
+	missionStepUnit: "단계",
+	oneSmallStep: "딱 한 걸음만 함께해요!",
+	stepByStep: "한 단계씩 차근차근 함께해요!",
 	startNow: "지금 시작하기",
 	startingCleaning: "청소 단계를 준비하고 있어요",
 	estimatedRange: (min: number, max: number) => `${min}–${max}분 예상`,

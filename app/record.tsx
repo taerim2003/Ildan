@@ -101,10 +101,8 @@ export default function CleaningRecord() {
 		) ?? [];
 	const hasAfterPhoto = Boolean(session?.after_photo_uri);
 	const showTasksBesidePhoto = Boolean(session && !hasAfterPhoto);
-	const canAddAfterPhoto =
-		session?.state === "finished" &&
-		(counts?.completed ?? 0) > 0 &&
-		!hasAfterPhoto;
+	const canEditAfterPhoto =
+		session?.state === "finished" && (counts?.completed ?? 0) > 0;
 
 	const persistTitle = (value: string) => {
 		if (!record) return;
@@ -121,8 +119,8 @@ export default function CleaningRecord() {
 		else router.replace({ pathname: "/", params: { skipIntro: "1" } });
 	};
 
-	const addAfterPhoto = () => {
-		if (!session || !canAddAfterPhoto || photoActionBusy.current) return;
+	const openPhotoSource = () => {
+		if (!session || !canEditAfterPhoto || photoActionBusy.current) return;
 		setMessage("");
 		setPhotoSourceVisible(true);
 	};
@@ -132,7 +130,7 @@ export default function CleaningRecord() {
 	};
 
 	const takeAfterPhoto = () => {
-		if (!session || !canAddAfterPhoto || photoActionBusy.current) return;
+		if (!session || !canEditAfterPhoto || photoActionBusy.current) return;
 		setPhotoSourceVisible(false);
 		router.replace({
 			pathname: "/camera",
@@ -146,7 +144,7 @@ export default function CleaningRecord() {
 	};
 
 	const chooseAfterPhoto = async () => {
-		if (!session || !canAddAfterPhoto || photoActionBusy.current) return;
+		if (!session || !canEditAfterPhoto || photoActionBusy.current) return;
 		photoActionBusy.current = true;
 		setAddingPhoto(true);
 		setMessage("");
@@ -167,7 +165,11 @@ export default function CleaningRecord() {
 			setRecord(updated);
 		} catch (error) {
 			console.error(error);
-			setMessage(PHOTO_FLOW_COPY.addAfterPhotoFailed);
+			setMessage(
+				hasAfterPhoto
+					? PHOTO_FLOW_COPY.changeAfterPhotoFailed
+					: PHOTO_FLOW_COPY.addAfterPhotoFailed,
+			);
 		} finally {
 			photoActionBusy.current = false;
 			setAddingPhoto(false);
@@ -393,19 +395,23 @@ export default function CleaningRecord() {
 								{completedItems}
 							</>
 						) : null}
-						{canAddAfterPhoto ? (
+						{canEditAfterPhoto ? (
 							<Pressable
 								style={styles.addAfterPhotoButton}
-								onPress={addAfterPhoto}
+								onPress={openPhotoSource}
 								accessibilityRole="button"
+								accessibilityState={{
+									disabled: addingPhoto,
+									busy: addingPhoto,
+								}}
 								disabled={addingPhoto}
 							>
 								<Text style={styles.addAfterPhotoIcon} accessible={false}>
 									📷
 								</Text>
 								<Text style={styles.addAfterPhotoText}>
-									{addingPhoto
-										? PHOTO_FLOW_COPY.addingAfterPhoto
+									{hasAfterPhoto
+										? PHOTO_FLOW_COPY.recordAfterPhotoChangeButton
 										: PHOTO_FLOW_COPY.recordAfterPhotoButton}
 								</Text>
 							</Pressable>
@@ -440,7 +446,9 @@ export default function CleaningRecord() {
 				<View style={styles.photoSourceBackdrop}>
 					<View style={styles.photoSourceCard} accessibilityViewIsModal>
 						<Text style={styles.photoSourceTitle}>
-							{PHOTO_FLOW_COPY.photoSourceTitle}
+							{hasAfterPhoto
+								? PHOTO_FLOW_COPY.photoSourceChangeTitle
+								: PHOTO_FLOW_COPY.photoSourceTitle}
 						</Text>
 						<Pressable
 							style={styles.photoSourceOption}
@@ -468,14 +476,6 @@ export default function CleaningRecord() {
 								{PHOTO_FLOW_COPY.chooseAfterPhoto}
 							</Text>
 						</Pressable>
-						{addingPhoto ? (
-							<Text
-								style={styles.photoSourceProgress}
-								accessibilityLiveRegion="polite"
-							>
-								{PHOTO_FLOW_COPY.addingAfterPhoto}
-							</Text>
-						) : null}
 						<Pressable
 							style={styles.photoSourceCancel}
 							onPress={closePhotoSource}
@@ -631,8 +631,14 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		gap: 7,
 		minHeight: 44,
+		paddingHorizontal: 12,
 		paddingVertical: 10,
-		marginBottom: 4,
+		marginTop: 12,
+		marginBottom: 12,
+		backgroundColor: "#FFFFFF",
+		borderWidth: 1,
+		borderColor: "#D8E5CE",
+		borderRadius: 18,
 	},
 	addAfterPhotoIcon: { color: "#697D70", fontSize: 17 },
 	addAfterPhotoText: {
@@ -640,7 +646,6 @@ const styles = StyleSheet.create({
 		color: "#56805E",
 		fontSize: 12,
 		lineHeight: 20,
-		textDecorationLine: "underline",
 		textAlign: "center",
 	},
 	photoSourceBackdrop: {
@@ -682,13 +687,6 @@ const styles = StyleSheet.create({
 		lineHeight: 24,
 		fontWeight: "600",
 		color: "#117354",
-	},
-	photoSourceProgress: {
-		fontSize: 13,
-		lineHeight: 21,
-		color: "#56805E",
-		textAlign: "center",
-		marginTop: 14,
 	},
 	photoSourceCancel: {
 		minHeight: 44,
