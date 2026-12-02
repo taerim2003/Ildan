@@ -116,8 +116,8 @@ export const FLOW_COPY = {
 
 export const GUIDE_COPY = {
 	zeroCompletionThanks: "오늘도 접속해줘서 고마워요",
-	goalProgress: (completed: number, total: number, complete: boolean) =>
-		`오늘의 목표 ${completed}/${total}단계 완료${complete ? "!" : ""}`,
+	goalProgress: (completed: number, total: number) =>
+		`${completed}/${total}단계 완료`,
 	partialCompletionTitle: (completed: number) =>
 		`오늘도 ${completed}단계나 해냈어요!`,
 	partialCompletionDescription: [

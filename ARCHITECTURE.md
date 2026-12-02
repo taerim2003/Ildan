@@ -10,7 +10,7 @@
 | `assets/` | 앱 아이콘·스플래시 이미지·로고·인트로 빗자루 애니메이션 이미지 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트. `StepHighlight.tsx`: 안내 사진의 물체 스포트라이트·이름표, 전후 비교 사진의 테두리 표시. cover·contain 좌표 지원 |
 | `components/ProgressRing.tsx` | 결과·기록 화면의 원형 달성률. 달성률만큼만 채워지는 원(반원 두 개를 돌려서 그림, 네이티브 모듈 없음) |
-| `components/AnimatedMascot.tsx`, `lib/ui/mascot.ts` | 사용자 스티커 보드 기반 쓱싹이 6개 포즈의 공통 소스와 반복 움직임. 시작 전·비교 로딩의 캐릭터는 화면에 들어오면 위아래 이동·기울이기를 반복하고 화면을 떠날 때 정지·초기화 |
+| `components/AnimatedMascot.tsx`, `lib/ui/mascot.ts` | 온보딩과 분리한 선명화 쓱싹이 6개 포즈의 공통 소스와 반복 움직임. 시작 전·비교 로딩의 캐릭터는 화면에 들어오면 위아래 이동·기울이기를 반복하고 화면을 떠날 때 정지·초기화 |
 | `components/AppViewport.tsx`, `components/AppModal.tsx` | 안전 영역 안에 390×844 화면을 같은 배율로 맞추는 공통 틀·화면 크기 훅. 모달에도 같은 비율 적용 |
 | `components/Typography.tsx` | 모든 화면·바운딩 박스의 공통 글자(`AppText`)·입력창(`AppTextInput`). 응원 제목의 같은 굵기, 공백 단위 자동 줄바꿈, 칸보다 긴 단어만 측정해 크기 조절. 입력값은 변환하지 않음 |
 | `lib/ui/` | 공통 화면 기준 크기·색상과 비율 계산(`viewport.ts`), 사진 좌표 변환·바운딩 박스 옆 응원 위치·이름표 위치(`stepHighlightGeometry.ts`), 안내·비교에 쓰는 대상 박스 수집·중복 제거(`sessionHighlights.ts`) |
@@ -35,7 +35,8 @@
 ```
 app/ (화면)
  ├─ 모든 화면·StepHighlight.tsx ──→ components/Typography.tsx → lib/ui/typography.ts·textLayout.ts (공통 글꼴·굵기·공백 단위 줄바꿈)
- ├─ index.tsx·guide.tsx ──→ lib/ui/mascot.ts (새 캐릭터 소스와 기존 인트로·온보딩·단계별 응원·완료 애니메이션)
+ ├─ index.tsx ──→ 인트로 전용 캐릭터·기존 v2 cheer 이미지 (온보딩 이미지는 공통 선명화 소스에서 분리해 고정)
+ ├─ guide.tsx ──→ lib/ui/mascot.ts (단계별 응원·완료의 선명화 캐릭터 소스)
  ├─ difficulty.tsx·compare.tsx ──→ components/AnimatedMascot.tsx → lib/ui/mascot.ts (작은 캐릭터·로딩 캐릭터도 움직임 유지)
  ├─ _layout.tsx ──→ components/AppViewport.tsx → lib/ui/viewport.ts (공통 비율·안전 영역)
  │        └─ camera.tsx·guide.tsx·record.tsx는 useAppViewport로 공통 화면 크기 사용
@@ -48,10 +49,10 @@ app/ (화면)
  │        └─ 기록의 사진 추가·변경 선택 창에서 카메라로 진입(returnTo=record) → 미리보기 확인 시 saveRecordAfterPhoto → keepPhoto·updateSession으로 후사진만 보관하고 원래 출처의 record.tsx로 복귀. 이 경로는 분석 API·비교·결과 화면을 다시 실행하지 않음
  ├─ confirm.tsx ──→ buildPlan(confirmed_area_name) → confirmRecord → difficulty.tsx
  ├─ difficulty.tsx ──→ startSession → guide.tsx
- │        └─ 청소 전 사진 아래 연두 카드에 구역명·새 손 흔드는 쓱싹이, 흰 미션 카드에 실제 core_steps.length 숫자 원과 응원 문구를 표시. 추가/선택 미션은 세지 않으며 ‘총 N단계’ 문구 없이 시작 전에 안내
+ │        └─ 청소 전 사진 아래 연두 카드에 구역명·새 손 흔드는 쓱싹이, 흰 미션 카드에 실제 core_steps.length 숫자 원과 응원 문구를 표시. 추가/선택 미션은 세지 않으며 ‘총 N단계’ 문구 없이 시작 전에 안내. 화면 높이 안에서 카드·시작 버튼 공간을 먼저 확보하고 사진을 남은 높이에 contain으로 맞춰 스크롤 없이 표시
  ├─ guide.tsx ──→ progress.ts (완료, 보류, 일시정지, 종료, 남은 단계 재개), 미션 제목과 할 일
  │        └─ 단계 표시 글자는 지금 몇 번째 미션인지(예: 1/1단계), 막대는 완료한 미션만 셈
- │        └─ 완료 화면은 일부 완료/전체 완료를 구분. 일부 완료는 ‘🏠 메인 화면으로’ 아래 ‘🧹 남은 N단계 이어하기’를 세로로 배치하고 하단에 작은 ‘🔖 오늘의 기록’ 링크 표시. 이어하기는 기존 pending/deferred 미션만 resumeUnfinishedSession으로 재개
+ │        └─ 완료 화면은 일부 완료/전체 완료를 구분. 상단은 ‘C/T단계 완료’로 완료 상태만 표시. 일부 완료는 ‘🏠 메인 화면으로’ 아래 ‘🧹 남은 N단계 이어하기’를 세로로 배치하고 하단에 작은 ‘🔖 오늘의 기록’ 링크 표시. 이어하기는 기존 pending/deferred 미션만 resumeUnfinishedSession으로 재개
  │        └─ 전체 완료는 초록 ‘🏠 메인 화면으로’와 같은 크기의 파스텔 노랑 ‘🔖 오늘의 기록’을 세로 배치. 둘 다 기존 세션을 closeCompletedSession으로 저장한 후 각각 홈/같은 세션의 record.tsx(source=completion)로 이동. 이 화면에는 직접 촬영 링크가 없으며 기록 카드에서 촬영/사진첩으로 추가
  │        └─ additionalCleaning.ts: 현재 목표 100% 완료 && 세션 누적 완료 < 6 && AI가 검증한 잔여 작업 있음일 때만 추가 제안. 현 API는 잔여 작업 여부를 주지 않아 false TODO로 숨김. 이 제안과 별개로, 전체 완료했고 extra_steps(track2에만 있음)가 남았으면 맨 위에 ‘조금 더 해볼까요?’를 표시하고 addExtraStep으로 미션을 하나씩 꺼내 다시 진행
  │        └─ 하나도 완료하지 않고 끝나면 기존 응원 문구·캐릭터, 문구 아래의 노란색 감사 배지(‘오늘도 접속해줘서 고마워요’), ‘처음으로’ 버튼으로 마무리함. finishSession에서 기록을 닫고(c_stage closed, result_saved_at null) 청소 후 촬영과 결과 카드로 이어지지 않음
@@ -190,6 +191,7 @@ app/ (화면)
 - `lib/db/cleaningMotivation.ts` stores the three answers and their majority level (`low`, `medium`, `high`) in AsyncStorage. A three-way tie defaults to `medium`.
 - `lib/plan/motivationCopy.ts` owns the questions and choices. `app/confirm.tsx` passes the saved level to `buildPlan` to choose the track.
 - `app/index.tsx` applies the same option colors to all three questions: pastel blue (`#DCE7F6`), yellow (`#FFE5B8`), and green (`#CDE9D2`) for choices 1, 2, and 3. Each palette keeps its background, text, and number badge colors after selection.
-- `assets/ssukssak-v2-*.png` are six transparent poses based on the user's character sticker board: sweep, cheer, wave, thumbs, box, and star. All rendered mascot sources come from `lib/ui/mascot.ts`; wordmark and symbol-only intro reveal frames remain separate. The previous character artwork is no longer referenced by app screens.
-- `app/index.tsx` prefetches the new cheer pose during earlier onboarding and reveals the loaded image together with its title, note, and continue button. The existing cheering bounce starts when the image is ready; image errors still allow the user to continue. Its intro broom entrance and sweep use the new sweep pose with the existing motion.
+- `assets/ssukssak-hq-*.png` sharpen the six existing poses (sweep, cheer, wave, thumbs, box, star) while preserving their character and pose. Non-onboarding mascot sources come from `lib/ui/mascot.ts`. The existing v2 assets and intro artwork remain intact; wordmark and symbol-only intro frames remain separate.
+- `app/index.tsx` directly uses the unchanged `ssukssak-v2-cheer.png` during onboarding, independently of the HQ source map. It prefetches this image and reveals it together with its title, note, and continue button. The existing cheering bounce starts when the image is ready; image errors still allow the user to continue. The initial broom entrance uses `ssukssak-intro-mascot.png` with its original canvas, motion, and symbol frames so the feet rest on the upper edge of the fluorescent stroke.
 - `app/guide.tsx` rotates the new completion and step-cheer poses while preserving the existing animated bounce, per-step entrance, bounding-box placement, and transition timing. The separate same-image gesture timer is removed. `AnimatedMascot` supplies a focus-scoped movement loop to difficulty and comparison loading screens.
+- Non-onboarding mascot images use Android `resizeMethod="scale"` to render from the original asset rather than explicitly pre-resizing it. Global viewport scaling and onboarding rendering settings are unchanged.

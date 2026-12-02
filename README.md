@@ -113,6 +113,8 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 
 - `assets/ssukssak-logo.png`, `assets/ssukssak-wordmark.png`: 사용자가 제공한 로고 이미지에서 만든 심볼·워드마크.
 - `assets/ssukssak-intro-reveal-*.png`, `assets/ssukssak-intro-wordmark.png`: 인트로 심볼·글자 애니메이션 프레임. 캐릭터 소스와 분리되어 있습니다.
-- `assets/ssukssak-v2-{sweep,cheer,wave,thumbs,box,star}.png`: 사용자가 제공한 ‘쓱싹이와 함께하는 즐거운 청소 스티커 보드’를 바탕으로 built-in imagegen에서 준비한 투명 배경 포즈. 현재 앱의 모든 캐릭터 화면에서 사용하며 생성 프롬프트는 `assets/ssukssak-v2-prompts.json`에 기록합니다.
-- 이전 `ssukssak-intro-mascot`, `ssukssak-cheering-mascot`, `ssukssak-completion-*`, `ssukssak-step-cheer-*` 이미지는 디자인 이력으로 남기며 현재 화면에서는 참조하지 않습니다.
+- `assets/ssukssak-intro-mascot.png`: 처음 빗자루 인트로의 전용 캐릭터. 기존 심볼 프레임과 캔버스를 맞춰 발이 형광 노란색 자국 위에 놓이도록 사용합니다.
+- `assets/ssukssak-v2-{sweep,cheer,wave,thumbs,box,star}.png`: 사용자 스티커 보드 기반의 기존 투명 포즈. 온보딩 안내는 이 중 cheer를 원본 그대로 사용하고 나머지 파일도 디자인 이력으로 보존합니다. 생성 프롬프트는 `assets/ssukssak-v2-prompts.json`에 기록합니다.
+- `assets/ssukssak-hq-{sweep,cheer,wave,thumbs,box,star}.png`: 기존 포즈·얼굴·색·비율을 유지하면서 눈·외곽선·도구를 또렷하게 복원한 비온보딩 화면용 이미지. built-in imagegen을 사용하며 실제 프롬프트는 `assets/ssukssak-hq-prompts.json`에 기록합니다. 온보딩은 이 소스를 사용하지 않습니다.
+- 이전 `ssukssak-cheering-mascot`, `ssukssak-completion-*`, `ssukssak-step-cheer-*` 이미지는 디자인 이력으로 남기며 현재 화면에서는 참조하지 않습니다.
 - `assets/`의 아이콘·스플래시 이미지: Expo 기본 템플릿 이미지(임시). 앱 전용 이미지로 바꿀 예정입니다.
