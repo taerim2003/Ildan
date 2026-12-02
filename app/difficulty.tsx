@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import { AnimatedMascot } from "../components/AnimatedMascot";
 import { AppText as Text } from "../components/Typography";
 import { getRecord, updateSession } from "../lib/db/records";
@@ -99,12 +99,12 @@ export default function Difficulty() {
 	}
 
 	return (
-		<ScrollView contentContainerStyle={styles.container}>
+		<View style={styles.container}>
 			{session.before_photo_uri ? (
 				<Image
 					source={{ uri: session.before_photo_uri }}
 					style={styles.photo}
-					resizeMode="cover"
+					resizeMode="contain"
 				/>
 			) : null}
 			<View style={styles.card}>
@@ -200,17 +200,18 @@ export default function Difficulty() {
 					</Text>
 				</Pressable>
 			</View>
-		</ScrollView>
+		</View>
 	);
 }
 
 const styles = StyleSheet.create({
 	container: {
-		flexGrow: 1,
+		flex: 1,
 		padding: 24,
-		paddingTop: 48,
+		paddingTop: 28,
+		paddingBottom: 20,
 		backgroundColor: "#FFF9F0",
-		gap: 18,
+		gap: 14,
 	},
 	errorScreen: {
 		flex: 1,
@@ -220,9 +221,10 @@ const styles = StyleSheet.create({
 		gap: 16,
 	},
 	errorText: { color: "#B54738", fontSize: 14, textAlign: "center" },
-	photo: { width: "100%", aspectRatio: 0.9 },
+	photo: { width: "100%", flex: 1, minHeight: 0 },
 	card: {
 		width: "100%",
+		flexShrink: 0,
 		borderRadius: 28,
 		borderWidth: 1,
 		borderColor: "#E2EBD9",
