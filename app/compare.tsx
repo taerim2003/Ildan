@@ -1,15 +1,10 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-	Image,
-	Pressable,
-	ScrollView,
-	StyleSheet,
-	View,
-} from "react-native";
-import { AppText as Text } from "../components/Typography";
+import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AnimatedMascot } from "../components/AnimatedMascot";
 import { AppModal } from "../components/AppModal";
 import { StepHighlight } from "../components/StepHighlight";
+import { AppText as Text } from "../components/Typography";
 import { getNickname } from "../lib/db/nickname";
 import { getRecord, keepPhoto, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
@@ -109,10 +104,9 @@ export default function ComparePhotos() {
 		return (
 			<View style={styles.loading}>
 				<View style={styles.loadingContent}>
-					<Image
-						source={require("../assets/ssukssak-cheering-mascot.png")}
+					<AnimatedMascot
+						pose="sweep"
 						style={styles.loadingMascot}
-						resizeMode="contain"
 						accessible={false}
 					/>
 					<Text style={styles.loadingMessage}>
@@ -132,54 +126,16 @@ export default function ComparePhotos() {
 
 	return (
 		<>
-		<ScrollView contentContainerStyle={styles.container}>
-			<Text variant="encouragement"
-				style={styles.title}
-			>
-				{completionMessage}
-			</Text>
-			<Text style={styles.description}>{FLOW_COPY.compareDescription}</Text>
-			<View style={styles.comparisonCard}>
-				<View style={styles.imageColumn}>
-					<View style={[styles.labelPill, styles.beforePill]}>
-						<Text style={styles.label}>☁ {FLOW_COPY.before}</Text>
-					</View>
-					<Pressable
-						style={({ pressed }) => [
-							styles.imageButton,
-							pressed && styles.imagePressed,
-						]}
-						onPress={() =>
-							setExpandedPhoto({
-								uri: session.before_photo_uri,
-								label: FLOW_COPY.before,
-								showHighlights: true,
-							})
-						}
-						accessibilityRole="button"
-						accessibilityLabel={`${FLOW_COPY.before} 사진 크게 보기`}
-					>
-						<View style={styles.image} pointerEvents="none">
-							<Image
-								source={{ uri: session.before_photo_uri }}
-								style={styles.image}
-								resizeMode="contain"
-							/>
-							<StepHighlight
-								boxes={comparisonBoxes}
-								photoWidth={session.photo_width}
-								photoHeight={session.photo_height}
-								resizeMode="contain"
-								variant="outline"
-							/>
+			<ScrollView contentContainerStyle={styles.container}>
+				<Text variant="encouragement" style={styles.title}>
+					{completionMessage}
+				</Text>
+				<Text style={styles.description}>{FLOW_COPY.compareDescription}</Text>
+				<View style={styles.comparisonCard}>
+					<View style={styles.imageColumn}>
+						<View style={[styles.labelPill, styles.beforePill]}>
+							<Text style={styles.label}>☁ {FLOW_COPY.before}</Text>
 						</View>
-					</Pressable>
-				</View>
-				<View style={styles.imageColumn}>
-					<View style={[styles.labelPill, styles.afterPill]}>
-						<Text style={styles.label}>✨ {FLOW_COPY.after}</Text>
-					</View>
-					{session.after_photo_uri ? (
 						<Pressable
 							style={({ pressed }) => [
 								styles.imageButton,
@@ -187,86 +143,122 @@ export default function ComparePhotos() {
 							]}
 							onPress={() =>
 								setExpandedPhoto({
-									uri: session.after_photo_uri ?? "",
-									label: FLOW_COPY.after,
-									showHighlights: false,
+									uri: session.before_photo_uri,
+									label: FLOW_COPY.before,
+									showHighlights: true,
 								})
 							}
 							accessibilityRole="button"
-							accessibilityLabel={`${FLOW_COPY.after} 사진 크게 보기`}
+							accessibilityLabel={`${FLOW_COPY.before} 사진 크게 보기`}
 						>
-							<Image
-								source={{ uri: session.after_photo_uri }}
-								style={styles.image}
-								resizeMode="contain"
-							/>
+							<View style={styles.image} pointerEvents="none">
+								<Image
+									source={{ uri: session.before_photo_uri }}
+									style={styles.image}
+									resizeMode="contain"
+								/>
+								<StepHighlight
+									boxes={comparisonBoxes}
+									photoWidth={session.photo_width}
+									photoHeight={session.photo_height}
+									resizeMode="contain"
+									variant="outline"
+								/>
+							</View>
 						</Pressable>
-					) : (
-						<View style={styles.imagePlaceholder} />
-					)}
-				</View>
-			</View>
-			{message ? <Text style={styles.message}>{message}</Text> : null}
-			<Pressable
-				style={styles.primaryButton}
-				onPress={() => void openResult()}
-				disabled={busy}
-			>
-				<Text style={styles.primaryText}>
-					{busy ? FLOW_COPY.savingRecord : FLOW_COPY.saveRecord}
-				</Text>
-			</Pressable>
-			<Pressable
-				style={styles.secondaryButton}
-				onPress={() =>
-					router.replace({
-						pathname: "/camera",
-						params: { mode: "after", sessionId },
-					})
-				}
-			>
-				<Text style={styles.secondaryText}>
-					{PHOTO_FLOW_COPY.retakeAfterButton}
-				</Text>
-			</Pressable>
-		</ScrollView>
-		<AppModal
-			visible={expandedPhoto !== null}
-			transparent
-			animationType="fade"
-			statusBarTranslucent
-			onRequestClose={() => setExpandedPhoto(null)}
-		>
-			<Pressable
-				style={styles.photoModal}
-				onPress={() => setExpandedPhoto(null)}
-				accessibilityRole="button"
-				accessibilityLabel="확대 사진 닫기"
-			>
-				<Text style={styles.modalLabel}>{expandedPhoto?.label}</Text>
-				{expandedPhoto ? (
-					<View style={styles.expandedImage} pointerEvents="none">
-						<Image
-							source={{ uri: expandedPhoto.uri }}
-							style={styles.expandedImage}
-							resizeMode="contain"
-						/>
-						{expandedPhoto.showHighlights ? (
-							<StepHighlight
-								boxes={comparisonBoxes}
-								photoWidth={session.photo_width}
-								photoHeight={session.photo_height}
-								resizeMode="contain"
-								variant="outline"
-							/>
-						) : null}
 					</View>
-				) : null}
-				<View style={styles.closeButton} pointerEvents="none">
-					<Text style={styles.closeButtonText}>×</Text>
+					<View style={styles.imageColumn}>
+						<View style={[styles.labelPill, styles.afterPill]}>
+							<Text style={styles.label}>✨ {FLOW_COPY.after}</Text>
+						</View>
+						{session.after_photo_uri ? (
+							<Pressable
+								style={({ pressed }) => [
+									styles.imageButton,
+									pressed && styles.imagePressed,
+								]}
+								onPress={() =>
+									setExpandedPhoto({
+										uri: session.after_photo_uri ?? "",
+										label: FLOW_COPY.after,
+										showHighlights: false,
+									})
+								}
+								accessibilityRole="button"
+								accessibilityLabel={`${FLOW_COPY.after} 사진 크게 보기`}
+							>
+								<Image
+									source={{ uri: session.after_photo_uri }}
+									style={styles.image}
+									resizeMode="contain"
+								/>
+							</Pressable>
+						) : (
+							<View style={styles.imagePlaceholder} />
+						)}
+					</View>
 				</View>
-			</Pressable>
-		</AppModal>
+				{message ? <Text style={styles.message}>{message}</Text> : null}
+				<Pressable
+					style={styles.primaryButton}
+					onPress={() => void openResult()}
+					disabled={busy}
+				>
+					<Text style={styles.primaryText}>
+						{busy ? FLOW_COPY.savingRecord : FLOW_COPY.saveRecord}
+					</Text>
+				</Pressable>
+				<Pressable
+					style={styles.secondaryButton}
+					onPress={() =>
+						router.replace({
+							pathname: "/camera",
+							params: { mode: "after", sessionId },
+						})
+					}
+				>
+					<Text style={styles.secondaryText}>
+						{PHOTO_FLOW_COPY.retakeAfterButton}
+					</Text>
+				</Pressable>
+			</ScrollView>
+			<AppModal
+				visible={expandedPhoto !== null}
+				transparent
+				animationType="fade"
+				statusBarTranslucent
+				onRequestClose={() => setExpandedPhoto(null)}
+			>
+				<Pressable
+					style={styles.photoModal}
+					onPress={() => setExpandedPhoto(null)}
+					accessibilityRole="button"
+					accessibilityLabel="확대 사진 닫기"
+				>
+					<Text style={styles.modalLabel}>{expandedPhoto?.label}</Text>
+					{expandedPhoto ? (
+						<View style={styles.expandedImage} pointerEvents="none">
+							<Image
+								source={{ uri: expandedPhoto.uri }}
+								style={styles.expandedImage}
+								resizeMode="contain"
+							/>
+							{expandedPhoto.showHighlights ? (
+								<StepHighlight
+									boxes={comparisonBoxes}
+									photoWidth={session.photo_width}
+									photoHeight={session.photo_height}
+									resizeMode="contain"
+									variant="outline"
+								/>
+							) : null}
+						</View>
+					) : null}
+					<View style={styles.closeButton} pointerEvents="none">
+						<Text style={styles.closeButtonText}>×</Text>
+					</View>
+				</Pressable>
+			</AppModal>
 		</>
 	);
 }
@@ -323,7 +315,12 @@ const styles = StyleSheet.create({
 		backgroundColor: "#FFFFFF",
 	},
 	imageColumn: { flex: 1, alignItems: "center" },
-	labelPill: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, marginBottom: 8 },
+	labelPill: {
+		paddingHorizontal: 11,
+		paddingVertical: 6,
+		borderRadius: 999,
+		marginBottom: 8,
+	},
 	beforePill: { backgroundColor: "#EEF3F4" },
 	afterPill: { backgroundColor: "#F0F8DF" },
 	label: {

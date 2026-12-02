@@ -112,7 +112,7 @@ Expo Go가 지원하는 라이브러리만 씁니다. Expo Go에 포함되지 �
 ## 에셋 출처
 
 - `assets/ssukssak-logo.png`, `assets/ssukssak-wordmark.png`: 사용자가 제공한 로고 이미지에서 만든 심볼·워드마크.
-- `assets/ssukssak-intro-*.png`: 사용자가 제공한 마스코트 이미지를 바탕으로 만든 인트로 애니메이션과 프레임.
-- `assets/ssukssak-cheering-mascot.png`, `assets/ssukssak-completion-mascot*.png`: 사용자가 제공한 마스코트 참고 이미지를 바탕으로 생성한 온보딩·청소 완료 화면용 이미지.
-- `assets/ssukssak-completion-pose-*.png`: 사용자가 제공한 마스코트의 원래 평면 벡터 스타일을 바탕으로 만든 청소 완료 화면용 응원 포즈.
+- `assets/ssukssak-intro-reveal-*.png`, `assets/ssukssak-intro-wordmark.png`: 인트로 심볼·글자 애니메이션 프레임. 캐릭터 소스와 분리되어 있습니다.
+- `assets/ssukssak-v2-{sweep,cheer,wave,thumbs,box,star}.png`: 사용자가 제공한 ‘쓱싹이와 함께하는 즐거운 청소 스티커 보드’를 바탕으로 built-in imagegen에서 준비한 투명 배경 포즈. 현재 앱의 모든 캐릭터 화면에서 사용하며 생성 프롬프트는 `assets/ssukssak-v2-prompts.json`에 기록합니다.
+- 이전 `ssukssak-intro-mascot`, `ssukssak-cheering-mascot`, `ssukssak-completion-*`, `ssukssak-step-cheer-*` 이미지는 디자인 이력으로 남기며 현재 화면에서는 참조하지 않습니다.
 - `assets/`의 아이콘·스플래시 이미지: Expo 기본 템플릿 이미지(임시). 앱 전용 이미지로 바꿀 예정입니다.
