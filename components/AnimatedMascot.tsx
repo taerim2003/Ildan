@@ -57,6 +57,7 @@ export function AnimatedMascot({
 			accessible={accessible}
 			accessibilityLabel={accessibilityLabel}
 			resizeMode="contain"
+			resizeMethod="scale"
 			fadeDuration={0}
 			style={[
 				style,

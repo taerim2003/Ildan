@@ -25,7 +25,6 @@ import {
 	MOTIVATION_QUESTIONS,
 } from "../lib/plan/motivationCopy";
 import { FLOW_COPY } from "../lib/plan/photoFlowCopy";
-import { MASCOT_SOURCES } from "../lib/ui/mascot";
 
 function param(value: string | string[] | undefined): string {
 	return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
@@ -37,7 +36,7 @@ const MOTIVATION_OPTION_COLORS = [
 	{ background: "#CDE9D2", text: "#276743", badge: "#EEF7F0" },
 ] as const;
 
-const PRIVACY_MASCOT_SOURCE = MASCOT_SOURCES.cheer;
+const PRIVACY_MASCOT_SOURCE = require("../assets/ssukssak-v2-cheer.png");
 
 const SYMBOL_REVEAL_FRAMES = [
 	{
@@ -425,7 +424,7 @@ export default function Home() {
 						/>
 					))}
 					<Animated.Image
-						source={MASCOT_SOURCES.sweep}
+						source={require("../assets/ssukssak-intro-mascot.png")}
 						accessibilityLabel="빗자루를 쓸고 심볼 위에 안착하는 캐릭터"
 						fadeDuration={0}
 						style={[
