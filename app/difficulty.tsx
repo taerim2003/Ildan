@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AnimatedMascot } from "../components/AnimatedMascot";
 import { AppText as Text } from "../components/Typography";
 import { getRecord, updateSession } from "../lib/db/records";
 import { devLog } from "../lib/dev/devLog";
@@ -111,15 +112,57 @@ export default function Difficulty() {
 					<View style={styles.headingCopy}>
 						<Text style={styles.eyebrow}>{FLOW_COPY.todayArea}</Text>
 						<Text style={styles.areaName}>{session.confirmed_area_name}</Text>
-						<Text style={styles.plannedSteps}>
-							{plan.track === "track2" && plan.core_steps.length === 1
-								? FLOW_COPY.oneSmallStep
-								: FLOW_COPY.plannedSteps(plan.core_steps.length)}
+					</View>
+					<AnimatedMascot
+						pose="wave"
+						style={styles.mascot}
+						accessible={false}
+					/>
+				</View>
+				<View style={styles.missionCard}>
+					<View style={styles.missionHeading}>
+						<Text style={styles.missionIcon} accessible={false}>
+							📋
+						</Text>
+						<Text style={styles.missionTitle}>
+							{FLOW_COPY.missionPreviewTitle}
 						</Text>
 					</View>
+					<View style={styles.missionCountRow}>
+						<Text style={styles.sparkle} accessible={false}>
+							✦
+						</Text>
+						<View
+							style={styles.missionCountBadge}
+							accessible
+							accessibilityRole="text"
+							accessibilityLabel={FLOW_COPY.plannedSteps(
+								plan.core_steps.length,
+							)}
+						>
+							<Text style={styles.missionCount} accessible={false}>
+								{plan.core_steps.length}
+							</Text>
+							<Text style={styles.missionCountUnit} accessible={false}>
+								{FLOW_COPY.missionStepUnit}
+							</Text>
+						</View>
+						<Text
+							style={[styles.sparkle, styles.smallSparkle]}
+							accessible={false}
+						>
+							✦
+						</Text>
+					</View>
+					<Text style={styles.plannedSteps}>
+						{plan.core_steps.length === 1
+							? FLOW_COPY.oneSmallStep
+							: FLOW_COPY.stepByStep}
+					</Text>
+					<View style={styles.missionUnderline} />
 				</View>
 				<View style={styles.metadata}>
-					<View style={styles.badge} accessibilityLabel={difficulty}>
+					<View style={styles.badge} accessible accessibilityLabel={difficulty}>
 						<View style={styles.difficultyBars}>
 							{[8, 13, 18].map((height, index) => (
 								<View
@@ -149,6 +192,8 @@ export default function Difficulty() {
 					style={[styles.primaryButton, starting && styles.disabled]}
 					onPress={() => void beginCleaning()}
 					disabled={starting}
+					accessibilityRole="button"
+					accessibilityState={{ disabled: starting, busy: starting }}
 				>
 					<Text style={styles.primaryText}>
 						{starting ? FLOW_COPY.startingCleaning : FLOW_COPY.startNow}
@@ -163,9 +208,9 @@ const styles = StyleSheet.create({
 	container: {
 		flexGrow: 1,
 		padding: 24,
-		paddingTop: 72,
+		paddingTop: 48,
 		backgroundColor: "#FFF9F0",
-		gap: 24,
+		gap: 18,
 	},
 	errorScreen: {
 		flex: 1,
@@ -175,30 +220,89 @@ const styles = StyleSheet.create({
 		gap: 16,
 	},
 	errorText: { color: "#B54738", fontSize: 14, textAlign: "center" },
-	photo: { width: "100%", height: 380 },
+	photo: { width: "100%", aspectRatio: 0.9 },
 	card: {
 		width: "100%",
 		borderRadius: 28,
 		borderWidth: 1,
 		borderColor: "#E2EBD9",
-		padding: 20,
+		padding: 16,
 		backgroundColor: "#F2F8E8",
 	},
 	headingRow: { flexDirection: "row", alignItems: "center" },
-	headingCopy: { flex: 1 },
+	headingCopy: { flex: 1, minWidth: 0 },
 	eyebrow: { color: "#697D70", fontSize: 13, marginBottom: 6 },
 	areaName: { color: "#116F50", fontSize: 21, fontWeight: "700" },
+	mascot: { width: 76, height: 72, marginLeft: 10 },
+	missionCard: {
+		marginTop: 12,
+		padding: 14,
+		borderRadius: 24,
+		backgroundColor: "#FFFCF5",
+		borderWidth: 1,
+		borderColor: "#EAF0DD",
+		shadowColor: "#7B9667",
+		shadowOffset: { width: 0, height: 3 },
+		shadowOpacity: 0.1,
+		shadowRadius: 6,
+		elevation: 2,
+	},
+	missionHeading: { flexDirection: "row", alignItems: "center", gap: 8 },
+	missionIcon: { fontSize: 25 },
+	missionTitle: {
+		flex: 1,
+		color: "#116F50",
+		fontSize: 16,
+		fontWeight: "700",
+	},
+	missionCountRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 14,
+		marginTop: 8,
+		marginBottom: 8,
+	},
+	missionCountBadge: {
+		minWidth: 66,
+		minHeight: 66,
+		paddingHorizontal: 12,
+		paddingVertical: 6,
+		borderRadius: 999,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#DFF0B8",
+	},
+	missionCount: {
+		color: "#116F50",
+		fontSize: 30,
+		lineHeight: 35,
+		fontWeight: "800",
+	},
+	missionCountUnit: { color: "#56805E", fontSize: 11, lineHeight: 15 },
+	sparkle: { color: "#EDBE43", fontSize: 24 },
+	smallSparkle: { color: "#B5D77B", fontSize: 16 },
 	plannedSteps: {
 		color: "#116F50",
 		fontSize: 14,
+		lineHeight: 22,
 		fontWeight: "600",
-		marginTop: 6,
+		textAlign: "center",
+	},
+	missionUnderline: {
+		alignSelf: "center",
+		width: "76%",
+		height: 4,
+		borderRadius: 99,
+		backgroundColor: "#E2EFBE",
+		marginTop: 3,
 	},
 	metadata: {
 		flexDirection: "row",
+		flexWrap: "wrap",
 		alignItems: "center",
 		gap: 14,
-		marginTop: 24,
+		marginTop: 16,
 		marginBottom: 16,
 	},
 	badge: {
