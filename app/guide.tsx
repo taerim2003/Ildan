@@ -666,6 +666,7 @@ export default function Guide() {
 								source={STEP_CHEER_POSES[stepCheer.poseIndex]}
 								accessible={false}
 								resizeMode="contain"
+								resizeMethod="scale"
 								style={{
 									width: stepCheerLayout.mascotSize,
 									height: stepCheerLayout.mascotSize,
@@ -728,11 +729,7 @@ export default function Guide() {
 							</View>
 						) : null}
 						<Text style={styles.completionProgressText}>
-							{GUIDE_COPY.goalProgress(
-								counts.completed,
-								counts.effective,
-								isGoalComplete,
-							)}
+							{GUIDE_COPY.goalProgress(counts.completed, counts.effective)}
 						</Text>
 					</View>
 					<View style={styles.progressTrack}>
@@ -761,6 +758,7 @@ export default function Guide() {
 							accessible
 							accessibilityLabel="응원하는 쓱싹 마스코트"
 							resizeMode="contain"
+							resizeMethod="scale"
 							style={[
 								styles.completionMascot,
 								compact && styles.compactCompletionMascot,
