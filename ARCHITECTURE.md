@@ -24,10 +24,12 @@
 | `lib/plan/` | 계획 생성(`buildPlan.ts`), 규칙·문구 설정 파일(`rules.ts`: 행동별 미션 제목·기본 문구·순서·시간표·난이도·후속 안내 문구), 시작 화면 문구(`homeCopy.ts`), 분석 연결 화면 문구(`analysisCopy.ts`) |
 | `lib/session/` | 청소 진행 계산(`progress.ts`): 시작·완료/대상 제외/보류·일시정지·종료·완료율·활동 시간, 부분 완료 재개·사진 없이 기록 종료. `additionalCleaning.ts`: 추가 청소 조건·잔여 단계 예산·향후 API 요청 컨텍스트. 화면·저장과 무관한 함수 |
 | `lib/db/` | 로컬 저장. `nickname.ts`: 닉네임, `records.ts`: 청소 기록(AsyncStorage, 기록당 JSON 하나)·기록 목록·제목과 확정 사진 보관(`expo-file-system`, 앱 문서 폴더 `photos/`. 웹은 문서 폴더가 없어 긴 변 1024px로 줄인 JPEG data URL을 기록에 함께 저장). `recordAfterPhoto.ts`: 카메라·사진첩 공통 후사진 추가·교체 검증과 저장 실패 정리 |
+| `lib/notifications/` | 매일 저녁 8시 청소 알림. `dailyReminder.ts`: 알림 허락 요청·매일 20:00 로컬 알림 하나 예약(`expo-notifications`, 웹은 아무것도 안 함). 문구는 `lib/plan/reminderCopy.ts`. `app.json`에 `expo-notifications` 플러그인, 패키지 이름 `com.ildan.ssukssak`, EAS 프로젝트 ID(소유자 `ildan`)가 있음 |
 | `lib/dev/` | 개발용 도구. `devLog.ts`: 테스트용 행동 로그(개발 모드에서만 콘솔에 `[devlog] {JSON}` 출력) |
 | `types/` | 데이터 계약 타입 |
 | `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/geminiProxy.ts`: 미국에 고정된 Durable Object에서 VLM 호출, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
 | `samples/` | 테스트용 방 사진과 정답 JSON |
+| `eas.json` | EAS Build 설정. `preview` 프로필은 안드로이드 설치 파일(APK)을 만듦 |
 | `wrangler.web.toml` | 웹 앱(Expo 웹 빌드 `dist/`)을 Cloudflare에 정적 사이트로 배포하는 설정. 분석 서버와 별개 |
 
 ## 호출 관계
@@ -43,6 +45,7 @@ app/ (화면)
  │        └─ 모달은 components/AppModal.tsx로 같은 비율 적용
  ├─ index.tsx ──→ lib/db/nickname.ts (닉네임 읽기·저장)
  │        └─ lib/plan/homeCopy.ts (시작 화면 문구)
+ │        └─ lib/notifications/dailyReminder.ts (처음 온보딩을 마치면 알림 허락 요청·매일 20:00 알림 예약)
  │        └─ 시작 시 워드마크 3초 → 로고 3초 → 닉네임 설정 → 인사말·시작 버튼
  ├─ camera.tsx ──→ expo-camera (권한, 촬영, 사진 미리보기)
  │        └─ runGuarded(analyzePhoto) → confirm.tsx (분석 구역명 수정·확정)
