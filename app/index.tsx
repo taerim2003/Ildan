@@ -19,6 +19,7 @@ import {
 	saveCleaningMotivation,
 } from "../lib/db/cleaningMotivation";
 import { getNickname, saveNickname } from "../lib/db/nickname";
+import { enableDailyReminder } from "../lib/notifications/dailyReminder";
 import { HOME_COPY } from "../lib/plan/homeCopy";
 import {
 	MOTIVATION_ONBOARDING_COPY,
@@ -350,6 +351,8 @@ export default function Home() {
 			// 닉네임은 다시 보기에서 빈칸으로 시작하므로 처음 온보딩 때만 저장한다.
 			await saveCleaningMotivation(motivationAnswers);
 			if (!previewOnboarding) await saveNickname(nickname);
+			// 처음 온보딩을 마칠 때만 알림 허락을 묻는다. 기다리지 않고 홈으로 간다.
+			if (!previewOnboarding) void enableDailyReminder();
 			setIntroStage("home");
 		} catch (error) {
 			console.error(error);

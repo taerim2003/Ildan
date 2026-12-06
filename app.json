@@ -2,15 +2,18 @@
 	"expo": {
 		"name": "쓱싹",
 		"slug": "ildan",
+		"owner": "ildan",
 		"scheme": "ildan",
 		"version": "1.0.0",
 		"orientation": "portrait",
 		"icon": "./assets/icon.png",
 		"userInterfaceStyle": "light",
 		"ios": {
-			"supportsTablet": true
+			"supportsTablet": true,
+			"bundleIdentifier": "com.ildan.ssukssak"
 		},
 		"android": {
+			"package": "com.ildan.ssukssak",
 			"adaptiveIcon": {
 				"backgroundColor": "#E6F4FE",
 				"foregroundImage": "./assets/android-icon-foreground.png",
@@ -39,7 +42,13 @@
 					"savePhotosPermission": "청소 기록 이미지를 사진 보관함에 저장해요.",
 					"granularPermissions": ["photo"]
 				}
-			]
-		]
+			],
+			"expo-notifications"
+		],
+		"extra": {
+			"eas": {
+				"projectId": "140a355f-3797-4f1e-83ae-3d18581a2410"
+			}
+		}
 	}
 }
