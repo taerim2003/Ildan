@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { AnimatedMascot } from "../components/AnimatedMascot";
 import { AppText as Text } from "../components/Typography";
@@ -26,12 +26,28 @@ export default function Difficulty() {
 	const [starting, setStarting] = useState(false);
 	const [message, setMessage] = useState("");
 	const startingRef = useRef(false);
+	const [mascotReadySession, setMascotReadySession] = useState<string | null>(
+		null,
+	);
+	const mascotReady =
+		mascotReadySession === sessionId && session?.session_id === sessionId;
+	const handleMascotReady = useCallback(() => {
+		setMascotReadySession(sessionId);
+	}, [sessionId]);
 
 	useEffect(() => {
 		let active = true;
+		setLoading(true);
+		setSession(null);
+		setMascotReadySession(null);
 		getRecord(sessionId)
 			.then((record) => {
-				if (active && record?.analysis_status === "ok") setSession(record);
+				if (
+					active &&
+					record?.analysis_status === "ok" &&
+					record.session_id === sessionId
+				)
+					setSession(record);
 			})
 			.catch((error: unknown) => console.error(error))
 			.finally(() => active && setLoading(false));
@@ -56,6 +72,7 @@ export default function Difficulty() {
 	const beginCleaning = async () => {
 		if (
 			!session ||
+			session.session_id !== sessionId ||
 			startingRef.current ||
 			starting ||
 			!plan ||
@@ -81,7 +98,8 @@ export default function Difficulty() {
 		}
 	};
 
-	if (loading) return <View style={styles.container} />;
+	if (loading || (session && session.session_id !== sessionId))
+		return <View style={styles.container} />;
 	if (!session || !plan || !difficulty) {
 		return (
 			<View style={styles.errorScreen}>
@@ -99,7 +117,12 @@ export default function Difficulty() {
 	}
 
 	return (
-		<View style={styles.container}>
+		<View
+			style={[styles.container, !mascotReady && styles.awaitingMascot]}
+			pointerEvents={mascotReady ? "auto" : "none"}
+			accessibilityElementsHidden={!mascotReady}
+			importantForAccessibility={mascotReady ? "auto" : "no-hide-descendants"}
+		>
 			{session.before_photo_uri ? (
 				<Image
 					source={{ uri: session.before_photo_uri }}
@@ -114,9 +137,11 @@ export default function Difficulty() {
 						<Text style={styles.areaName}>{session.confirmed_area_name}</Text>
 					</View>
 					<AnimatedMascot
+						key={sessionId}
 						pose="wave"
 						style={styles.mascot}
 						accessible={false}
+						onReady={handleMascotReady}
 					/>
 				</View>
 				<View style={styles.missionCard}>
@@ -191,9 +216,12 @@ export default function Difficulty() {
 				<Pressable
 					style={[styles.primaryButton, starting && styles.disabled]}
 					onPress={() => void beginCleaning()}
-					disabled={starting}
+					disabled={starting || !mascotReady}
 					accessibilityRole="button"
-					accessibilityState={{ disabled: starting, busy: starting }}
+					accessibilityState={{
+						disabled: starting || !mascotReady,
+						busy: starting,
+					}}
 				>
 					<Text style={styles.primaryText}>
 						{starting ? FLOW_COPY.startingCleaning : FLOW_COPY.startNow}
@@ -205,6 +233,7 @@ export default function Difficulty() {
 }
 
 const styles = StyleSheet.create({
+	awaitingMascot: { opacity: 0 },
 	container: {
 		flex: 1,
 		padding: 24,

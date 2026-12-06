@@ -10,7 +10,8 @@
 | `assets/` | 앱 아이콘·스플래시 이미지·로고·인트로 빗자루 애니메이션 이미지 |
 | `components/` | 여러 화면이 함께 쓰는 컴포넌트. `StepHighlight.tsx`: 안내 사진의 물체 스포트라이트·이름표, 전후 비교 사진의 테두리 표시. cover·contain 좌표 지원 |
 | `components/ProgressRing.tsx` | 결과·기록 화면의 원형 달성률. 달성률만큼만 채워지는 원(반원 두 개를 돌려서 그림, 네이티브 모듈 없음) |
-| `components/AnimatedMascot.tsx`, `lib/ui/mascot.ts` | 온보딩과 분리한 선명화 쓱싹이 6개 포즈의 공통 소스와 반복 움직임. 시작 전·비교 로딩의 캐릭터는 화면에 들어오면 위아래 이동·기울이기를 반복하고 화면을 떠날 때 정지·초기화 |
+| `components/AnimatedMascot.tsx`, `lib/ui/mascot.ts` | 온보딩과 분리한 선명화 쓱싹이 6개 포즈의 공통 소스·선로딩·반복 움직임. 실제 이미지 로딩 후 화면에 포커스가 있을 때 움직이고 화면을 떠날 때 정지·초기화 |
+| `lib/ui/useMascotImageReady.ts` | 캐릭터 이미지의 실제 로드·실패·4초 대기 제한을 관리하는 표시 전용 훅. 이미지와 화면 내용을 함께 노출하고 이전 화면의 늦은 이벤트는 무시 |
 | `components/AppViewport.tsx`, `components/AppModal.tsx` | 안전 영역 안에 390×844 화면을 같은 배율로 맞추는 공통 틀·화면 크기 훅. 모달에도 같은 비율 적용 |
 | `components/Typography.tsx` | 모든 화면·바운딩 박스의 공통 글자(`AppText`)·입력창(`AppTextInput`). 응원 제목의 같은 굵기, 공백 단위 자동 줄바꿈, 칸보다 긴 단어만 측정해 크기 조절. 입력값은 변환하지 않음 |
 | `lib/ui/` | 공통 화면 기준 크기·색상과 비율 계산(`viewport.ts`), 사진 좌표 변환·바운딩 박스 옆 응원 위치·이름표 위치(`stepHighlightGeometry.ts`), 안내·비교에 쓰는 대상 박스 수집·중복 제거(`sessionHighlights.ts`) |
@@ -38,8 +39,9 @@
 app/ (화면)
  ├─ 모든 화면·StepHighlight.tsx ──→ components/Typography.tsx → lib/ui/typography.ts·textLayout.ts (공통 글꼴·굵기·공백 단위 줄바꿈)
  ├─ index.tsx ──→ 인트로 전용 캐릭터·기존 v2 cheer 이미지 (온보딩 이미지는 공통 선명화 소스에서 분리해 고정)
- ├─ guide.tsx ──→ lib/ui/mascot.ts (단계별 응원·완료의 선명화 캐릭터 소스)
- ├─ difficulty.tsx·compare.tsx ──→ components/AnimatedMascot.tsx → lib/ui/mascot.ts (작은 캐릭터·로딩 캐릭터도 움직임 유지)
+ ├─ guide.tsx ──→ lib/ui/mascot.ts·useMascotImageReady.ts (단계별 응원·완료의 선명화 캐릭터 소스와 실제 로드 후 완료 화면 동시 표시)
+ ├─ difficulty.tsx·compare.tsx ──→ components/AnimatedMascot.tsx → lib/ui/mascot.ts·useMascotImageReady.ts (실제 로드 후 움직임 시작, 시작 전 화면에는 준비 완료 통지)
+ ├─ _layout.tsx ──→ lib/ui/mascot.ts의 preloadMascots (온보딩 렌더링을 대기시키지 않고 HQ 포즈 6종을 백그라운드 선로딩)
  ├─ _layout.tsx ──→ components/AppViewport.tsx → lib/ui/viewport.ts (공통 비율·안전 영역)
  │        └─ camera.tsx·guide.tsx·record.tsx는 useAppViewport로 공통 화면 크기 사용
  │        └─ 모달은 components/AppModal.tsx로 같은 비율 적용
@@ -186,6 +188,7 @@ app/ (화면)
 - `buildPlan` 오류: `no_applicable_targets`(적용할 대상 없음 → 미시작 안내, 재생성 반복 금지) / `invalid_input`(대상 ID 중복·알 수 없는 행동) / `rules_error`(규칙 설정 누락). 임의 시간·미션을 만들지 않습니다.
 - 진행 함수는 조건이 맞지 않는 입력(연속 클릭, 이미 처리한 미션, 이미 시작·종료한 세션)이면 세션을 그대로 돌려줍니다.
 - `records.ts`: 구역 확정은 사진 보관과 기록 저장이 모두 성공해야 완료입니다. 기록 저장이 실패하면 복사한 사진을 지우고 `RecordSaveError`를 던집니다. 같은 `record_id`는 덮어써서 중복 기록을 만들지 않습니다.
+- 비온보딩 캐릭터 선로딩은 실패해도 진행을 막지 않으며, 실패한 캐시는 다음 요청에서 재시도할 수 있습니다. 시작 전·완료 화면은 실제 이미지의 onLoad로 캐릭터·문구·버튼을 함께 표시합니다. 로드 오류 또는 4초 제한이면 해당 진입의 캐릭터만 숨기고 내용·버튼을 엽니다. 이후 도착한 로드 이벤트로 캐릭터가 뒤늦게 나타나지 않습니다. 이 상태는 메모리에만 있고 세션 저장·시작/종료 시각·단계 계산을 바꾸지 않습니다.
 
 ## First-run cleaning motivation
 
@@ -196,5 +199,5 @@ app/ (화면)
 - `app/index.tsx` applies the same option colors to all three questions: pastel blue (`#DCE7F6`), yellow (`#FFE5B8`), and green (`#CDE9D2`) for choices 1, 2, and 3. Each palette keeps its background, text, and number badge colors after selection.
 - `assets/ssukssak-hq-*.png` sharpen the six existing poses (sweep, cheer, wave, thumbs, box, star) while preserving their character and pose. Non-onboarding mascot sources come from `lib/ui/mascot.ts`. The existing v2 assets and intro artwork remain intact; wordmark and symbol-only intro frames remain separate.
 - `app/index.tsx` directly uses the unchanged `ssukssak-v2-cheer.png` during onboarding, independently of the HQ source map. It prefetches this image and reveals it together with its title, note, and continue button. The existing cheering bounce starts when the image is ready; image errors still allow the user to continue. The initial broom entrance uses `ssukssak-intro-mascot.png` with its original canvas, motion, and symbol frames so the feet rest on the upper edge of the fluorescent stroke.
-- `app/guide.tsx` rotates the new completion and step-cheer poses while preserving the existing animated bounce, per-step entrance, bounding-box placement, and transition timing. The separate same-image gesture timer is removed. `AnimatedMascot` supplies a focus-scoped movement loop to difficulty and comparison loading screens.
+- `app/guide.tsx` selects the completion pose before mounting its image, then reveals the completion header, character, messages and actions together after that image loads. Readiness is scoped to session, finish time and pose; resuming and finishing again requires a fresh load event. The completion bounce starts after loading, while the existing step-cheer entrance, bounding-box placement and step transition timing remain unchanged. `AnimatedMascot` starts its focus-scoped loop only after loading and notifies difficulty when its content can be revealed. Hidden content is also excluded from input and accessibility until ready.
 - Non-onboarding mascot images use Android `resizeMethod="scale"` to render from the original asset rather than explicitly pre-resizing it. Global viewport scaling and onboarding rendering settings are unchanged.
