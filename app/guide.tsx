@@ -43,6 +43,7 @@ import {
 	getStepCheerLayout,
 	projectHighlightRect,
 } from "../lib/ui/stepHighlightGeometry";
+import { useMascotImageReady } from "../lib/ui/useMascotImageReady";
 import type { CleanSession } from "../types/session";
 
 function param(value: string | string[] | undefined): string {
@@ -138,7 +139,10 @@ export default function Guide() {
 	const [busy, setBusy] = useState(false);
 	const [completionError, setCompletionError] = useState("");
 	const completionActionBusy = useRef(false);
-	const [completionMascotIndex, setCompletionMascotIndex] = useState(0);
+	const [completionMascot, setCompletionMascot] = useState<{
+		scope: string;
+		index: number;
+	} | null>(null);
 	const progress = useRef(new Animated.Value(0)).current;
 	const completionMascotMotion = useRef(new Animated.Value(0)).current;
 	const stepCheerMotion = useRef(new Animated.Value(0)).current;
@@ -162,10 +166,16 @@ export default function Guide() {
 
 	useEffect(() => {
 		let active = true;
+		setLoading(true);
+		setSession(null);
 		setStoppedFromPause(false);
 		getRecord(sessionId)
 			.then((record) => {
-				if (active && record?.analysis_status === "ok") {
+				if (
+					active &&
+					record?.analysis_status === "ok" &&
+					record.session_id === sessionId
+				) {
 					setSession(record);
 					setPausedModal(record.state === "paused");
 					devLog("guide_opened", {
@@ -201,6 +211,18 @@ export default function Guide() {
 		? Math.min(counts.completed, counts.effective)
 		: 0;
 	const done = session?.state === "finished";
+	const completionScope =
+		done && session?.session_id === sessionId
+			? `${sessionId}:${session.finished_at ?? "legacy"}`
+			: "";
+	const completionMascotIndex =
+		completionMascot?.scope === completionScope ? completionMascot.index : null;
+	const completionImageKey = `${completionScope}:${completionMascotIndex ?? "pending"}`;
+	const completionImage = useMascotImageReady(
+		completionImageKey,
+		Boolean(completionScope) && completionMascotIndex !== null,
+	);
+	const contentReady = !done || completionImage.ready;
 	// 하나도 완료하지 않고 끝난 날: 화면 하나로 마무리하고 기록을 남기지 않는다
 	const nothingDone = done && (counts?.completed ?? 0) === 0;
 	const { hasRemainingTasks } = getAdditionalCleaningAvailability();
@@ -278,9 +300,15 @@ export default function Guide() {
 	}, [progress, progressFraction]);
 
 	useEffect(() => {
-		if (!done || !session?.session_id) return;
-		const poseIndex = nextCompletionMascotPoseIndex();
-		setCompletionMascotIndex(poseIndex);
+		setCompletionMascot(
+			completionScope
+				? { scope: completionScope, index: nextCompletionMascotPoseIndex() }
+				: null,
+		);
+	}, [completionScope]);
+
+	useEffect(() => {
+		if (!completionImage.visible) return;
 		const useNativeDriver = Platform.OS !== "web";
 		const animation = Animated.loop(
 			Animated.sequence([
@@ -303,7 +331,7 @@ export default function Guide() {
 			animation.stop();
 			completionMascotMotion.setValue(0);
 		};
-	}, [completionMascotMotion, done, session?.session_id]);
+	}, [completionMascotMotion, completionImage.visible]);
 
 	const finishToday = async (destination: "home" | "record" = "home") => {
 		if (!session || busy || completionActionBusy.current || !counts?.completed)
@@ -596,7 +624,8 @@ export default function Guide() {
 		}
 	};
 
-	if (loading) return <View style={styles.container} />;
+	if (loading || (session && session.session_id !== sessionId))
+		return <View style={styles.container} />;
 	if (!session || !plan || !counts) {
 		return (
 			<View style={styles.errorScreen}>
@@ -609,7 +638,16 @@ export default function Guide() {
 	}
 
 	return (
-		<View style={[styles.container, compact && styles.compactContainer]}>
+		<View
+			style={[
+				styles.container,
+				compact && styles.compactContainer,
+				!contentReady && styles.awaitingMascot,
+			]}
+			pointerEvents={contentReady ? "auto" : "none"}
+			accessibilityElementsHidden={!contentReady}
+			importantForAccessibility={contentReady ? "auto" : "no-hide-descendants"}
+		>
 			{!done && session.before_photo_uri ? (
 				<View
 					style={[styles.photoArea, { height: photoHeight }]}
@@ -753,33 +791,40 @@ export default function Guide() {
 					contentContainerStyle={styles.doneContent}
 				>
 					<View style={styles.completionHero}>
-						<Animated.Image
-							source={COMPLETION_MASCOT_POSES[completionMascotIndex]}
-							accessible
-							accessibilityLabel="응원하는 쓱싹 마스코트"
-							resizeMode="contain"
-							resizeMethod="scale"
-							style={[
-								styles.completionMascot,
-								compact && styles.compactCompletionMascot,
-								{
-									transform: [
-										{
-											translateY: completionMascotMotion.interpolate({
-												inputRange: [0, 1],
-												outputRange: [0, -6],
-											}),
-										},
-										{
-											scale: completionMascotMotion.interpolate({
-												inputRange: [0, 1],
-												outputRange: [0.98, 1.03],
-											}),
-										},
-									],
-								},
-							]}
-						/>
+						{completionMascotIndex !== null ? (
+							<Animated.Image
+								key={completionImageKey}
+								source={COMPLETION_MASCOT_POSES[completionMascotIndex]}
+								accessible={completionImage.visible}
+								accessibilityLabel="응원하는 쓱싹 마스코트"
+								resizeMode="contain"
+								resizeMethod="scale"
+								fadeDuration={0}
+								onLoad={completionImage.onLoad}
+								onError={completionImage.onError}
+								style={[
+									styles.completionMascot,
+									compact && styles.compactCompletionMascot,
+									{
+										opacity: completionImage.visible ? 1 : 0,
+										transform: [
+											{
+												translateY: completionMascotMotion.interpolate({
+													inputRange: [0, 1],
+													outputRange: [0, -6],
+												}),
+											},
+											{
+												scale: completionMascotMotion.interpolate({
+													inputRange: [0, 1],
+													outputRange: [0.98, 1.03],
+												}),
+											},
+										],
+									},
+								]}
+							/>
+						) : null}
 						<Text
 							variant="encouragement"
 							style={[
@@ -821,7 +866,7 @@ export default function Guide() {
 										busy && styles.disabled,
 									]}
 									onPress={() => void addOneMoreStep()}
-									disabled={busy}
+									disabled={busy || !contentReady}
 									accessibilityRole="button"
 								>
 									<Text style={styles.resumeRemainingText}>
@@ -836,7 +881,7 @@ export default function Guide() {
 									busy && styles.disabled,
 								]}
 								onPress={() => void finishToday()}
-								disabled={busy}
+								disabled={busy || !contentReady}
 								accessibilityRole="button"
 							>
 								<Text
@@ -857,7 +902,7 @@ export default function Guide() {
 										busy && styles.disabled,
 									]}
 									onPress={() => void finishToday("record")}
-									disabled={busy}
+									disabled={busy || !contentReady}
 									accessibilityRole="button"
 								>
 									<Text
@@ -879,7 +924,7 @@ export default function Guide() {
 										busy && styles.disabled,
 									]}
 									onPress={() => void continueRemainingSteps()}
-									disabled={busy}
+									disabled={busy || !contentReady}
 									accessibilityRole="button"
 								>
 									<Text style={styles.resumeRemainingText}>
@@ -901,7 +946,7 @@ export default function Guide() {
 											busy && styles.disabled,
 										]}
 										onPress={requestAdditionalCleaning}
-										disabled={busy}
+										disabled={busy || !contentReady}
 										accessibilityRole="button"
 									>
 										<Text style={styles.additionalCleaningButtonText}>
@@ -916,7 +961,7 @@ export default function Guide() {
 								<Pressable
 									style={[styles.recordLinkButton, busy && styles.disabled]}
 									onPress={() => void finishToday("record")}
-									disabled={busy}
+									disabled={busy || !contentReady}
 									accessibilityRole="button"
 								>
 									<Text style={styles.recordLinkText}>
@@ -968,7 +1013,7 @@ export default function Guide() {
 					<Pressable
 						style={[styles.button, busy && styles.disabled]}
 						onPress={() => void finishWithoutRecord()}
-						disabled={busy}
+						disabled={busy || !contentReady}
 					>
 						<Text style={styles.buttonText}>{FLOW_COPY.recordReturnHome}</Text>
 					</Pressable>
@@ -983,14 +1028,14 @@ export default function Guide() {
 							busy && styles.disabled,
 						]}
 						onPress={() => void handleStepAction("deferred")}
-						disabled={busy}
+						disabled={busy || !contentReady}
 					>
 						<Text style={styles.skipButtonText}>{FLOW_COPY.skipStep}</Text>
 					</Pressable>
 					<Pressable
 						style={[styles.button, styles.rowButton, busy && styles.disabled]}
 						onPress={() => void handleStepAction("completed")}
-						disabled={busy}
+						disabled={busy || !contentReady}
 					>
 						<Text style={styles.buttonText}>{FLOW_COPY.doneButton}</Text>
 					</Pressable>
@@ -1032,6 +1077,7 @@ export default function Guide() {
 }
 
 const styles = StyleSheet.create({
+	awaitingMascot: { opacity: 0 },
 	container: {
 		flex: 1,
 		alignItems: "center",
