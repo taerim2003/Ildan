@@ -105,6 +105,7 @@ npx eas-cli build -p android --profile preview
   - `EXPO_PUBLIC_USE_MOCK_AI`: `1`이면 서버를 부르지 않고 가짜 분석 결과를 씁니다. 화면 작업할 때 씁니다.
 - **API 키에 `EXPO_PUBLIC_`을 붙이면 안 됩니다.** 이 접두어가 붙은 값은 앱에 그대로 포함되어 누구나 꺼낼 수 있습니다. API 키는 중계 서버에만 두고, 앱에는 중계 서버 주소만 둡니다.
 - 중계 서버는 사진을 저장하거나 로그에 남기지 않습니다.
+- 중계 서버는 같은 IP의 요청을 1분에 10번, 하루 전체 분석을 200번(`server/wrangler.toml`의 `DAILY_LIMIT`)으로 제한하고, CORS는 웹 앱 주소와 `localhost:8081`에만 엽니다(`ALLOWED_ORIGINS`). 다른 주소에서 웹을 띄워 분석하려면 이 값에 주소를 추가하고 서버를 다시 배포합니다.
 
 ## 테스트
 
