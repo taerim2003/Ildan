@@ -6,6 +6,11 @@ compatibility_date = "2026-10-01"
 # 모델을 바꿀 때는 이 값만 바꾼다. (2026-11-16 Gemini flash-lite에서 Claude Sonnet 5.5로 전환)
 ANTHROPIC_MODEL = "claude-sonnet-5-5"
 
+# 하루(한국 시간) 전체 분석 횟수 상한. 넘으면 429. 비용 폭주를 막는 마지막 안전장치다.
+DAILY_LIMIT = "200"
+# CORS를 허용할 웹 주소(쉼표로 구분). 네이티브 앱(Expo Go, APK)은 Origin을 보내지 않아 영향이 없다.
+ALLOWED_ORIGINS = "https://ildan-app.ildan.workers.dev,http://localhost:8081"
+
 # ANTHROPIC_API_KEY는 여기에 쓰지 않는다.
 # 로컬: server/.dev.vars / 배포: npx wrangler secret put ANTHROPIC_API_KEY
 
@@ -14,6 +19,13 @@ ANTHROPIC_MODEL = "claude-sonnet-5-5"
 [[durable_objects.bindings]]
 name = "GEMINI_PROXY"
 class_name = "GeminiProxy"
+
+# IP당 분당 분석 요청 수 제한 (Workers Rate Limiting). 데이터센터별로 세므로 대략적인 제한이다.
+# namespace_id는 이 계정 안에서 제한 카운터를 구분하는 임의의 숫자다.
+[[ratelimits]]
+name = "ANALYZE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
 
 [[migrations]]
 tag = "v1"

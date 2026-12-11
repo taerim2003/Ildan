@@ -28,7 +28,7 @@
 | `lib/notifications/` | 매일 저녁 8시 청소 알림. `dailyReminder.ts`: 알림 허락 요청·매일 20:00 로컬 알림 하나 예약(`expo-notifications`, 웹은 아무것도 안 함). 문구는 `lib/plan/reminderCopy.ts`. `app.json`에 `expo-notifications` 플러그인, 패키지 이름 `com.ildan.ssukssak`, EAS 프로젝트 ID(소유자 `ildan`)가 있음 |
 | `lib/dev/` | 개발용 도구. `devLog.ts`: 테스트용 행동 로그(개발 모드에서만 콘솔에 `[devlog] {JSON}` 출력) |
 | `types/` | 데이터 계약 타입 |
-| `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` 입력 검사·응답, `src/geminiProxy.ts`: 미국에 고정된 Durable Object에서 VLM 호출, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
+| `server/` | API 키를 숨기는 중계 함수 (Cloudflare Worker, 자체 `package.json`). `src/index.ts`: `POST /analyze` IP당 요청 수 제한·CORS·입력 검사·응답, `src/geminiProxy.ts`: 미국에 고정된 Durable Object에서 하루 분석 횟수를 세고 VLM 호출, `src/vlm.ts`: VLM 호출(제공자를 바꿀 때 이 파일만 바꿈) |
 | `samples/` | 테스트용 방 사진과 정답 JSON |
 | `eas.json` | EAS Build 설정. `preview` 프로필은 안드로이드 설치 파일(APK)을 만듦 |
 | `wrangler.web.toml` | 웹 앱(Expo 웹 빌드 `dist/`)을 Cloudflare에 정적 사이트로 배포하는 설정. 분석 서버와 별개 |
@@ -180,7 +180,9 @@ app/ (화면)
 - **사진 분석이 실패하면 같은 사진으로 재시도하거나 다시 촬영합니다.** 분석에 성공한 뒤에만 청소를 진행합니다. 판독 불가(`unreadable`)는 재촬영을 안내합니다.
 - 분석 대기 제한은 **30초**입니다(요청 시작부터 응답 검증까지). 시간 초과·재촬영·취소 뒤에 도착한 이전 응답은 무시합니다.
 - `analyzePhoto`는 실패하면 `AnalyzeError`를 던집니다. `reason`: `image`(사진 읽기·축소 실패) / `network`(서버에 닿지 못함, 오프라인 포함) / `timeout`(30초 초과) / `server`(서버 실패 응답) / `invalid_result`(응답이 데이터 계약과 맞지 않음). 재시도는 화면이 사용자 선택으로 하고, 원본은 `console.error`로 남깁니다.
-- 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(사진 없음, base64 2MB 초과). VLM 호출 실패·28초 초과·출력이 데이터 계약과 맞지 않으면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
+- 중계 서버 응답: 입력이 잘못되면 400 `invalid_input`(사진 없음, base64 2MB 초과, JPEG가 아님). VLM 호출 실패·28초 초과·출력이 데이터 계약과 맞지 않으면 502 `analysis_failed`. 키 미설정은 500 `analysis_failed`. 재시도는 하지 않습니다.
+- 중계 서버 악용 방지: 주소가 앱에 들어 있어 누구나 부를 수 있으므로 서버에서 제한합니다. 같은 IP가 1분에 10번을 넘으면(Workers Rate Limiting, `server/wrangler.toml`의 `ANALYZE_LIMITER`) 429, 하루(한국 시간) 전체 분석이 `DAILY_LIMIT`(지금 200)회에 닿으면 VLM을 부르지 않고 429를 돌려줍니다. 두 경우 모두 본문은 `analysis_failed`라서 앱은 기존 서버 오류처럼 재시도를 안내합니다. 하루 횟수는 `GeminiProxy`의 Durable Object 저장소에 날짜와 숫자만 저장합니다.
+- CORS는 `ALLOWED_ORIGINS`(웹 앱 주소, `localhost:8081`)에서 온 요청에만 허용합니다. 네이티브 앱은 Origin을 보내지 않아 영향이 없습니다.
 - 중계 서버는 사진과 VLM 응답 본문을 저장하거나 로그에 남기지 않습니다. 로그에는 오류 종류와 상태 코드만 남깁니다.
 - VLM API는 일부 지역(예: 홍콩)에서 막혀 있을 수 있습니다(Gemini에서 "User location is not supported"(400) 확인). Worker는 사용자와 가까운 데이터센터(홍콩일 수 있음)에서 실행되므로, VLM 호출은 `jurisdiction("us")`로 미국 안에 고정한 Durable Object(`GeminiProxy`, 이름은 Gemini 시절 그대로)에서 합니다. Durable Object 저장소는 쓰지 않습니다. 처음 만들어질 때 한 번은 10초 넘게 걸릴 수 있습니다. 로컬 개발 서버는 `jurisdiction`을 지원하지 않아 지역 고정 없이 실행합니다.
 - Claude 응답이 `end_turn`이 아니면(거절 `refusal`, 길이 초과 `max_tokens` 등) 502 `analysis_failed`입니다. 출력 한도는 8192토큰입니다(2048이면 물건이 13개쯤에서 잘렸음). SDK 자동 재시도는 끄고(`maxRetries: 0`) 28초 제한을 둡니다(앱 제한 30초보다 짧게).
